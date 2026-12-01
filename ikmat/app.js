@@ -1981,8 +1981,8 @@ function drawHmsToday() {
   function build() {
     clear(panel);
     if (!S.org) return;
-    var box = h('div', { class: 'in2' }); panel.appendChild(box);
-    function add(title, sub, fn, sm) { var b = item(title, sub, fn); if (sm) b.classList.add('sm'); box.appendChild(b); }
+    var box = panel;
+    function add(title, sub, fn) { box.appendChild(item(title, sub, fn)); }
     box.appendChild(h('div', { class: 'mh' }, h('b', null, S.org.name), h('span', { class: 'small muted' }, isLeder() ? 'Leder' : 'Ansatt')));
     if (isLeder()) add('Moduler', 'Slå av og på, avdelinger, kommune og foretaksform', modulesDialog);
     if (hasMod('rut')) add('Planlegging', 'Rutiner og kalender', function () { S.mod = 'rut'; go('mod'); });

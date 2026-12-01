@@ -63,7 +63,7 @@ button{cursor:pointer}
 
 /* topplinje */
 .top{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top,0px);padding-bottom:8px}
-.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:52px}
+.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:52px;position:relative}
 .brand{display:flex;align-items:center;gap:8px;font-family:var(--display);font-weight:800;font-size:22px;text-transform:uppercase;letter-spacing:.02em;text-decoration:none;color:var(--fg)}
 .brandbox{display:flex;align-items:center;gap:8px;flex:0 0 auto}
 .logo{border:0;background:none;padding:6px;margin:-6px;cursor:pointer;line-height:0;-webkit-tap-highlight-color:transparent}
@@ -78,17 +78,13 @@ button{cursor:pointer}
 .burger[aria-expanded="true"]{grid-auto-flow:column;gap:3px}
 .burger[aria-expanded="true"] i{width:3px;height:21px}
 .burger:focus-visible{outline:3px solid var(--blue,#1B4F7A);outline-offset:3px}
-.menupanel{position:absolute;left:0;right:0;top:100%;z-index:30;max-height:calc(100vh - 110px);overflow:auto;background:var(--bg);border-bottom:1px solid var(--line);box-shadow:0 18px 30px rgba(0,0,0,.08)}
-.menupanel:not([hidden]){display:block}
-.menupanel .in2{max-width:720px;margin:0 auto;padding:6px max(16px,env(safe-area-inset-left,0px)) 18px}
-.menupanel .mh{padding:10px 0 12px;border-bottom:1px solid var(--line)}
+.menupanel{position:absolute;right:0;top:100%;z-index:30;width:min(320px,calc(100vw - 24px));max-height:calc(100vh - 90px);overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:8px;margin-top:4px}
+.menupanel .mh{padding:8px 10px 10px;border-bottom:1px solid var(--line);margin-bottom:4px}
 .menupanel .mh b{display:block;font-family:var(--display);font-size:20px;text-transform:uppercase;letter-spacing:.02em}
-.menupanel .mi{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;font-family:var(--display);font-weight:800;text-transform:uppercase;font-size:26px;letter-spacing:.02em;line-height:1.15;padding:13px 4px;cursor:pointer;color:var(--fg)}
-.menupanel .mi:hover{color:var(--green)}
-.menupanel .mi:focus-visible{outline:3px solid #1B4F7A;outline-offset:2px}
-.menupanel .mi small{display:block;font-family:Inter,system-ui,sans-serif;font-weight:400;text-transform:none;letter-spacing:0;color:var(--muted);font-size:14px;margin-top:2px}
-.menupanel .mi.sm{font-size:20px}
-.menupanel hr{border:0;margin:10px 0 0}
+.menupanel .mi{display:block;width:100%;text-align:left;border:0;background:none;font:inherit;font-size:16px;padding:11px 10px;border-radius:8px;cursor:pointer;color:var(--fg)}
+.menupanel .mi:hover,.menupanel .mi:focus-visible{background:rgba(0,0,0,.06)}
+.menupanel .mi small{display:block;color:var(--muted);font-size:13px}
+.menupanel hr{border:0;border-top:1px solid var(--line);margin:6px 0}
 @media(prefers-reduced-motion:reduce){.burger i{transition:none}}
 .mods{display:flex;align-items:center;justify-content:flex-end;gap:0;min-width:0;flex:0 1 auto;margin-left:auto}
 .mods .sq{width:9px;height:9px;border-radius:2px;flex:0 0 auto;margin:0 3px}
@@ -382,8 +378,8 @@ table.t th,table.t td{border-bottom:1px solid var(--line);padding:6px 8px;text-a
 <div class="toast" id="toast" hidden role="status"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="frister-data.js?v=61"></script>
-<script src="data.js?v=61"></script>
-<script src="learn.js?v=61"></script>
-<script src="app.js?v=61"></script>
+<script src="frister-data.js?v=62"></script>
+<script src="data.js?v=62"></script>
+<script src="learn.js?v=62"></script>
+<script src="app.js?v=62"></script>
 </body></html>
