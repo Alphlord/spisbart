@@ -637,8 +637,13 @@ async function photoImg(path) {
 /* ================= KALENDER ================= */
 $('#mPrev').addEventListener('click', function () { S.month = new Date(S.month.getFullYear(), S.month.getMonth() - 1, 1); renderCal(); });
 $('#mNext').addEventListener('click', function () { S.month = new Date(S.month.getFullYear(), S.month.getMonth() + 1, 1); renderCal(); });
-$('#addTask').addEventListener('click', function () { taskDialog(null); });
-$('#addNav').addEventListener('click', function () { taskDialog(null); });
+function noModsDialog() {
+  openDlg([h('h2', null, 'Ingen moduler er slått på'), h('p', { class: 'muted' }, 'Rutiner og oppgaver hører til en modul. Slå på minst én modul først, så vises rutinene i To do og kalenderen.'),
+    h('div', { class: 'row' }, h('button', { class: 'btn alt', type: 'button', onclick: closeDlg }, 'Lukk'), isLeder() ? h('button', { class: 'btn grow', type: 'button', onclick: function () { closeDlg(); modulesDialog(); } }, 'Åpne moduler') : null)]);
+}
+function anyModOn() { return $$('#mods button').some(function (b) { return !b.hidden; }); }
+$('#addTask').addEventListener('click', function () { if (!anyModOn()) noModsDialog(); else taskDialog(null); });
+$('#addNav').addEventListener('click', function () { if (!anyModOn()) noModsDialog(); else taskDialog(null); });
 
 async function renderCal() {
   if (!S.org) return;
@@ -687,7 +692,7 @@ function taskDialog(t, preDomain, preBlock, preRec) {
   var hint = h('textarea', { id: 't-hint' }, t.hint || '');
   var area = h('select', { id: 't-area' }, h('option', { value: '' }, 'Hele stedet'), S.areas.map(function (a) { return h('option', { value: a.id }, a.name); }));
   area.value = t.area_id || '';
-  var dom = h('select', { id: 't-dom' }, ['mat', 'alkohol', 'hms'].map(function (x) { return h('option', { value: x }, DOMAIN_LABEL[x]); })); dom.value = t.domain;
+  var dom = h('select', { id: 't-dom' }, ['mat', 'alkohol', 'hms'].filter(function (x) { return hasMod(x) || x === t.domain; }).map(function (x) { return h('option', { value: x }, DOMAIN_LABEL[x]); })); dom.value = t.domain;
   var rout = h('select', { id: 't-rout' }, [['apning', 'Åpning'], ['stenging', 'Stenging'], ['daglig', 'Daglig'], ['ukentlig', 'Ukentlig'], ['manedlig', 'Månedlig'], ['arlig', 'Årlig'], ['annet', 'Annet']].map(function (x) { return h('option', { value: x[0] }, x[1]); })); rout.value = t.routine;
   var kind = h('select', { id: 't-kind' }, [['check', 'Avkrysning'], ['measure', 'Måling'], ['note', 'Notat'], ['photo', 'Bilde']].map(function (x) { return h('option', { value: x[0] }, x[1]); })); kind.value = t.kind;
   var unit = h('input', { type: 'text', id: 't-unit', value: t.unit || '', placeholder: '°C' });
@@ -2047,6 +2052,7 @@ async function renderLearn() {
     paint(function (n) { learnBolk(n, v); });
   } catch (e) { clear(box); box.appendChild(h('div', { class: 'err' }, errText(e))); }
 }
+function learnBolker() { var map = { mat: 'mat', alk: 'alkohol', hms: 'hms', rut: 'rut' }; return window.DATA.learn.bolker.filter(function (b) { return hasMod(map[b.mod] || b.mod); }); }
 function learnList(box) {
   var L = window.DATA.learn, me = learnMe(), kinds = learnKinds(me), signs = S.learn.signs;
   box.appendChild(h('div', { class: 'row' }, h('h1', { class: 'grow' }, 'Opplæring'), isLeder() ? h('button', { class: 'btn soft small', type: 'button', onclick: function () { S.learn.view = 'team'; renderLearn(); } }, 'Teamet') : null));
@@ -2060,8 +2066,10 @@ function learnList(box) {
     });
   })));
   box.appendChild(covRow);
-  var mine = L.bolker.filter(function (b) { return learnApplies(b, kinds); });
-  if (!Object.keys(kinds).length) {
+  var mine = learnBolker().filter(function (b) { return learnApplies(b, kinds); });
+  if (!learnBolker().length) {
+    box.appendChild(h('div', { class: 'card stack', style: 'border:2px dashed var(--line);text-align:center' }, h('div', { style: 'font-weight:700' }, 'Ingen opplæring ennå'), h('p', { class: 'muted' }, 'Opplæringen følger modulene dere bruker. Slå på en modul for å få bolkene som hører til.'), isLeder() ? h('button', { class: 'btn', type: 'button', onclick: modulesDialog }, 'Åpne moduler') : null));
+  } else if (!Object.keys(kinds).length) {
     box.appendChild(h('div', { class: 'note' }, 'Velg hvor du jobber, så får du opplæringen som passer. Jobber du på kjøkkenet, trenger du for eksempel ikke alkoholloven.'));
   } else {
     var done = mine.filter(function (b) { var s = learnSigned(signs, b); return s && !s.old; }).length;
@@ -2069,7 +2077,7 @@ function learnList(box) {
       h('div', { class: 'bar' }, h('i', { style: 'width:' + (mine.length ? 100 * done / mine.length : 0) + '%' }))));
     L.mods.forEach(function (m) { learnGroup(box, m.name, mine.filter(function (b) { return b.mod === m.id; }), signs); });
   }
-  var rest = L.bolker.filter(function (b) { return mine.indexOf(b) < 0 && !(b.mod === 'alk' && !S.org.has_alcohol); });
+  var rest = learnBolker().filter(function (b) { return mine.indexOf(b) < 0 && !(b.mod === 'alk' && !S.org.has_alcohol); });
   if (rest.length && Object.keys(kinds).length) {
     var det = h('details', { class: 'other' }, h('summary', null, 'Andre bolker (' + rest.length + ')'));
     L.mods.forEach(function (m) { learnGroup(det, m.name, rest.filter(function (b) { return b.mod === m.id; }), signs); });
@@ -2163,7 +2171,7 @@ async function learnTeam(box) {
   var signs = await loadSigns(true), L = window.DATA.learn, nameArea = {};
   S.areas.forEach(function (a) { nameArea[a.id] = a.name; });
   var rows = (S.members || []).map(function (m) {
-    var kinds = learnKinds(m), need = L.bolker.filter(function (b) { return learnApplies(b, kinds); });
+    var kinds = learnKinds(m), need = learnBolker().filter(function (b) { return learnApplies(b, kinds); });
     var mine = signs.filter(function (s) { return s.user_id === m.user_id; });
     var missing = need.filter(function (b) { var s = learnSigned(mine, b); return !s || s.old; });
     return [nameOf(m.user_id), (m.work_areas || []).map(function (id) { return nameArea[id]; }).filter(Boolean).join(', ') || 'Ikke valgt', need.length ? (need.length - missing.length) + ' av ' + need.length : '–', missing.length ? missing.map(function (b) { return b.title; }).join(', ') : (need.length ? 'Ingen' : '')];
