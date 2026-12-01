@@ -109,6 +109,7 @@ function setAuthMode(m) {
   $('#authIn').setAttribute('aria-pressed', m === 'in');
   $('#authUp').setAttribute('aria-pressed', m === 'up');
   $('#authGo').textContent = m === 'in' ? 'Logg inn' : 'Opprett bruker';
+  var eh = $('#emailHint'); if (eh) eh.hidden = m === 'in';
   $('#pw').setAttribute('autocomplete', m === 'in' ? 'current-password' : 'new-password');
   $('#resetPw').hidden = m !== 'in';
   msg($('#authMsg'), '', '');
@@ -213,7 +214,17 @@ $('#pairBtn').addEventListener('click', function () {
 async function pinAdminDialog() {
   var out = h('div', { role: 'status' }), list = h('div', { class: 'stack' }), codeBox = h('div', { class: 'stack' });
   var nm = h('input', { type: 'text', maxlength: 120, placeholder: 'Navn', 'aria-label': 'Navn på ansatt' }), pn = h('input', { type: 'text', inputmode: 'numeric', pattern: '[0-9]*', maxlength: 4, placeholder: 'Pinkode (4 siffer)', 'aria-label': 'Pinkode, fire siffer' });
+  var warnBox = h('div');
   var fullCb = h('input', { type: 'checkbox', style: 'width:22px;height:22px;flex:none' });
+  async function mailCall(action) {
+    try {
+      var r = await fetch(SB_URL + '/functions/v1/send-mail', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SB_KEY, Authorization: 'Bearer ' + (await sb.auth.getSession()).data.session.access_token }, body: JSON.stringify({ action: action, org_id: S.org.id }) });
+      var j = await r.json().catch(function () { return {}; });
+      if (r.ok) msg(out, 'ok', action === 'test' ? 'Testmeldingen er sendt.' : 'Koden er sendt til ' + S.org.org_email + '.');
+      else msg(out, 'err', j.error === 'not_configured' ? 'E-post er ikke satt opp ennå. Be oss koble på e-posttjenesten.' : j.error === 'no_email' ? 'Stedet har ingen e-postadresse.' : 'Kunne ikke sende. Prøv igjen.');
+      out.scrollIntoView({ block: 'nearest' });
+    } catch (e) { msg(out, 'err', 'Ingen nett. Prøv igjen.'); }
+  }
   function reopen() { pinAdminDialog(); }
   function ask(title, cb) {
     var p2 = h('input', { type: 'text', inputmode: 'numeric', pattern: '[0-9]*', maxlength: 4, placeholder: '4 siffer' }), o2 = h('div', { role: 'status' });
@@ -224,7 +235,7 @@ async function pinAdminDialog() {
   }
   openDlg([h('h2', null, 'Ansatte'),
     h('p', { class: 'muted' }, 'Alle kan få pinkode og logge inn med navn. Du bestemmer hvem som får full tilgang: den kan endre rutiner, moduler, ansatte og se alt. Vanlig tilgang kan bare kvittere og melde avvik. Velg pinkoder som ikke er enkle å gjette (ikke 1234 eller fødselsår). Etter fem feil låses navnet i 15 minutter.'),
-    list, h('div', { class: 'card stack' }, h('h3', null, 'Ny ansatt med pinkode'), nm, pn, h('label', { class: 'row', style: 'gap:10px;align-items:center' }, fullCb, h('span', null, 'Full tilgang (leder)')), h('button', { class: 'btn', type: 'button', onclick: async function () {
+    warnBox, list, h('div', { class: 'card stack' }, h('h3', null, 'Ny ansatt med pinkode'), nm, pn, h('label', { class: 'row', style: 'gap:10px;align-items:center' }, fullCb, h('span', null, 'Full tilgang (leder)')), h('button', { class: 'btn', type: 'button', onclick: async function () {
       var nmv = nm.value.trim();
       if (nmv.length < 2) { msg(out, 'err', 'Skriv navnet på den ansatte.'); out.scrollIntoView({ block: 'nearest' }); nm.focus(); return; }
       if (!/^[0-9]{4}$/.test(pn.value)) { msg(out, 'err', 'Pinkoden må være fire siffer.'); out.scrollIntoView({ block: 'nearest' }); pn.focus(); return; }
@@ -233,13 +244,16 @@ async function pinAdminDialog() {
       catch (e) { msg(out, 'err', staffErr(e)); }
     } }, 'Legg til')),
     h('div', { class: 'card stack' }, h('h3', null, 'Inviter med egen bruker'), h('p', { class: 'muted' }, 'Lag en kode og gi den til den som skal få tilgang. Koden virker én gang og i sju dager. Personen oppretter bruker og skriver koden under «Bli med på et sted».'),
-      h('button', { class: 'btn alt', type: 'button', onclick: async function () { var c = await sb.rpc('create_invite', { p_org: S.org.id, p_role: 'ansatt' }); if (c.error) msg(out, 'err', errText(c.error)); else msg(out, 'ok', 'Kode: ' + c.data); } }, 'Lag invitasjonskode')),
+      h('div', { class: 'row', style: 'flex-wrap:wrap;gap:8px' }, h('button', { class: 'btn alt', type: 'button', onclick: async function () { var c = await sb.rpc('create_invite', { p_org: S.org.id, p_role: 'ansatt' }); if (c.error) msg(out, 'err', errText(c.error)); else msg(out, 'ok', 'Kode: ' + c.data); } }, 'Lag invitasjonskode'),
+        S.org.org_email ? h('button', { class: 'btn alt', type: 'button', onclick: function () { mailCall('invite'); } }, 'Send kode til ' + S.org.org_email) : null),
+      S.org.org_email ? h('button', { class: 'btn soft small', type: 'button', onclick: function () { mailCall('test'); } }, 'Send testmelding til stedets e-post') : h('p', { class: 'small muted' }, 'Legg inn stedets e-post under «Moduler og abonnement» for å sende koden på e-post.')),
     codeBox, out, h('button', { class: 'btn alt', type: 'button', onclick: closeDlg }, 'Lukk')]);
   try {
     var sl = await staffCall({ action: 'staff_list', org_id: S.org.id }, true), pinIds = {}; sl.staff.forEach(function (x) { pinIds[x.id] = x; });
     var mr = await sb.from('members').select('user_id, role, display_name').eq('org_id', S.org.id), mem = mr.data || [];
     function refresh() { return selectOrg(S.mems.filter(function (x) { return x.org_id === S.org.id; })[0]).then(reopen); }
     if (!mem.length) list.appendChild(h('div', { class: 'note' }, 'Ingen ansatte ennå.'));
+    if (mem.filter(function (x) { return x.role === 'leder'; }).length < 2) warnBox.appendChild(h('div', { class: 'note' }, 'Bare én person har full tilgang. Gi full tilgang til en til, så stedet ikke står uten leder om den ene slutter eller blir borte.'));
     mem.sort(function (x, y) { return (x.role === 'leder' ? 0 : 1) - (y.role === 'leder' ? 0 : 1) || String(x.display_name || '').localeCompare(String(y.display_name || ''), 'nb'); }).forEach(function (m) {
       var pin = pinIds[m.user_id], nameTxt = m.display_name || (pin && pin.name) || 'Uten navn';
       var row = h('div', { class: 'trow', style: 'flex-wrap:wrap;gap:8px' }, h('div', { style: 'flex:1 1 100%' }, h('div', { style: 'font-weight:600' }, nameTxt), h('div', { class: 'small muted' }, (m.role === 'leder' ? 'Full tilgang' : 'Vanlig tilgang') + (pin ? ' · pinkode' : ' · ingen pinkode ennå'))));
@@ -295,7 +309,7 @@ sb.auth.onAuthStateChange(function (ev, session) {
 
 async function afterLogin() {
   try {
-    var r = await sb.from('members').select('org_id, role, display_name, organizations(id, name, orgnr, address, business_type, has_alcohol, created_at, opening_hours, modules, municipality, company_form)').eq('user_id', S.user.id);
+    var r = await sb.from('members').select('org_id, role, display_name, organizations(id, name, orgnr, address, business_type, has_alcohol, created_at, opening_hours, modules, municipality, company_form, org_email)').eq('user_id', S.user.id);
     if (r.error) throw r.error;
     S.mems = r.data || [];
     if (!S.mems.length) { S.org = null; go('start'); return; }
@@ -1194,8 +1208,11 @@ function drawWiz() {
     var o = h('input', { type: 'text', id: 'w-org', value: W.orgnr, inputmode: 'numeric', placeholder: '9 siffer', oninput: function () { W.orgnr = o.value; } });
     var t = h('select', { id: 'w-type', onchange: function () { W.btype = t.value; W.areas = D.defaultAreas[W.btype].slice(); W.steps = D.defaultSteps[W.btype].slice(); W.hz = {}; } }, D.businessTypes.map(function (x) { return h('option', { value: x[0] }, x[1]); })); t.value = W.btype;
     var m = h('input', { type: 'text', id: 'w-me', value: W.myname, autocomplete: 'name', oninput: function () { W.myname = m.value; } });
+    var em = h('input', { type: 'email', id: 'w-em', value: W.orgEmail || '', autocomplete: 'off', placeholder: 'drift@dittsted.no', oninput: function () { W.orgEmail = em.value; } });
     b.appendChild(h('label', { class: 'f' }, 'Navn på virksomheten', n)); b.appendChild(h('label', { class: 'f' }, 'Organisasjonsnummer (valgfritt)', o));
     b.appendChild(h('label', { class: 'f' }, 'Type sted', t)); b.appendChild(h('label', { class: 'f' }, 'Ditt navn', m));
+    b.appendChild(h('label', { class: 'f' }, 'Stedets e-post (anbefalt)', em));
+    b.appendChild(h('p', { class: 'small muted' }, 'Bruk en adresse som tilhører bedriften, ikke din private. Rapporter og invitasjonskoder sendes hit, og stedet mister ikke tilgangen om du slutter.'));
   } else if (W.step === 1) {
     b.appendChild(h('p', { class: 'muted' }, 'Hver avdeling får egne åpne- og stengerutiner.'));
     D.areas.forEach(function (a) { b.appendChild(h('div', { class: 'card' }, checkRow(a.slice(1)[0], null, W.areas.indexOf(a[0]) >= 0, function (on) { toggleIn(W.areas, a[0], on); }, 'a-' + a[0]))); });
@@ -1274,6 +1291,7 @@ $('#wizNext').addEventListener('click', async function () {
   if (W.step === 0) {
     if (!W.name.trim()) { msg(out, 'err', 'Skriv inn navnet på stedet.'); return; }
     if (!W.myname.trim()) { msg(out, 'err', 'Skriv inn ditt navn.'); return; }
+    if (W.orgEmail && W.orgEmail.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(W.orgEmail.trim())) { msg(out, 'err', 'Stedets e-post ser ikke riktig ut.'); return; }
     if (W.orgnr.trim() && !/^[0-9 ]{9,11}$/.test(W.orgnr.trim())) { msg(out, 'err', 'Organisasjonsnummer har 9 siffer.'); return; }
   }
   if (W.step === 1 && !W.areas.length) { msg(out, 'err', 'Velg minst én avdeling.'); return; }
@@ -1288,7 +1306,7 @@ async function finishWizard() {
   var cr = await sb.rpc('create_organization', { p_name: W.name.trim(), p_orgnr: W.orgnr.trim() || null, p_business_type: W.btype, p_has_alcohol: W.alk, p_areas: W.areas, p_display_name: W.myname.trim() });
   if (cr.error) throw cr.error;
   var orgId = cr.data;
-  try { await sb.from('organizations').update({ opening_hours: W.hours, modules: { mat: false } }).eq('id', orgId); } catch (e) { /* kan settes senere */ }
+  try { await sb.from('organizations').update({ opening_hours: W.hours, modules: { mat: false }, org_email: (W.orgEmail || '').trim() || null }).eq('id', orgId); } catch (e) { /* kan settes senere */ }
   W = null; lsSet('ikmat-org', orgId); toast('Stedet er opprettet');
   await afterLogin();
 }
@@ -2206,6 +2224,7 @@ async function modulesDialog() {
   var sub = null; try { var sr = await sb.from('subscriptions').select('*').eq('org_id', S.org.id).maybeSingle(); if (!sr.error) sub = sr.data; } catch (e) { /* ingen abonnementsrad ennå */ }
   var on = {}; MODS.forEach(function (m) { on[m[0]] = m[0] === 'frister' ? (S.org.modules || {}).frister === true : (S.org.modules || {})[m[0]] !== false; });
   var form = S.org.company_form || 'as', out = h('div', { role: 'status' });
+  var oem = h('input', { type: 'email', id: 'm-oem', value: S.org.org_email || '', maxlength: 200, autocomplete: 'off', placeholder: 'drift@dittsted.no' });
   var kom = h('input', { type: 'text', id: 'm-kom', value: S.org.municipality || '', maxlength: 80, autocomplete: 'off', placeholder: 'For eksempel Oslo' });
   var AREAS = [['kjokken', 'Kjøkken'], ['bar', 'Bar'], ['kafe', 'Kafé']], aOn = {};
   AREAS.forEach(function (a) { var ex = (S.areasAll || S.areas).filter(function (x) { return x.kind === a[0]; })[0]; aOn[a[0]] = !!ex && ex.active !== false; });
@@ -2235,11 +2254,13 @@ async function modulesDialog() {
     h('div', { class: 'row' }, h('b', { class: 'grow' }, 'Per måned'), totEl), saveEl, h('p', { class: 'small muted' }, 'Priser per sted, ekskl. mva. Betaling med Vipps åpnes snart. Du betaler ingenting nå, og modulene er ikke låst.'),
     h('h3', null, 'Avdelinger'), h('p', { class: 'small muted' }, 'Slår du på en avdeling, foreslår appen rutiner, prosesser og farer som passer. Slår du den av, skjules rutinene, men ingenting slettes.'), aRow,
     h('h3', null, 'Virksomheten'), h('p', { class: 'small muted' }, 'Styrer hvilke frister som vises. Kommunen setter selv datoene for omsetningsoppgave og bevillingsgebyr.'),
-    h('label', { class: 'f' }, 'Kommune', kom), h('div', { class: 'chips', role: 'group', 'aria-label': 'Foretaksform' }, fb), out,
+    h('label', { class: 'f' }, 'Kommune', kom), h('div', { class: 'chips', role: 'group', 'aria-label': 'Foretaksform' }, fb),
+    h('label', { class: 'f' }, 'Stedets e-post', oem), h('p', { class: 'small muted' }, 'Bruk en bedriftsadresse, ikke en privat. Rapporter og invitasjonskoder sendes hit, så stedet ikke mister tilgangen om lederen slutter.'), out,
     h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', onclick: async function () {
       var mods = {}; MODS.forEach(function (m) { mods[m[0]] = !!on[m[0]]; });
       if (!isLeder()) { msg(out, 'err', 'Bare leder kan endre moduler.'); return; }
-      var wasMat = (S.org.modules || {}).mat !== false, patch = { modules: mods, municipality: kom.value.trim() || null, company_form: form };
+      var wasMat = (S.org.modules || {}).mat !== false, patch = { modules: mods, municipality: kom.value.trim() || null, company_form: form, org_email: oem.value.trim() || null };
+      if (patch.org_email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(patch.org_email)) { msg(out, 'err', 'Stedets e-post ser ikke riktig ut.'); return; }
       var r = await sb.from('organizations').update(patch).eq('id', S.org.id);
       if (r.error) { msg(out, 'err', errText(r.error)); return; }
       var newKinds = [];
