@@ -1981,24 +1981,25 @@ function drawHmsToday() {
   function build() {
     clear(panel);
     if (!S.org) return;
-    panel.appendChild(h('div', { class: 'mh' }, h('b', null, S.org.name), h('span', { class: 'small muted' }, isLeder() ? 'Leder' : 'Ansatt')));
-    if (hasMod('rut')) panel.appendChild(item('Planlegging', 'Rutiner og kalender', function () { S.mod = 'rut'; go('mod'); }));
-    if (hasMod('frister')) panel.appendChild(item('Frister', 'Skatt, regnskap og kommune', function () { S.mod = 'frister'; go('mod'); }));
-    if (hasMod('mat')) { panel.appendChild(item('IK-mat-plan', 'HACCP-planen for stedet', showPlan));
-    panel.appendChild(item('Tilsynsmappe', 'Plan, kvitteringer og avvik', showFolder)); }
+    var box = h('div', { class: 'in2' }); panel.appendChild(box);
+    function add(title, sub, fn, sm) { var b = item(title, sub, fn); if (sm) b.classList.add('sm'); box.appendChild(b); }
+    box.appendChild(h('div', { class: 'mh' }, h('b', null, S.org.name), h('span', { class: 'small muted' }, isLeder() ? 'Leder' : 'Ansatt')));
+    if (isLeder()) add('Moduler', 'Slå av og på, avdelinger, kommune og foretaksform', modulesDialog);
+    if (hasMod('rut')) add('Planlegging', 'Rutiner og kalender', function () { S.mod = 'rut'; go('mod'); });
+    if (hasMod('frister')) add('Frister', 'Skatt, regnskap og kommune', function () { S.mod = 'frister'; go('mod'); });
+    if (hasMod('mat')) { add('IK-mat-plan', 'HACCP-planen for stedet', showPlan); add('Tilsynsmappe', 'Plan, kvitteringer og avvik', showFolder); }
     if (isLeder()) {
-      panel.appendChild(item('Moduler', 'Slå av og på, kommune og foretaksform', modulesDialog));
-      panel.appendChild(item('Åpningstider', S.org.opening_hours ? hoursText(S.org.opening_hours).split(' · ')[0] : 'Ikke satt', hoursDialog));
-      panel.appendChild(item('Kjøleskap og frysere', null, unitsDialog));
-      panel.appendChild(item('Ansatte og pinkode', 'Innlogging med navn og pinkode', pinAdminDialog));
-      panel.appendChild(item('Team og invitasjon', null, teamDialog));
-      panel.appendChild(item('Endringslogg', 'Hvem som endret hva', showAudit));
+      add('Åpningstider', S.org.opening_hours ? hoursText(S.org.opening_hours).split(' · ')[0] : 'Ikke satt', hoursDialog);
+      add('Kjøleskap og frysere', null, unitsDialog);
+      add('Ansatte og pinkode', 'Innlogging med navn og pinkode', pinAdminDialog);
+      add('Team og invitasjon', null, teamDialog);
+      add('Endringslogg', 'Hvem som endret hva', showAudit);
     }
-    panel.appendChild(h('hr'));
-    panel.appendChild(item('Mitt navn', nameOf(S.user.id), nameDialog));
-    if (S.mems.length > 1) panel.appendChild(item('Bytt virksomhet', null, orgSwitch));
-    panel.appendChild(item('Personvern og vilkår', null, function () { location.href = '../personvern.html'; }));
-    panel.appendChild(item('Logg ut', S.user && (/@pin\.spisbart\.no$/.test(S.user.email || '') ? nameOf(S.user.id) : S.user.email), logout));
+    box.appendChild(h('hr'));
+    add('Mitt navn', nameOf(S.user.id), nameDialog, true);
+    if (S.mems.length > 1) add('Bytt virksomhet', null, orgSwitch, true);
+    add('Personvern og vilkår', null, function () { location.href = '../personvern.html'; }, true);
+    add('Logg ut', S.user && (/@pin\.spisbart\.no$/.test(S.user.email || '') ? nameOf(S.user.id) : S.user.email), logout, true);
   }
   btn.addEventListener('click', function (e) {
     e.stopPropagation();

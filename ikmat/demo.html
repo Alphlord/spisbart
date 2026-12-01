@@ -63,7 +63,7 @@ button{cursor:pointer}
 
 /* topplinje */
 .top{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top,0px);padding-bottom:8px}
-.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:52px;position:relative}
+.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:52px}
 .brand{display:flex;align-items:center;gap:8px;font-family:var(--display);font-weight:800;font-size:22px;text-transform:uppercase;letter-spacing:.02em;text-decoration:none;color:var(--fg)}
 .brandbox{display:flex;align-items:center;gap:8px;flex:0 0 auto}
 .logo{border:0;background:none;padding:6px;margin:-6px;cursor:pointer;line-height:0;-webkit-tap-highlight-color:transparent}
@@ -72,15 +72,24 @@ button{cursor:pointer}
 .wordmark{border:0;background:none;padding:6px 0;cursor:pointer;font-family:var(--display);font-weight:800;font-size:24px;letter-spacing:.03em;text-transform:uppercase;color:var(--fg);line-height:1}
 @media(max-width:519px){.top .wrap{flex-wrap:wrap;row-gap:0;padding-top:6px}.top .brandbox{flex:1 1 auto}.top .burger{order:2}.top .mods{order:3;flex:1 0 100%;margin-left:0;justify-content:space-between}nav.tabs{top:calc(env(safe-area-inset-top,0px) + 102px)}}
 @media(prefers-reduced-motion:reduce){.logo .q{transition:none}}
-.burger{border:0;background:none;padding:10px;margin:-4px -10px -4px 0;cursor:pointer;line-height:0;color:var(--fg);flex:0 0 auto}
-.burger svg{width:26px;height:26px;display:block}
-.menupanel{position:absolute;right:0;top:100%;z-index:30;width:min(320px,calc(100vw - 24px));max-height:calc(100vh - 90px);overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:8px;margin-top:4px}
-.menupanel .mh{padding:8px 10px 10px;border-bottom:1px solid var(--line);margin-bottom:4px}
+.burger{width:46px;height:46px;border-radius:10px;border:1.5px solid var(--fg);background:transparent;cursor:pointer;display:grid;place-content:center;gap:4px;padding:0;flex:0 0 auto;margin:0}
+.burger i{display:block;width:30px;height:5px;transition:transform .25s}
+.burger i:nth-child(1){background:#E8B84B}.burger i:nth-child(2){background:#C8376A}.burger i:nth-child(3){background:#5C7A39}.burger i:nth-child(4){background:#1B4F7A}
+.burger[aria-expanded="true"]{grid-auto-flow:column;gap:4px}
+.burger[aria-expanded="true"] i{width:5px;height:30px}
+.burger:focus-visible{outline:3px solid var(--blue,#1B4F7A);outline-offset:3px}
+.menupanel{position:absolute;left:0;right:0;top:100%;z-index:30;max-height:calc(100vh - 110px);overflow:auto;background:var(--bg);border-bottom:1px solid var(--line);box-shadow:0 18px 30px rgba(0,0,0,.08)}
+.menupanel:not([hidden]){display:block}
+.menupanel .in2{max-width:720px;margin:0 auto;padding:6px max(16px,env(safe-area-inset-left,0px)) 18px}
+.menupanel .mh{padding:10px 0 12px;border-bottom:1px solid var(--line)}
 .menupanel .mh b{display:block;font-family:var(--display);font-size:20px;text-transform:uppercase;letter-spacing:.02em}
-.menupanel .mi{display:block;width:100%;text-align:left;border:0;background:none;font:inherit;font-size:16px;padding:11px 10px;border-radius:8px;cursor:pointer;color:var(--fg)}
-.menupanel .mi:hover,.menupanel .mi:focus-visible{background:rgba(0,0,0,.06)}
-.menupanel .mi small{display:block;color:var(--muted);font-size:13px}
-.menupanel hr{border:0;border-top:1px solid var(--line);margin:6px 0}
+.menupanel .mi{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;font-family:var(--display);font-weight:800;text-transform:uppercase;font-size:26px;letter-spacing:.02em;line-height:1.15;padding:13px 4px;cursor:pointer;color:var(--fg)}
+.menupanel .mi:hover{color:var(--green)}
+.menupanel .mi:focus-visible{outline:3px solid #1B4F7A;outline-offset:2px}
+.menupanel .mi small{display:block;font-family:Inter,system-ui,sans-serif;font-weight:400;text-transform:none;letter-spacing:0;color:var(--muted);font-size:14px;margin-top:2px}
+.menupanel .mi.sm{font-size:20px}
+.menupanel hr{border:0;margin:10px 0 0}
+@media(prefers-reduced-motion:reduce){.burger i{transition:none}}
 .mods{display:flex;align-items:center;justify-content:flex-end;gap:0;min-width:0;flex:0 1 auto;margin-left:auto}
 .mods .sq{width:9px;height:9px;border-radius:2px;flex:0 0 auto;margin:0 3px}
 .mods button{border:0;background:transparent;font-family:var(--display);font-weight:800;flex:0 1 auto;text-align:center;font-size:17px;text-transform:uppercase;letter-spacing:.01em;color:var(--muted);padding:12px 6px 8px;border-bottom:3px solid transparent;cursor:pointer}
@@ -236,7 +245,7 @@ document.getElementById('dg').remove();window.__demoOpen();};</script>
     <button type="button" data-mod="hms">HMS</button><i class="sq" style="background:#2F5D86" aria-hidden="true"></i>
     <button type="button" data-mod="frister" hidden>Frister</button>
   </nav>
-  <button class="burger" id="burger" type="button" aria-label="Meny" aria-expanded="false" aria-controls="menuPanel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <button class="burger" id="burger" type="button" aria-label="Meny" aria-expanded="false" aria-controls="menuPanel"><i></i><i></i><i></i><i></i></button>
   <div class="menupanel" id="menuPanel" role="menu" hidden></div>
 </div></header>
 <nav class="tabs" id="tabs" hidden aria-label="Hovedmeny"><div class="wrap">
@@ -388,10 +397,10 @@ document.getElementById('dg').remove();window.__demoOpen();};</script>
 <dialog id="dlg"><div class="in" id="dlgBody"></div></dialog>
 <div class="toast" id="toast" hidden role="status"></div>
 
-<script src="frister-data.js?v=57"></script>
-<script src="data.js?v=57"></script>
-<script src="demo-stub.js?v=57"></script>
-<script src="learn.js?v=57"></script>
-<script src="app.js?v=57"></script>
-<script src="demo-guide.js?v=57"></script>
+<script src="frister-data.js?v=58"></script>
+<script src="data.js?v=58"></script>
+<script src="demo-stub.js?v=58"></script>
+<script src="learn.js?v=58"></script>
+<script src="app.js?v=58"></script>
+<script src="demo-guide.js?v=58"></script>
 </body></html>
