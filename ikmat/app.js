@@ -585,36 +585,37 @@ function taskRow(r, day) {
   if (r.hint) more.appendChild(h('div', null, r.hint));
   if (st === 'skipped' && r.run_skip_reason) more.appendChild(h('div', null, 'Begrunnelse: ' + r.run_skip_reason));
   if (r.run_note) more.appendChild(h('div', null, 'Notat: ' + r.run_note));
+  if (r.run_photo_path) { var pbox = h('div'); more.appendChild(pbox); photoImg(r.run_photo_path).then(function (im) { pbox.appendChild(im); }); }
   if (isLeder()) more.appendChild(h('div', { class: 'acts' }, h('button', { class: 'btn soft small', type: 'button', onclick: function (e) { e.stopPropagation(); var t = S.tasks.filter(function (x) { return x.id === r.task_id; })[0]; if (t) taskDialog(t); } }, 'Endre hvor ofte')));
-  if (!st) more.appendChild(h('div', { class: 'acts' }, h('button', { class: 'btn alt small', type: 'button', onclick: function (e) { e.stopPropagation(); skipDialog(r, day); } }, 'Hopp over eller utsett')));
+  if (!st) more.appendChild(h('div', { class: 'acts' }, h('button', { class: 'btn alt small', type: 'button', onclick: function (e) { e.stopPropagation(); onTick(r, day, true); } }, 'Kvitter med bilde eller notat'), h('button', { class: 'btn alt small', type: 'button', onclick: function (e) { e.stopPropagation(); skipDialog(r, day); } }, 'Hopp over eller utsett')));
   var body = h('div', { class: 'body' }, h('div', { class: 'ttl' }, r.title), meta, more);
   if (r.hint || st || !st) body.addEventListener('click', function (e) { if (e.target.closest('button')) return; more.hidden = !more.hidden; });
   return h('div', { class: 'task ' + (st || '') }, tick, body);
 }
 
-function onTick(r, day) {
+function onTick(r, day, force) {
   if (r.run_status === 'missed') { toast('Ikke registrert'); return; }
   if (r.run_status) { toast(nameOf(r.run_done_by) + ' · ' + fmtTs(r.run_done_at)); return; }
-  if (r.kind === 'check') { saveRun(r, day, { status: 'done' }); return; }
+  if (r.kind === 'check' && !force) { saveRun(r, day, { status: 'done' }); return; }
   var note = h('textarea', { id: 'rnote', placeholder: 'Valgfritt notat' });
   var val = h('input', { type: 'text', inputmode: 'decimal', id: 'rval', autocomplete: 'off' });
-  var file = h('input', { type: 'file', accept: 'image/*', capture: 'environment', id: 'rfile' });
+  var pp = photoPicker(null), file = { files: { 0: null } };
   var out = h('div', { role: 'status' });
   var fields = [h('h2', null, r.title)];
   if (r.kind === 'measure') {
     fields.push(h('label', { class: 'f' }, 'Måling' + (r.unit ? ' (' + r.unit + ')' : ''), val));
     if (r.min_value != null || r.max_value != null) fields.push(h('div', { class: 'note' }, 'Grense: ' + (r.min_value != null ? 'minst ' + r.min_value : '') + (r.min_value != null && r.max_value != null ? ' og ' : '') + (r.max_value != null ? 'høyst ' + r.max_value : '') + ' ' + (r.unit || '') + '. Utenfor grense opprettes avvik automatisk.'));
   }
-  if (r.kind === 'photo') fields.push(h('label', { class: 'f' }, 'Bilde', file));
+  fields.push(h('div', { class: 'f' }, h('b', { style: 'font-weight:600' }, r.kind === 'photo' ? 'Bilde' : 'Bilde (valgfritt)'), pp.el));
   fields.push(h('label', { class: 'f' }, r.kind === 'note' ? 'Notat' : 'Notat (valgfritt)', note), out);
   fields.push(h('div', { class: 'row' }, h('button', { class: 'btn alt', type: 'button', onclick: closeDlg }, 'Avbryt'),
     h('button', { class: 'btn grow', type: 'button', onclick: async function (ev) {
       var p = { status: 'done', note: note.value.trim() || null };
       if (r.kind === 'measure') { p.value = num(val.value); if (p.value == null) { msg(out, 'err', 'Skriv inn et tall.'); return; } }
       if (r.kind === 'note' && !p.note) { msg(out, 'err', 'Skriv et notat.'); return; }
-      if (r.kind === 'photo') { if (!file.files[0]) { msg(out, 'err', 'Ta eller velg et bilde.'); return; } }
+      if (r.kind === 'photo') { if (!pp.file()) { msg(out, 'err', 'Ta eller velg et bilde.'); return; } }
       ev.target.disabled = true;
-      try { if (r.kind === 'photo' || file.files[0]) p.photo_path = await uploadPhoto(file.files[0]); } catch (e) { msg(out, 'err', 'Bildet ble ikke lastet opp: ' + errText(e)); ev.target.disabled = false; return; }
+      try { if (pp.file()) p.photo_path = await uploadPhoto(pp.file()); } catch (e) { msg(out, 'err', 'Bildet ble ikke lastet opp: ' + errText(e)); ev.target.disabled = false; return; }
       closeDlg(); saveRun(r, day, p);
     } }, 'Kvitter')));
   openDlg(fields);
@@ -679,6 +680,21 @@ function shrink(file) {
     img.onerror = function () { URL.revokeObjectURL(url); rej(new Error('Kunne ikke lese bildet')); };
     img.src = url;
   });
+}
+/* Bildevelger: «Ta bilde» åpner kameraet på mobil, «Velg bilde» åpner galleriet. */
+function photoPicker(existingPath) {
+  var cam = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true }), gal = h('input', { type: 'file', accept: 'image/*', hidden: true });
+  var cur = null, prev = h('div'), box = h('div', { class: 'stack', style: 'gap:8px' }), url = null;
+  function show() {
+    clear(prev); if (url) { URL.revokeObjectURL(url); url = null; }
+    if (cur) { url = URL.createObjectURL(cur); prev.appendChild(h('img', { src: url, alt: 'Valgt bilde', style: 'max-width:100%;max-height:260px;border-radius:10px;display:block' })); prev.appendChild(h('button', { class: 'btn soft small', type: 'button', style: 'margin-top:6px', onclick: function () { cur = null; show(); } }, 'Fjern bildet')); }
+    else if (existingPath) photoImg(existingPath).then(function (im) { if (!cur) prev.appendChild(im); });
+  }
+  function pick(inp) { inp.addEventListener('change', function () { if (inp.files[0]) { cur = inp.files[0]; show(); } inp.value = ''; }); }
+  pick(cam); pick(gal); show();
+  box.appendChild(prev);
+  box.appendChild(h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' }, h('button', { class: 'btn alt small', type: 'button', onclick: function () { cam.click(); } }, existingPath || cur ? 'Ta nytt bilde' : 'Ta bilde'), h('button', { class: 'btn soft small', type: 'button', onclick: function () { gal.click(); } }, 'Velg bilde'), cam, gal));
+  return { el: box, file: function () { return cur; } };
 }
 async function uploadPhoto(file) {
   if (!file) return null;
@@ -837,7 +853,7 @@ function drawDevs() {
   rows.forEach(function (d) {
     list.appendChild(h('button', { class: 'dev', type: 'button', onclick: function () { devDialog(d); } },
       h('div', { class: 't' }, d.title),
-      h('div', { class: 'row small' }, h('span', { class: 'pill ' + (d.status === 'lukket' ? 'g' : d.status === 'apen' ? 'r' : 'a') }, DEV_STATUS[d.status]), h('span', { class: 'pill' }, DOMAIN_LABEL[d.category]), h('span', { class: 'muted' }, fmtTs(d.created_at) + ' · ' + nameOf(d.created_by)))));
+      h('div', { class: 'row small' }, h('span', { class: 'pill ' + (d.status === 'lukket' ? 'g' : d.status === 'apen' ? 'r' : 'a') }, DEV_STATUS[d.status]), h('span', { class: 'pill' }, DOMAIN_LABEL[d.category]), d.photo_path ? h('span', { class: 'pill' }, 'Bilde') : null, h('span', { class: 'muted' }, fmtTs(d.created_at) + ' · ' + nameOf(d.created_by)))));
   });
 }
 $('#devQ').addEventListener('input', drawDevs);
@@ -852,20 +868,19 @@ function devDialog(d) {
   var act = h('textarea', { id: 'd-act' }, d.action || '');
   var status = h('select', { id: 'd-st' }, Object.keys(DEV_STATUS).map(function (k) { return h('option', { value: k }, DEV_STATUS[k]); })); status.value = d.status;
   var resp = h('select', { id: 'd-resp' }, h('option', { value: '' }, 'Ikke satt'), (S.members || []).map(function (m) { return h('option', { value: m.user_id }, m.display_name || 'Uten navn'); })); resp.value = d.responsible || '';
-  var file = h('input', { type: 'file', accept: 'image/*', capture: 'environment', id: 'd-file' });
-  var out = h('div', { role: 'status' }), photoBox = h('div');
-  if (d.photo_path) photoImg(d.photo_path).then(function (im) { photoBox.appendChild(im); });
+  var pp = photoPicker(d.photo_path), file = { files: { 0: null } };
+  var out = h('div', { role: 'status' });
   openDlg([h('h2', null, isNew ? 'Nytt avvik' : 'Avvik'),
     h('label', { class: 'f' }, 'Hva skjedde?', title),
     h('div', { class: 'row' }, h('label', { class: 'f grow' }, 'Område', cat), h('label', { class: 'f grow' }, 'Status', status)),
     h('label', { class: 'f' }, 'Beskrivelse', desc), h('label', { class: 'f' }, 'Årsak', cause), h('label', { class: 'f' }, 'Tiltak', act),
-    h('label', { class: 'f' }, 'Ansvarlig', resp), photoBox, h('label', { class: 'f' }, d.photo_path ? 'Bytt bilde' : 'Bilde', file), out,
+    h('label', { class: 'f' }, 'Ansvarlig', resp), h('div', { class: 'f' }, h('b', { style: 'font-weight:600' }, 'Bilde'), pp.el), out,
     h('div', { class: 'row' }, h('button', { class: 'btn alt', onclick: closeDlg }, 'Lukk'), h('button', { class: 'btn grow', onclick: async function (ev) {
       if (!title.value.trim()) { msg(out, 'err', 'Beskriv hva som skjedde.'); return; }
       ev.target.disabled = true;
       var row = { category: cat.value, title: title.value.trim(), description: desc.value.trim() || null, cause: cause.value.trim() || null, action: act.value.trim() || null,
         status: status.value, responsible: resp.value || null, closed_at: status.value === 'lukket' ? (d.closed_at || new Date().toISOString()) : null };
-      try { if (file.files[0]) row.photo_path = await uploadPhoto(file.files[0]); } catch (e) { msg(out, 'err', 'Bildet ble ikke lastet opp: ' + errText(e)); ev.target.disabled = false; return; }
+      try { if (pp.file()) row.photo_path = await uploadPhoto(pp.file()); } catch (e) { msg(out, 'err', 'Bildet ble ikke lastet opp: ' + errText(e)); ev.target.disabled = false; return; }
       var res = isNew ? await sb.from('deviations').insert(Object.assign(row, { org_id: S.org.id })) : await sb.from('deviations').update(row).eq('id', d.id);
       if (res.error) { msg(out, 'err', errText(res.error)); ev.target.disabled = false; return; }
       closeDlg(); toast('Lagret'); loadDevs();

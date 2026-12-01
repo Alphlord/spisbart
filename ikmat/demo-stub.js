@@ -199,7 +199,7 @@
         var d = pd(args.p_day), rows = T.tasks.filter(function (t) { return t.active && dueOn(t.recurrence, d); }).map(function (t) {
           var r = T.task_runs.filter(function (x) { return x.task_id === t.id && x.due_date === args.p_day; })[0], a = T.areas.filter(function (x) { return x.id === t.area_id; })[0];
           return { task_id: t.id, area_id: t.area_id, area_name: a ? a.name : null, domain: t.domain, routine: t.routine, title: t.title, hint: t.hint, kind: t.kind, unit: t.unit, min_value: t.min_value, max_value: t.max_value, sort: t.sort,
-            run_id: r ? r.id : null, run_status: r ? r.status : null, run_value: r ? r.value : null, run_note: r ? r.note : null, run_skip_reason: r ? r.skip_reason : null, run_done_by: r ? r.done_by : null, run_done_at: r ? r.done_at : null, run_photo_path: null };
+            run_id: r ? r.id : null, run_status: r ? r.status : null, run_value: r ? r.value : null, run_note: r ? r.note : null, run_skip_reason: r ? r.skip_reason : null, run_done_by: r ? r.done_by : null, run_done_at: r ? r.done_at : null, run_photo_path: r ? r.photo_path : null };
         });
         return Promise.resolve({ data: rows, error: null });
       }
@@ -213,7 +213,7 @@
       if (name === 'set_my_name') { T.members[0].display_name = args.p_name; return Promise.resolve({ error: null }); }
       return Promise.resolve({ data: null, error: { message: 'Ikke tilgjengelig i demoen' } });
     },
-    storage: { from: function () { return { upload: function () { return Promise.resolve({ error: null }); }, createSignedUrl: function () { return Promise.resolve({ error: { message: 'Bilder er ikke med i demoen' } }); } }; } }
+    storage: { from: function () { return { upload: function (path, blob) { (window.__ph = window.__ph || {})[path] = URL.createObjectURL(blob); return Promise.resolve({ error: null }); }, createSignedUrl: function (path) { var u = (window.__ph || {})[path]; return Promise.resolve(u ? { data: { signedUrl: u }, error: null } : { error: { message: 'Bildet finnes ikke i demoen' } }); } }; } }
   };
   window.supabase = { createClient: function () { return client; } };
 
