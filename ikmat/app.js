@@ -1965,7 +1965,6 @@ function drawHmsToday() {
     if (hasMod('mat')) { add('IK-mat-plan', 'HACCP-planen for stedet', showPlan); add('Tilsynsmappe', 'Plan, kvitteringer og avvik', showFolder); }
     if (isLeder()) {
       add('Åpningstider', S.org.opening_hours ? hoursText(S.org.opening_hours).split(' · ')[0] : 'Ikke satt', hoursDialog);
-      add('Kjøleskap og frysere', null, unitsDialog);
       add('Ansatte og pinkode', 'Innlogging med navn og pinkode', pinAdminDialog);
       add('Team og invitasjon', null, teamDialog);
       add('Endringslogg', 'Hvem som endret hva', showAudit);
