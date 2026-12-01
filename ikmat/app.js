@@ -1964,6 +1964,7 @@ function drawHmsToday() {
     if (hasMod('frister')) add('Frister', 'Skatt, regnskap og kommune', function () { S.mod = 'frister'; go('mod'); });
     if (hasMod('mat')) { add('IK-mat-plan', 'HACCP-planen for stedet', showPlan); add('Tilsynsmappe', 'Plan, kvitteringer og avvik', showFolder); }
     if (isLeder()) {
+      add('Abonnement', 'Moduler og pris per måned', subscriptionDialog);
       add('Åpningstider', S.org.opening_hours ? hoursText(S.org.opening_hours).split(' · ')[0] : 'Ikke satt', hoursDialog);
       add('Kjøleskap og frysere', null, unitsDialog);
       add('Ansatte og pinkode', 'Innlogging med navn og pinkode', pinAdminDialog);
@@ -2202,6 +2203,33 @@ function applyMods() {
   var nm = $('#noMods'); if (nm) { clear(nm); if (S.org && !vis.length) nm.appendChild(h('div', { class: 'card stack', style: 'border:2px dashed var(--line);text-align:center' }, h('div', { style: 'font-weight:700' }, 'Ingen moduler er slått på'), h('div', { class: 'small muted' }, isLeder() ? 'Rutiner, IK-mat, IK-alkohol, HMS og Frister er av. Slå på det dere bruker.' : 'Be lederen slå på modulene dere bruker.'), isLeder() ? h('button', { class: 'btn small', type: 'button', onclick: modulesDialog }, 'Åpne Moduler') : null)); }
   if (S.allTasks) S.tasks = S.allTasks.filter(function (t) { return hasMod(t.domain) && areaOk(t.area_id); });
   if (S.mod && !hasMod(S.mod)) S.mod = vis.length ? vis[0].dataset.mod : 'mat';
+}
+/* ---------- Abonnement ---------- */
+var PRICE = { base: 199, mods: { mat: 199, alkohol: 149, hms: 149, frister: 99, rut: 0 }, bundle: 599, trialDays: 30 };
+function subTotal(on) {
+  var sum = PRICE.base, n = 0; ['mat', 'alkohol', 'hms', 'frister'].forEach(function (k) { if (on[k]) { sum += PRICE.mods[k]; n++; } });
+  return Math.min(sum, PRICE.bundle);
+}
+async function subscriptionDialog() {
+  var sub = null; try { var r = await sb.from('subscriptions').select('*').eq('org_id', S.org.id).maybeSingle(); if (!r.error) sub = r.data; } catch (e) { /* vises som prøveperiode */ }
+  var on = {}; MODS.forEach(function (m) { on[m[0]] = hasMod(m[0]); });
+  var trialEnd = sub && sub.trial_ends_at ? new Date(sub.trial_ends_at) : new Date(new Date(S.org.created_at || Date.now()).getTime() + PRICE.trialDays * 86400000);
+  var left = Math.ceil((trialEnd - new Date()) / 86400000), status = sub ? sub.status : 'trial';
+  var rows = MODS.filter(function (m) { return m[0] !== 'rut'; }).map(function (m) {
+    return h('div', { class: 'trow' }, h('div', { class: 'grow' }, h('div', { style: 'font-weight:600' }, m[1]), h('div', { class: 'small muted' }, on[m[0]] ? 'På' : 'Av')), h('b', null, PRICE.mods[m[0]] + ' kr'));
+  });
+  var full = PRICE.base + ['mat', 'alkohol', 'hms', 'frister'].reduce(function (a, k) { return a + (on[k] ? PRICE.mods[k] : 0); }, 0), tot = subTotal(on);
+  openDlg([h('h2', null, 'Abonnement'),
+    h('div', { class: 'card stack' }, h('div', { class: 'row' }, h('b', { class: 'grow' }, status === 'active' ? 'Aktivt abonnement' : status === 'past_due' ? 'Betaling mangler' : status === 'canceled' ? 'Avsluttet' : sub ? 'Prøveperiode' : 'Gratis i åpningsperioden'),
+      status === 'trial' && sub ? h('span', { class: 'pill ' + (left <= 7 ? 'a' : 'g') }, left > 0 ? left + ' dager igjen' : 'Utløpt') : null),
+      h('p', { class: 'small muted' }, !sub ? 'Alt er gratis og åpent mens betalingen gjøres klar. Prisen under viser hva det blir etterpå.' : status === 'trial' ? 'Alle moduler er med i prøveperioden. Du velger hvilke du vil beholde før den utløper.' : 'Prisen følger modulene du har slått på.')),
+    h('div', { class: 'trow' }, h('div', { class: 'grow' }, h('div', { style: 'font-weight:600' }, 'Grunnpakke'), h('div', { class: 'small muted' }, 'To do, Avvik, Planlegging, opplæring og brukere')), h('b', null, PRICE.base + ' kr')),
+    h('div', { class: 'stack' }, rows),
+    h('div', { class: 'row' }, h('b', { class: 'grow' }, 'Per måned'), h('b', { style: 'font-size:22px' }, tot + ' kr')),
+    full > tot ? h('p', { class: 'small muted' }, 'Pakkeprisen er brukt: du sparer ' + (full - tot) + ' kr i måneden.') : null,
+    h('p', { class: 'small muted' }, 'Priser per sted, ekskl. mva. Endre modulene under «Moduler», så oppdateres prisen her.'),
+    h('div', { class: 'note' }, 'Betaling med Vipps er ikke åpnet ennå. Du betaler ingenting nå, og modulene dine er ikke låst.'),
+    h('div', { class: 'row' }, h('button', { class: 'btn alt', type: 'button', onclick: closeDlg }, 'Lukk'), h('button', { class: 'btn alt', type: 'button', onclick: function () { closeDlg(); modulesDialog(); } }, 'Endre moduler'), h('button', { class: 'btn grow', type: 'button', disabled: true }, 'Betal med Vipps'))]);
 }
 function modulesDialog() {
   var on = {}; MODS.forEach(function (m) { on[m[0]] = m[0] === 'frister' ? (S.org.modules || {}).frister === true : (S.org.modules || {})[m[0]] !== false; });

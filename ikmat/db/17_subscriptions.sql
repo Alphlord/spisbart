@@ -1,0 +1,1 @@
+-- Abonnement per virksomhet (subscriptions), kun lesing for leder. Skriving skjer fra server (Vipps-webhook). Migrasjon ikmat_20_subscriptions.
