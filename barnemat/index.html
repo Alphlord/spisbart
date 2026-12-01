@@ -4302,6 +4302,11 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
     const draft = { ...user };
     document.getElementById('modal-content').innerHTML = `<div class="settings-card">
       <h2 class="with-back"><button class="back-link" id="back-btn">‹ Innstillinger</button><span style="margin-left:auto;">Min konto</span></h2>
+      <div style="margin-bottom:6px;padding-bottom:16px;border-bottom:1px solid var(--border);">
+        <label class="field-label" style="margin-top:0;">Budsjett — kostpenger per barn per måned (kr)</label>
+        <input class="ed-input" id="u-budget" type="number" min="0" step="10" value="${budgetSettings.perChild || ''}" placeholder="F.eks. 450" />
+        <p class="snack-sub" id="u-budget-info" style="margin:6px 0 0;"></p>
+      </div>
       <label class="field-label">Barnehagens navn</label><input class="ed-input" id="u-name" value="${escapeHtml(draft.name)}" />
       <label class="field-label">Organisasjonsnummer</label><input class="ed-input" id="u-orgnr" value="${escapeHtml(draft.orgnr)}" />
       <label class="field-label">Leveringsadresse</label><input class="ed-input" id="u-address" value="${escapeHtml(draft.address)}" />
@@ -4310,11 +4315,6 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
       <label class="field-label">Telefon</label><input class="ed-input" id="u-phone" value="${escapeHtml(draft.phone)}" />
       <label class="field-label">Faktura-e-post</label><input class="ed-input" id="u-invoiceEmail" value="${escapeHtml(draft.invoiceEmail)}" />
       <label class="field-label">Fakturareferanse</label><input class="ed-input" id="u-invoiceRef" value="${escapeHtml(draft.invoiceRef)}" />
-      <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border);">
-        <label class="field-label" style="margin-top:0;">Budsjett — kostpenger per barn per måned (kr)</label>
-        <input class="ed-input" id="u-budget" type="number" min="0" step="10" value="${budgetSettings.perChild || ''}" placeholder="F.eks. 450" />
-        <p class="snack-sub" id="u-budget-info" style="margin:6px 0 0;"></p>
-      </div>
       <div class="save-bar"><button class="icon-btn" id="cancel-btn">Avbryt</button><button class="icon-btn primary" id="save-btn">Lagre</button></div>
       <div style="margin-top:24px;padding-top:16px;border-top:1px solid var(--border);">
         <label class="field-label" style="color:var(--p);">Faresone</label>
