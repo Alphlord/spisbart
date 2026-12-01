@@ -168,9 +168,10 @@ details.other summary{cursor:pointer;padding:10px 0;font-family:var(--display);f
 /* kalender */
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
 .cal .h{font-size:12px;text-align:center;color:var(--muted);font-weight:600;text-transform:uppercase}
-.cal button.day{aspect-ratio:1;border:1px solid var(--line);background:var(--card);border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:2px;font-weight:600}
+.cal button.day{position:relative;aspect-ratio:1;border:1px solid var(--line);background:var(--card);border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:2px;font-weight:600}
 .cal button.day.out{opacity:.35}
 .cal button.day.today{border:2px solid var(--fg)}
+.cal button.day .dvm{position:absolute;top:3px;right:4px;font-size:11px;font-weight:800;line-height:1;color:#fff;background:var(--red);border-radius:50%;width:14px;height:14px;display:grid;place-items:center}
 .cal button.day .dot{width:8px;height:8px;border-radius:50%;background:var(--line)}
 .cal button.day .dot.g{background:var(--green)} .cal button.day .dot.a{background:var(--amber)} .cal button.day .dot.r{background:var(--red)}
 .legend{display:flex;gap:14px;font-size:13px;color:var(--muted);flex-wrap:wrap}
@@ -329,6 +330,7 @@ document.getElementById('dg').remove();window.__demoOpen();};</script>
   <div id="fristStrip"></div>
   <div id="hmsToday"></div>
   <div id="overdue"></div>
+  <div id="devDue" class="stack"></div>
   <div id="taskList" class="stack"></div>
   <div id="closeBox"></div>
 </section>
@@ -392,10 +394,10 @@ document.getElementById('dg').remove();window.__demoOpen();};</script>
 <dialog id="dlg"><div class="in" id="dlgBody"></div></dialog>
 <div class="toast" id="toast" hidden role="status"></div>
 
-<script src="frister-data.js?v=64"></script>
-<script src="data.js?v=64"></script>
-<script src="demo-stub.js?v=64"></script>
-<script src="learn.js?v=64"></script>
-<script src="app.js?v=64"></script>
-<script src="demo-guide.js?v=64"></script>
+<script src="frister-data.js?v=66"></script>
+<script src="data.js?v=66"></script>
+<script src="demo-stub.js?v=66"></script>
+<script src="learn.js?v=66"></script>
+<script src="app.js?v=66"></script>
+<script src="demo-guide.js?v=66"></script>
 </body></html>

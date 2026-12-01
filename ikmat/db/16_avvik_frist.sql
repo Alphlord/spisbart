@@ -1,0 +1,1 @@
+-- Avvik: frist for utbedring (deviations.due_date). Migrasjon ikmat_19_avvik_frist.

@@ -404,6 +404,7 @@ async function renderToday() {
   var rows;
   try {
     if (day === today && S.closedFor !== S.org.id + today) { S.closedFor = S.org.id + today; try { await sb.rpc('close_missed', { p_org: S.org.id }); } catch (e) { /* ikke kritisk */ } }
+    try { await loadDevDue(); } catch (e) { S.devDue = []; }
     rows = applyQueue(await fetchDay(day), day);
     S.dayRows = rows;
     var startDay = S.org && S.org.created_at ? ymd(new Date(S.org.created_at)) : null;
@@ -442,7 +443,7 @@ function drawToday() {
   $('#progBar').style.width = (rows.length ? 100 * done / rows.length : 0) + '%';
   $('#progTxt').textContent = rows.length ? done + ' av ' + rows.length + ' oppgaver er kvittert' : 'Ingen oppgaver denne dagen.';
 
-  drawHmsToday(); drawFristStrip();
+  drawHmsToday(); drawFristStrip(); drawDevDue();
   clear($('#overdue'));
 
   var list = clear($('#taskList'));
@@ -647,6 +648,8 @@ async function renderCal() {
   var runs = [];
   var r = await sb.from('task_runs').select('task_id, due_date, status').eq('org_id', S.org.id).gte('due_date', first).lte('due_date', last).limit(5000);
   if (!r.error) runs = r.data;
+  try { await loadDevDue(); } catch (e) { S.devDue = []; }
+  var devDay = {}; (S.devDue || []).forEach(function (d) { devDay[d.due_date] = (devDay[d.due_date] || 0) + 1; });
   var done = {};
   runs.forEach(function (x) { done[x.due_date] = (done[x.due_date] || 0) + 1; });
   var g = clear($('#calGrid'));
@@ -660,7 +663,7 @@ async function renderCal() {
     if (due) cls = n2 >= due ? 'g' : n2 > 0 ? 'a' : (key < today ? 'r' : '');
     (function (k) {
       g.appendChild(h('button', { class: 'day' + (key === today ? ' today' : ''), type: 'button', 'aria-label': fmtDate(key), onclick: function () { S.day = k; go('today'); } },
-        String(d), h('span', { class: 'dot ' + cls })));
+        String(d), h('span', { class: 'dot ' + cls }), devDay[key] ? h('span', { class: 'dvm', title: 'Avvik skal utbedres' }, '!') : null));
     })(key);
   }
   drawTaskAdmin();
@@ -763,6 +766,28 @@ async function loadDevs() {
   if (r.error) { clear($('#devList')).appendChild(h('div', { class: 'err' }, errText(r.error))); return; }
   S.devs = r.data; drawDevs();
 }
+async function loadDevDue() {
+  if (!S.org) return;
+  var r = await sb.from('deviations').select('id,title,category,status,responsible,due_date,photo_path,description,cause,action,closed_at,created_at,created_by').eq('org_id', S.org.id).neq('status', 'lukket').not('due_date', 'is', null).limit(500);
+  S.devDue = r.error ? [] : r.data;
+}
+function drawDevDue() {
+  var box = $('#devDue'); if (!box) return; clear(box);
+  var today = ymd(new Date()), list = (S.devDue || []).filter(function (d) { return d.due_date === S.day || (S.day === today && d.due_date < today); });
+  if (!list.length) return;
+  var g = h('div', { class: 'group' }, h('header', null, h('h3', null, 'Avvik som skal utbedres'), h('span', { class: 'pill r' }, String(list.length))));
+  list.forEach(function (d) {
+    var late = d.due_date < today;
+    g.appendChild(h('div', { class: 'task' }, h('button', { class: 'tick', type: 'button', 'aria-label': 'Merk gjennomført: ' + d.title, onclick: async function () {
+      var r = await sb.from('deviations').update({ status: 'lukket', closed_at: new Date().toISOString() }).eq('id', d.id);
+      if (r.error) { toast(errText(r.error)); return; }
+      toast('Avviket er gjennomført og loggført'); S.devDue = S.devDue.filter(function (x) { return x.id !== d.id; }); drawDevDue(); if (S.screen === 'dev') loadDevs();
+    } }, ''), h('div', { class: 'body' }, h('div', { class: 'ttl' }, d.title),
+      h('div', { class: 'meta' }, h('span', null, 'Ansvar: ' + (d.responsible ? nameOf(d.responsible) : 'ikke satt')), late ? h('span', { class: 'pill r' }, 'Forfalt ' + fmtShort(d.due_date)) : null,
+        h('button', { class: 'btn soft small', type: 'button', onclick: function () { devDialog(d); } }, 'Åpne')))));
+  });
+  box.appendChild(g);
+}
 function drawDevs() {
   var chips = clear($('#devChips'));
   [['alle', 'Alle'], ['apen', 'Åpne'], ['under_arbeid', 'Under arbeid'], ['lukket', 'Lukket']].forEach(function (x) {
@@ -777,7 +802,7 @@ function drawDevs() {
   rows.forEach(function (d) {
     list.appendChild(h('button', { class: 'dev', type: 'button', onclick: function () { devDialog(d); } },
       h('div', { class: 't' }, d.title),
-      h('div', { class: 'row small' }, h('span', { class: 'pill ' + (d.status === 'lukket' ? 'g' : d.status === 'apen' ? 'r' : 'a') }, DEV_STATUS[d.status]), h('span', { class: 'pill' }, DOMAIN_LABEL[d.category]), d.photo_path ? h('span', { class: 'pill' }, 'Bilde') : null, h('span', { class: 'muted' }, fmtTs(d.created_at) + ' · ' + nameOf(d.created_by)))));
+      h('div', { class: 'row small' }, h('span', { class: 'pill ' + (d.status === 'lukket' ? 'g' : d.status === 'apen' ? 'r' : 'a') }, DEV_STATUS[d.status]), h('span', { class: 'pill' }, DOMAIN_LABEL[d.category]), d.photo_path ? h('span', { class: 'pill' }, 'Bilde') : null, d.status !== 'lukket' && d.due_date ? h('span', { class: 'pill ' + (d.due_date < ymd(new Date()) ? 'r' : 'a') }, 'Frist ' + fmtShort(d.due_date)) : null, h('span', { class: 'muted' }, (d.responsible ? 'Ansvar: ' + nameOf(d.responsible) + ' · ' : '') + fmtTs(d.created_at))))); 
   });
 }
 $('#devQ').addEventListener('input', drawDevs);
@@ -793,22 +818,28 @@ function devDialog(d) {
   var status = h('select', { id: 'd-st' }, Object.keys(DEV_STATUS).map(function (k) { return h('option', { value: k }, DEV_STATUS[k]); })); status.value = d.status;
   var resp = h('select', { id: 'd-resp' }, h('option', { value: '' }, 'Ikke satt'), (S.members || []).map(function (m) { return h('option', { value: m.user_id }, m.display_name || 'Uten navn'); })); resp.value = d.responsible || '';
   var pp = photoPicker(d.photo_path), file = { files: { 0: null } };
+  var dueIn = h('input', { type: 'date', id: 'd-due', value: d.due_date || addDays(ymd(new Date()), 7) });
   var out = h('div', { role: 'status' });
+  function finish(ev) { status.value = 'lukket'; save(ev); }
+  async function save(ev) {
+    if (!title.value.trim()) { msg(out, 'err', 'Beskriv hva som skjedde.'); return; }
+    var closing = status.value === 'lukket';
+    if (!closing && !resp.value) { msg(out, 'err', 'Velg hvem som har ansvar for å ferdigstille avviket.'); return; }
+    if (!closing && !dueIn.value) { msg(out, 'err', 'Velg en dato for når avviket skal være utbedret.'); return; }
+    ev.target.disabled = true;
+    var row = { category: cat.value, title: title.value.trim(), description: desc.value.trim() || null, cause: cause.value.trim() || null, action: act.value.trim() || null,
+      status: status.value, responsible: resp.value || null, due_date: dueIn.value || null, closed_at: closing ? (d.closed_at || new Date().toISOString()) : null };
+    try { if (pp.file()) row.photo_path = await uploadPhoto(pp.file()); } catch (e) { msg(out, 'err', 'Bildet ble ikke lastet opp: ' + errText(e)); ev.target.disabled = false; return; }
+    var res = isNew ? await sb.from('deviations').insert(Object.assign(row, { org_id: S.org.id })) : await sb.from('deviations').update(row).eq('id', d.id);
+    if (res.error) { msg(out, 'err', errText(res.error)); ev.target.disabled = false; return; }
+    closeDlg(); toast(closing ? 'Avviket er gjennomført og loggført' : 'Lagret'); loadDevs(); loadDevDue().then(function () { if (S.screen === 'today') drawDevDue(); if (S.screen === 'cal') renderCal(); });
+  }
   openDlg([h('h2', null, isNew ? 'Nytt avvik' : 'Avvik'),
     h('label', { class: 'f' }, 'Hva skjedde?', title),
     h('div', { class: 'row' }, h('label', { class: 'f grow' }, 'Område', cat), h('label', { class: 'f grow' }, 'Status', status)),
     h('label', { class: 'f' }, 'Beskrivelse', desc), h('label', { class: 'f' }, 'Årsak', cause), h('label', { class: 'f' }, 'Tiltak', act),
-    h('label', { class: 'f' }, 'Ansvarlig', resp), h('div', { class: 'f' }, h('b', { style: 'font-weight:600' }, 'Bilde'), pp.el), out,
-    h('div', { class: 'row' }, h('button', { class: 'btn alt', onclick: closeDlg }, 'Lukk'), h('button', { class: 'btn grow', onclick: async function (ev) {
-      if (!title.value.trim()) { msg(out, 'err', 'Beskriv hva som skjedde.'); return; }
-      ev.target.disabled = true;
-      var row = { category: cat.value, title: title.value.trim(), description: desc.value.trim() || null, cause: cause.value.trim() || null, action: act.value.trim() || null,
-        status: status.value, responsible: resp.value || null, closed_at: status.value === 'lukket' ? (d.closed_at || new Date().toISOString()) : null };
-      try { if (pp.file()) row.photo_path = await uploadPhoto(pp.file()); } catch (e) { msg(out, 'err', 'Bildet ble ikke lastet opp: ' + errText(e)); ev.target.disabled = false; return; }
-      var res = isNew ? await sb.from('deviations').insert(Object.assign(row, { org_id: S.org.id })) : await sb.from('deviations').update(row).eq('id', d.id);
-      if (res.error) { msg(out, 'err', errText(res.error)); ev.target.disabled = false; return; }
-      closeDlg(); toast('Lagret'); loadDevs();
-    } }, 'Lagre'))]);
+    h('label', { class: 'f' }, 'Ansvarlig for å ferdigstille', resp), h('label', { class: 'f' }, 'Skal være utbedret innen', dueIn), h('p', { class: 'small muted' }, 'Datoen legges inn i kalenderen, og avviket vises på I dag den dagen. Når du merker det som gjennomført, forsvinner det fra kalenderen og blir loggført.'), h('div', { class: 'f' }, h('b', { style: 'font-weight:600' }, 'Bilde'), pp.el), out,
+    h('div', { class: 'row' }, h('button', { class: 'btn alt', type: 'button', onclick: closeDlg }, 'Lukk'), d.status !== 'lukket' && !isNew ? h('button', { class: 'btn alt', type: 'button', onclick: finish }, 'Gjennomført') : null, h('button', { class: 'btn grow', type: 'button', onclick: save }, 'Lagre'))]);
 }
 
 

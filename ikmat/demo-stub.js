@@ -96,8 +96,10 @@
 
   var dev = function (cat, title, desc, cause, action, status, daysAgo, resp) { T.deviations.push({ id: uid(), org_id: ORG, category: cat, title: title, description: desc, cause: cause, action: action, responsible: resp || null, status: status, source_run_id: null, photo_path: null, created_by: 'u-ola', created_at: addDays(TODAY, -daysAgo).toISOString(), closed_at: status === 'lukket' ? addDays(TODAY, -daysAgo + 1).toISOString() : null }); };
   dev('mat', 'Måling utenfor grense: Temperatur i kjøleskap bar', 'Målt 6,8 °C. Grense: ingen til 4 °C.', 'Døra sto åpen under leveransen.', 'Varene vurdert og kastet ved tvil. Tetningslister kontrolleres.', 'under_arbeid', 2, 'u-anna');
+  T.deviations[T.deviations.length - 1].due_date = ymd(TODAY);
   dev('alkohol', 'Gjest uten legitimasjon forsøkte å kjøpe øl', 'Gjest som så ut til å være under 25 ble bedt om ID og hadde ingen.', 'Ny i baren.', 'Servering nektet. Rutine for ID-kontroll gjennomgått på personalmøte.', 'lukket', 9, 'u-kari');
-  dev('hms', 'Glatt gulv ved bakdøren', 'Vann fra avfallsrommet rant inn og ga fare for fall.', null, null, 'apen', 1, null);
+  dev('hms', 'Glatt gulv ved bakdøren', 'Vann fra avfallsrommet rant inn og ga fare for fall.', null, null, 'apen', 1, 'u-ola');
+  T.deviations[T.deviations.length - 1].due_date = ymd(addDays(TODAY, 3));
 
   T.haccp_plans = [{ id: 'p1', org_id: ORG, version: 1, status: 'godkjent', plan: null, created_at: addDays(TODAY, -80).toISOString() }];
   function buildPlan() {
