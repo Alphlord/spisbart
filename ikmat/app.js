@@ -974,7 +974,7 @@ function minOf(t) { return +hm(t).slice(0, 2) * 60 + +hm(t).slice(3); }
 function blockSpan(b) { return b.start_time || b.end_time ? hm(b.start_time) + '–' + hm(b.end_time) + (blockNight(b) ? ' (natt)' : '') : 'Hele døgnet'; }
 function blockDays(b) { return b.weekdays && b.weekdays.length && b.weekdays.length < 7 ? b.weekdays.slice().sort().map(function (n) { return WD[n - 1]; }).join(', ') : 'Alle dager'; }
 var MOD = {
-  rut: ['Rutinebank', 'Her setter du opp rutiner og legger gjøremål i kalenderen. Rutinesamlinger (steder, vakter og tider på døgnet) blir egne grupper i I dag-listen.'],
+  rut: ['Planlegging', 'Her setter du opp rutiner og legger gjøremål i kalenderen. Rutinesamlinger (steder, vakter og tider på døgnet) blir egne grupper i I dag-listen.'],
   mat: ['IK-mat', 'Internkontroll for mat: HACCP-plan, temperaturer, renhold og avvik.'],
   alkohol: ['IK-alkohol', 'Internkontroll for servering av alkohol: ansvar, opplæring og hendelser.'],
   hms: ['HMS', 'Helse, miljø og sikkerhet: vernerunder, brann, førstehjelp og risiko.'],
@@ -1398,7 +1398,6 @@ function renderRut(l) {
   if (leder) l.appendChild(h('div', { class: 'row', style: 'flex-wrap:wrap' },
     h('button', { class: 'btn', type: 'button', onclick: function () { taskDialog(null, 'mat'); } }, 'Ny rutine'),
     h('button', { class: 'btn alt', type: 'button', onclick: function () { taskDialog(null, 'mat', null, { freq: 'once', date: ymd(new Date()) }); } }, 'Gjøremål i kalenderen'),
-    h('button', { class: 'btn alt', type: 'button', onclick: bankDialog }, 'Hent fra banken'),
     h('button', { class: 'btn alt', type: 'button', onclick: function () { blockDialog(null); } }, 'Ny rutinesamling')));
   l.appendChild(weekPlan());
   if (leder && !blocks.length) {
@@ -1413,7 +1412,7 @@ function renderRut(l) {
       h('div', { class: 'small muted' }, [blockSpan(b), blockDays(b), ar ? ar.name : 'Hele stedet', n + ' rutiner'].join(' · '))));
   });
   var free = S.tasks.filter(function (t) { return t.active && !t.block_id; });
-  if (!S.tasks.length) l.appendChild(h('div', { class: 'note' }, 'Rutinebanken er tom. Legg til rutiner med «Ny rutine» eller hent ferdige forslag fra banken.'));
+  if (!S.tasks.length) l.appendChild(h('div', { class: 'note' }, 'Ingen rutiner ennå. Legg til med «Ny rutine».'));
   if (free.length) {
     var det = h('details', Object.assign({ class: 'card' }, blocks.length ? {} : { open: '' }), h('summary', { style: 'font-weight:600;cursor:pointer' }, (blocks.length ? 'Rutiner uten samling (' : 'Alle rutiner (') + free.length + ')'));
     det.appendChild(h('p', { class: 'small muted' }, 'Disse vises i I dag-listen som før. Legg dem i en rutinesamling for å styre når de vises.'));
@@ -1430,33 +1429,6 @@ function weekPlan() {
       h('div', { class: 'grow' }, h('b', null, i === 0 ? 'I dag' : fmtDate(ymd(d))), h('div', { class: 'small muted' }, ts.length + ' rutiner' + (once ? ', ' + once + ' gjøremål én gang' : '')))));
   })(i);
   return box;
-}
-async function bankDialog() {
-  var r = await sb.from('task_templates').select('*');
-  if (r.error) { toast(errText(r.error)); return; }
-  var have = {}; (S.allTasks || S.tasks).forEach(function (t) { have[t.title.toLowerCase()] = 1; });
-  var list = (r.data || []).filter(function (x) { return !have[String(x.title).toLowerCase()] && hasMod(x.domain); });
-  if (!list.length) { openDlg([h('h2', null, 'Rutinebanken'), h('p', { class: 'muted' }, 'Alle forslagene fra banken er allerede lagt til.'), h('button', { class: 'btn', onclick: closeDlg }, 'Lukk')]); return; }
-  var picked = {}, groups = {}; list.forEach(function (x) { (groups[x.domain] = groups[x.domain] || []).push(x); });
-  var body = h('div', { class: 'stack', style: 'max-height:55vh;overflow:auto' }); var out = h('div', { role: 'status' });
-  Object.keys(groups).forEach(function (dm) {
-    body.appendChild(h('h3', null, DOMAIN_LABEL[dm] || dm));
-    groups[dm].forEach(function (x) {
-      var cb = h('input', { type: 'checkbox', onchange: function () { picked[x.id] = cb.checked; } });
-      body.appendChild(h('label', { class: 'qchk' }, cb, h('span', null, h('b', null, x.title), h('div', { class: 'small muted' }, [ROUT_LABEL[x.routine] || null, recText(x.recurrence || { freq: 'daily' })].filter(Boolean).join(' · ')))));
-    });
-  });
-  openDlg([h('h2', null, 'Hent fra rutinebanken'), h('p', { class: 'muted' }, 'Velg rutiner du vil bruke. De havner i kalenderen etter hyppigheten i forslaget, og du kan endre dem etterpå.'), body, out,
-    h('div', { class: 'row' }, h('button', { class: 'btn alt', type: 'button', onclick: closeDlg }, 'Avbryt'), h('button', { class: 'btn grow', type: 'button', onclick: async function () {
-      var rows = list.filter(function (x) { return picked[x.id]; }).map(function (x, i) {
-        var o = { org_id: S.org.id, domain: x.domain, routine: x.routine || 'annet', title: x.title, hint: x.hint || null, kind: x.kind || 'check', unit: x.unit || null, min_value: x.min_value == null ? null : x.min_value, max_value: x.max_value == null ? null : x.max_value, recurrence: x.recurrence || { freq: 'daily' }, source: 'mal', active: true, sort: 7000 + i };
-        return o;
-      });
-      if (!rows.length) { msg(out, 'err', 'Velg minst én rutine.'); return; }
-      var ins = await sb.from('tasks').insert(rows); if (ins.error) { msg(out, 'err', errText(ins.error)); return; }
-      var rt = await sb.from('tasks').select('*').eq('org_id', S.org.id).order('sort').order('title'); if (!rt.error) setTasks(rt.data);
-      closeDlg(); toast(rows.length === 1 ? '1 rutine lagt til' : rows.length + ' rutiner lagt til'); if (S.screen === 'mod') renderMod();
-    } }, 'Legg til valgte'))]);
 }
 function blockScreen(box, id) {
   var b = (S.blocks || []).filter(function (x) { return x.id === id; })[0], leder = isLeder();
@@ -1985,7 +1957,7 @@ function drawHmsToday() {
     clear(panel);
     if (!S.org) return;
     panel.appendChild(h('div', { class: 'mh' }, h('b', null, S.org.name), h('span', { class: 'small muted' }, isLeder() ? 'Leder' : 'Ansatt')));
-    if (hasMod('rut')) panel.appendChild(item('Rutinebank', 'Rutiner og kalender', function () { S.mod = 'rut'; go('mod'); }));
+    if (hasMod('rut')) panel.appendChild(item('Planlegging', 'Rutiner og kalender', function () { S.mod = 'rut'; go('mod'); }));
     if (hasMod('frister')) panel.appendChild(item('Frister', 'Skatt, regnskap og kommune', function () { S.mod = 'frister'; go('mod'); }));
     if (hasMod('mat')) { panel.appendChild(item('IK-mat-plan', 'HACCP-planen for stedet', showPlan));
     panel.appendChild(item('Tilsynsmappe', 'Plan, kvitteringer og avvik', showFolder)); }
@@ -2207,7 +2179,7 @@ async function learnTeam(box) {
 }
 
 /* ---------- MODULER OG FRISTER ---------- */
-var MODS = [['rut', 'Rutinebank', 'Rutiner og gjøremål i kalenderen'], ['mat', 'IK-mat', 'Mat, hygiene og temperaturer'], ['alkohol', 'IK-alkohol', 'Skjenking, aldersgrenser og stengetider'], ['hms', 'HMS', 'Brann, vernerunder og arbeidsmiljø'], ['frister', 'Frister', 'Skatt, regnskap og kommunale frister. Bare leder ser denne.']];
+var MODS = [['rut', 'Planlegging', 'Rutiner og gjøremål i kalenderen'], ['mat', 'IK-mat', 'Mat, hygiene og temperaturer'], ['alkohol', 'IK-alkohol', 'Skjenking, aldersgrenser og stengetider'], ['hms', 'HMS', 'Brann, vernerunder og arbeidsmiljø'], ['frister', 'Frister', 'Skatt, regnskap og kommunale frister. Bare leder ser denne.']];
 function hasMod(k) {
   var m = (S.org && S.org.modules) || {};
   if (k === 'frister') return m.frister === true && isLeder();

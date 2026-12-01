@@ -23,10 +23,10 @@
   var ORGROW = { id: ORG, name: 'Kafé Fiktiv AS', orgnr: '999999999', address: 'Fiktivgata 1', business_type: 'kafe', has_alcohol: true, modules: { frister: true }, municipality: 'Oslo', company_form: 'as', created_at: addDays(TODAY, -90).toISOString(), opening_hours: { 1: ['11:00', '22:00'], 2: ['11:00', '22:00'], 3: ['11:00', '22:00'], 4: ['11:00', '23:00'], 5: ['11:00', '02:00'], 6: ['12:00', '02:00'] } };
   var people = [['u-anna', 'Anna Larsen', 'leder', ['a1', 'a2', 'a3']], ['u-ola', 'Ola Nordmann', 'ansatt', ['a1']], ['u-kari', 'Kari Hansen', 'ansatt', ['a2']], ['u-jonas', 'Jonas Berg', 'ansatt', ['a1', 'a3']], ['u-mina', 'Mina Solheim', 'ansatt', ['a2', 'a3']]];
 
-  var T = { task_templates: [], organizations: [ORGROW], deadline_state: [], members: [], areas: [], routine_blocks: [], tasks: [], task_runs: [], deviations: [], units: [], haccp_plans: [], quick_routines: [], quick_runs: [], training_signoffs: [], hms_training: [], audit_log: [] };
+  var T = { organizations: [ORGROW], deadline_state: [], members: [], areas: [], routine_blocks: [], tasks: [], task_runs: [], deviations: [], units: [], haccp_plans: [], quick_routines: [], quick_runs: [], training_signoffs: [], hms_training: [], audit_log: [] };
   people.forEach(function (p, i) { T.members.push({ org_id: ORG, user_id: p[0], role: p[2], display_name: p[1], work_areas: p[3], created_at: addDays(TODAY, -80 + i).toISOString() }); });
   T.areas = [['a1', 'kjokken', 'Kjøkken'], ['a2', 'bar', 'Bar'], ['a3', 'kafe', 'Kafé']].map(function (a, i) { return { id: a[0], org_id: ORG, kind: a[1], name: a[2], created_at: String(i + 1) }; });
-  [['b1', 'Kjøkken åpning', '07:00:00', '11:00:00', 'a1', 10], ['b2', 'Kjøkken stenging', '21:00:00', '23:59:00', 'a1', 20], ['b3', 'Bar kveld', '16:00:00', '02:00:00', 'a2', 30]].forEach(function (b) {
+  [['b1', 'Kjøkken åpning', '07:00:00', '11:00:00', 'a1', 10], ['b5', 'Kafé åpning', '07:00:00', '10:00:00', 'a3', 15], ['b3', 'Bar åpning', '15:00:00', '17:00:00', 'a2', 20], ['b2', 'Kjøkken stenging', '21:00:00', '23:59:00', 'a1', 30], ['b6', 'Kafé stenging', '16:00:00', '18:00:00', 'a3', 35], ['b4', 'Bar stenging', '23:00:00', '02:00:00', 'a2', 40]].forEach(function (b) {
     T.routine_blocks.push({ id: b[0], org_id: ORG, name: b[1], start_time: b[2], end_time: b[3], area_id: b[4], weekdays: null, active: true, sort: b[5], created_at: addDays(TODAY, -80).toISOString() });
   });
   T.units = [['k1', 'kjol', 'Kjøleskap kjøkken', 'a1'], ['k2', 'kjol', 'Kjøleskap bar', 'a2'], ['f1', 'frys', 'Fryser kjøkken', 'a1']].map(function (u) { return { id: u[0], org_id: ORG, kind: u[1], name: u[2], area_id: u[3], active: true, created_at: addDays(TODAY, -80).toISOString() }; });
@@ -45,13 +45,22 @@
   mk('t9', 'a2', 'b3', 'apning', 'mat', 'Ølanlegg og glass er rene', 'check');
   mk('t10', 'a2', 'b3', 'apning', 'alkohol', 'Skjenketider og ansvarlig på vakt er avklart', 'check');
   mk('t11', 'a2', 'b3', 'apning', 'mat', 'Temperatur i kjøleskap bar', 'measure', { unit: '°C', max_value: 4, unit_id: 'k2' });
-  mk('t12', 'a2', 'b3', 'stenging', 'alkohol', 'Alkohol er låst inn', 'check');
-  mk('t13', 'a2', 'b3', 'stenging', 'alkohol', 'Hendelseslogg er ført for vakten', 'check');
-  mk('t14', 'a3', null, 'daglig', 'mat', 'Kaffemaskin og melkesystem er rengjort', 'check');
-  mk('t15', 'a3', null, 'daglig', 'mat', 'Vitrinen er kontrollert og datert', 'check');
+  mk('t12', 'a2', 'b4', 'stenging', 'alkohol', 'Alkohol er låst inn', 'check');
+  mk('t13', 'a2', 'b4', 'stenging', 'alkohol', 'Hendelseslogg er ført for vakten', 'check');
+  mk('t14', 'a3', 'b5', 'apning', 'mat', 'Kaffemaskin og melkesystem er rengjort', 'check');
+  mk('t15', 'a3', 'b5', 'apning', 'mat', 'Vitrinen er kontrollert og datert', 'check');
   mk('t16', null, null, 'ukentlig', 'mat', 'Kalibrer termometer', 'check', { recurrence: { freq: 'weekly', weekdays: [1] } });
   mk('t17', null, null, 'ukentlig', 'hms', 'Slukkeutstyr og rømningsveier er kontrollert', 'check', { recurrence: { freq: 'weekly', weekdays: [(TODAY.getDay() + 6) % 7 + 1] } });
   mk('t18', null, null, 'manedlig', 'hms', 'Vernerunde', 'check', { recurrence: { freq: 'monthly', day: TODAY.getDate() } });
+  mk('t19', 'a1', 'b1', 'apning', 'mat', 'Såpe og papir er fylt på ved håndvaskene', 'check');
+  mk('t20', 'a1', 'b2', 'stenging', 'mat', 'Alle kjøleskap og frysere er lukket og i drift', 'check');
+  mk('t21', 'a3', 'b5', 'apning', 'mat', 'Bakervarer er satt frem og datert', 'check');
+  mk('t22', 'a3', 'b6', 'stenging', 'mat', 'Vitrinen er tømt og rengjort', 'check');
+  mk('t23', 'a3', 'b6', 'stenging', 'mat', 'Melk og pålegg står kaldt, merket og dekket til', 'check');
+  mk('t24', 'a3', 'b6', 'stenging', 'mat', 'Gulv, bord og benker er rengjort', 'check');
+  mk('t25', 'a2', 'b3', 'apning', 'mat', 'Kasse og vekselpenger er klare', 'check');
+  mk('t26', 'a2', 'b4', 'stenging', 'mat', 'Kasseoppgjør er gjort og kontanter er låst inn', 'check');
+  mk('t27', 'a2', 'b4', 'stenging', 'mat', 'Bardisk, gulv og glass er vasket', 'check');
 
   function dueOn(rec, d) {
     var f = rec.freq || 'daily', iso = ((d.getDay() + 6) % 7) + 1, wd = Array.isArray(rec.weekdays) ? rec.weekdays : null, last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
@@ -100,7 +109,6 @@
     D.ccps.forEach(function (c) { if (steps.indexOf(c.step) >= 0) plan.ccps.push({ id: c.id, title: c.title, kind: c.kind, value: c.value, unit: c.unit, monitor: c.monitor, action: c.action, verify: c.verify }); });
     return plan;
   }
-  [['mat', 'apning', 'Kontroller datomerking i kjøleskap'], ['mat', 'stenging', 'Fyll på såpe og papir på toalettene'], ['mat', 'ukentlig', 'Rengjør avtrekkshette'], ['alkohol', 'apning', 'Sjekk at skjenkebevillingen henger synlig'], ['hms', 'manedlig', 'Test røykvarslere']].forEach(function (x, i) { T.task_templates.push({ id: 'tm' + i, domain: x[0], routine: x[1], title: x[2], kind: 'check', recurrence: x[1] === 'ukentlig' ? { freq: 'weekly', weekdays: [1] } : x[1] === 'manedlig' ? { freq: 'monthly', day: 1 } : { freq: 'daily' } }); });
   function lateSeed() {
     if (T.__late || !window.DATA) return; T.__late = true;
     try { T.haccp_plans[0].plan = buildPlan(); } catch (e) { /* planen vises tom */ }
