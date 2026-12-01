@@ -75,6 +75,7 @@ function nameOf(id) { return (id && S.names[id]) || 'Ukjent'; }
 /* ---------- navigasjon ---------- */
 var TABS = ['today', 'cal', 'dev', 'learn', 'more', 'mod', 'sub'];
 function go(name) {
+  if (name === 'mod' && S.org && !$$('#mods button').some(function (b) { return !b.hidden; })) name = 'today';
   S.screen = name;
   $$('.screen').forEach(function (s) { s.classList.remove('on'); s.classList.remove('printing'); });
   $('#s-' + name).classList.add('on');
@@ -497,7 +498,7 @@ function chip(text, on, fn) { return h('button', { class: 'chip', type: 'button'
 
 function drawToday() {
   var tById = {}; S.tasks.forEach(function (t) { tById[t.id] = t; });
-  function visible(r, day) { var t = tById[r.task_id]; return !t || blockOk(t, day); }
+  function visible(r, day) { var t = tById[r.task_id]; return hasMod(r.domain) && (!t || blockOk(t, day)); }
   var rows = S.dayRows.filter(function (r) { return inCover(r) && visible(r, S.day); });
   var otherRows = S.dayRows.filter(function (r) { return !inCover(r) && visible(r, S.day); });
   /* Uregistrert fra i går: daglige er logget som «ikke registrert». Resten flyttes til dagens liste. */
@@ -982,6 +983,7 @@ function renderMod() {
   if (m === 'rut') renderRut(l);
   else if (m === 'hms' || m === 'alkohol') { if (m === 'alkohol' && !S.org.has_alcohol) l.appendChild(h('div', { class: 'note' }, 'Stedet er ikke registrert med alkohol. Du kan likevel bruke modulen.')); var hb = h('div', { class: 'stack' }); l.appendChild(hb); renderHms(hb); }
   else if (m === 'mat') {
+    if (isLeder()) matRegistered().then(function (ok) { if (!ok) l.insertBefore(h('div', { class: 'card stack', style: 'border:2px dashed var(--line)' }, h('div', { style: 'font-weight:700' }, 'IK-mat er ikke registrert ennå'), h('div', { class: 'small muted' }, 'Svar på noen spørsmål om hvordan maten håndteres, så lager appen plan og rutiner.'), h('button', { class: 'btn small', type: 'button', onclick: startMatWizard }, 'Start registreringen')), l.firstChild); });
     l.appendChild(moreItem('IK-mat-plan', 'HACCP-planen for stedet', showPlan));
     l.appendChild(moreItem('Tilsynsmappe', 'Plan, kvitteringer og avvik for en periode', showFolder));
     if (isLeder()) l.appendChild(moreItem('Kjøleskap og frysere', 'Gi dem navn og mål hver for seg', unitsDialog));
@@ -1177,10 +1179,19 @@ function riskResult(sel) {
     h('p', { style: 'font-weight:600' }, R.oftenLong[sel[0]] + ' (' + R.often[sel[0]].toLowerCase() + '). Hvis det skjer: ' + R.badLong[sel[1]].toLowerCase() + '.'),
     h('p', null, R.text[c]));
 }
+async function matRegistered() {
+  var r = await sb.from('haccp_plans').select('plan').eq('org_id', S.org.id).order('version', { ascending: false }).limit(1);
+  return !r.error && !!(r.data && r.data[0] && r.data[0].plan && r.data[0].plan.steps);
+}
+function startMatWizard() {
+  var D = window.DATA, bt = D.defaultSteps[S.org.business_type] ? S.org.business_type : 'restaurant';
+  startWizard(); W.mode = 'mat'; W.step = 2; W.name = S.org.name; W.orgnr = S.org.orgnr || ''; W.btype = bt; W.alk = !!S.org.has_alcohol; W.hours = S.org.opening_hours || W.hours;
+  W.areas = S.areas.map(function (a) { return a.kind; }); W.steps = D.defaultSteps[bt].slice(); drawWiz();
+}
 var WSTEPS = ['Stedet', 'Avdelinger', 'Prosess', 'Farer', 'Hygiene', 'Styringspunkter', 'Kjøl og frys', 'Oppsummering'];
 function startWizard() {
   var D = window.DATA;
-  W = { step: 0, name: '', orgnr: '', btype: 'restaurant', myname: (S.org && S.user && S.names[S.user.id]) || '', areas: D.defaultAreas.restaurant.slice(), alk: false, hours: defaultHours(), steps: D.defaultSteps.restaurant.slice(), hz: {}, ghp: D.ghp.map(function (g, i) { return i; }), ccp: {}, units: [], risk: {}, openRisk: null };
+  W = { mode: 'org', step: 0, name: '', orgnr: '', btype: 'restaurant', myname: (S.org && S.user && S.names[S.user.id]) || '', areas: D.defaultAreas.restaurant.slice(), alk: false, hours: defaultHours(), steps: D.defaultSteps.restaurant.slice(), hz: {}, ghp: D.ghp.map(function (g, i) { return i; }), ccp: {}, units: [], risk: {}, openRisk: null };
   Object.keys(D.hazards).forEach(function (st) { D.hazards[st].forEach(function (_, i) { var sg = D.risk.suggest[st] && D.risk.suggest[st][i]; if (sg) W.risk[st + i] = sg.slice(); }); });
   D.ccps.forEach(function (c) { W.ccp[c.id] = { value: c.value, monitor: c.monitor, action: c.action, verify: c.verify }; });
   go('wiz'); drawWiz();
@@ -1193,13 +1204,14 @@ function checkRow(title, sub, on, fn, id) {
 }
 function drawWiz() {
   var D = window.DATA, b = clear($('#wizBody'));
-  var st = clear($('#wizSteps')); WSTEPS.forEach(function (_, i) { st.appendChild(h('i', { class: i <= W.step ? 'on' : '' })); });
+  var st = clear($('#wizSteps')); WSTEPS.forEach(function (_, i) { if ((W.mode === 'mat') === (i >= 2)) st.appendChild(h('i', { class: i <= W.step ? 'on' : '' })); });
+  var LAST = W.mode === 'mat' ? WSTEPS.length - 1 : 1;
   msg($('#wizMsg'), '', '');
   b.appendChild(h('h1', null, WSTEPS[W.step]));
-  $('#wizBack').textContent = W.step === 0 ? 'Avbryt' : 'Tilbake';
-  $('#wizNext').textContent = W.step === WSTEPS.length - 1 ? 'Opprett og start' : 'Neste';
+  $('#wizBack').textContent = W.step === 0 || (W.mode === 'mat' && W.step === 2) ? 'Avbryt' : 'Tilbake';
+  $('#wizNext').textContent = W.step === LAST ? (W.mode === 'mat' ? 'Lagre IK-mat' : 'Opprett og start') : 'Neste';
   if (W.step === 0) {
-    b.appendChild(h('p', { class: 'muted' }, 'Fortell litt om stedet. Veiviseren bruker svarene til å lage plan og kalender.'));
+    b.appendChild(h('p', { class: 'muted' }, 'Fortell litt om stedet. IK-mat settes opp først når du slår på modulen.'));
     var n = h('input', { type: 'text', id: 'w-name', value: W.name, maxlength: 200, oninput: function () { W.name = n.value; } });
     var o = h('input', { type: 'text', id: 'w-org', value: W.orgnr, inputmode: 'numeric', placeholder: '9 siffer', oninput: function () { W.orgnr = o.value; } });
     var t = h('select', { id: 'w-type', onchange: function () { W.btype = t.value; W.areas = D.defaultAreas[W.btype].slice(); W.steps = D.defaultSteps[W.btype].slice(); W.hz = {}; } }, D.businessTypes.map(function (x) { return h('option', { value: x[0] }, x[1]); })); t.value = W.btype;
@@ -1278,7 +1290,7 @@ function drawWiz() {
     b.appendChild(h('div', { class: 'note' }, 'Når du oppretter, lages planen som utkast, og kalenderen fylles med åpne- og stengerutiner for hver avdeling. Du kan endre alt etterpå.'));
   }
 }
-$('#wizBack').addEventListener('click', function () { if (W.step === 0) { go(S.org ? 'more' : 'start'); } else { W.step--; drawWiz(); window.scrollTo(0, 0); } });
+$('#wizBack').addEventListener('click', function () { if (W.mode === 'mat' && W.step === 2) { W = null; go('today'); } else if (W.step === 0) { go(S.org ? 'more' : 'start'); } else { W.step--; drawWiz(); window.scrollTo(0, 0); } });
 $('#wizNext').addEventListener('click', async function () {
   var out = $('#wizMsg');
   if (W.step === 0) {
@@ -1288,9 +1300,9 @@ $('#wizNext').addEventListener('click', async function () {
   }
   if (W.step === 1 && !W.areas.length) { msg(out, 'err', 'Velg minst én avdeling.'); return; }
   if (W.step === 2 && !W.steps.length) { msg(out, 'err', 'Velg minst ett steg.'); return; }
-  if (W.step < WSTEPS.length - 1) { W.step++; drawWiz(); window.scrollTo(0, 0); return; }
+  if (W.step < (W.mode === 'mat' ? WSTEPS.length - 1 : 1)) { W.step++; drawWiz(); window.scrollTo(0, 0); return; }
   var btn = $('#wizNext'); btn.disabled = true;
-  try { await finishWizard(); } catch (e) { msg(out, 'err', errText(e)); }
+  try { if (W.mode === 'mat') await finishMat(S.org.id); else await finishWizard(); } catch (e) { msg(out, 'err', errText(e)); }
   btn.disabled = false;
 });
 async function finishWizard() {
@@ -1298,7 +1310,13 @@ async function finishWizard() {
   var cr = await sb.rpc('create_organization', { p_name: W.name.trim(), p_orgnr: W.orgnr.trim() || null, p_business_type: W.btype, p_has_alcohol: W.alk, p_areas: W.areas, p_display_name: W.myname.trim() });
   if (cr.error) throw cr.error;
   var orgId = cr.data;
-  try { await sb.from('organizations').update({ opening_hours: W.hours }).eq('id', orgId); } catch (e) { /* kan settes senere */ }
+  try { await sb.from('organizations').update({ opening_hours: W.hours, modules: { mat: false } }).eq('id', orgId); } catch (e) { /* kan settes senere */ }
+  W = null; lsSet('ikmat-org', orgId); toast('Stedet er opprettet');
+  await afterLogin();
+}
+/* IK-mat-registreringen: kjøres første gang IK-mat slås på. */
+async function finishMat(orgId) {
+  var D = window.DATA;
   var plan = { businessType: W.btype, areas: W.areas, alcohol: W.alk, steps: W.steps, hazards: {}, ghp: [], ccps: [], created: new Date().toISOString() };
   W.steps.forEach(function (s) {
     plan.hazards[s] = hzDefault(s).map(function (i) {
@@ -1354,8 +1372,9 @@ async function finishWizard() {
       kind: 'check', recurrence: freqFor[top], source: 'haccp', sort: 6000 + si });
   });
   if (rows2.length) await sb.from('tasks').insert(rows2);
-  W = null; lsSet('ikmat-org', orgId); toast('Stedet er opprettet');
-  await afterLogin();
+  W = null;
+  var rt = await sb.from('tasks').select('*').eq('org_id', orgId).order('sort').order('title'); if (!rt.error) setTasks(rt.data);
+  toast('IK-mat er registrert'); S.mod = 'mat'; go('mod');
 }
 
 /* ---------- PWA ---------- */
@@ -1882,7 +1901,7 @@ async function hmsTodayItems() {
 }
 function drawHmsToday() {
   var b = clear($('#hmsToday')), it = S.hmsItems || [];
-  if (!it.length || !isLeder()) return;
+  if (!it.length || !isLeder() || (!hasMod('hms') && !hasMod('alkohol'))) return;
   var box = h('div', { class: 'group' }, h('header', null, h('h3', null, 'HMS · må følges opp'), h('span', { class: 'pill ' + (it.some(function (x) { return x.late; }) ? 'r' : 'a') }, it.length)));
   it.forEach(function (x) {
     box.appendChild(h('div', { class: 'trow' }, h('button', { class: 'dev grow', type: 'button', onclick: x.go, style: 'border:0;padding:0;text-align:left;background:none' }, h('div', { class: 't' }, x.title), h('div', { class: 'small ' + (x.late ? '' : 'muted'), style: x.late ? 'color:var(--red)' : '' }, x.kind + ' · ' + x.sub)),
@@ -2152,6 +2171,9 @@ function applyMods() {
   btns.forEach(function (b) { b.hidden = vis.indexOf(b) < 0; });
   $$('#mods .sq').forEach(function (i) { i.hidden = true; });
   vis.forEach(function (b, i) { var n = b.nextElementSibling; if (i < vis.length - 1 && n && n.classList.contains('sq')) n.hidden = false; });
+  var nav = $('#mods'); $$('#mods .ph').forEach(function (e) { e.remove(); });
+  if (!vis.length) { for (var q = 0; q < 4; q++) nav.appendChild(h('span', { class: 'ph', 'aria-hidden': 'true' })); nav.setAttribute('aria-label', 'Moduler: ingen er slått på'); } else nav.setAttribute('aria-label', 'Moduler');
+  var nm = $('#noMods'); if (nm) { clear(nm); if (S.org && !vis.length) nm.appendChild(h('div', { class: 'card stack', style: 'border:2px dashed var(--line);text-align:center' }, h('div', { style: 'font-weight:700' }, 'Ingen moduler er slått på'), h('div', { class: 'small muted' }, isLeder() ? 'Rutiner, IK-mat, IK-alkohol, HMS og Frister er av. Slå på det dere bruker.' : 'Be lederen slå på modulene dere bruker.'), isLeder() ? h('button', { class: 'btn small', type: 'button', onclick: modulesDialog }, 'Åpne Moduler') : null)); }
   if (S.allTasks) S.tasks = S.allTasks.filter(function (t) { return hasMod(t.domain); });
   if (S.mod && !hasMod(S.mod)) S.mod = vis.length ? vis[0].dataset.mod : 'mat';
 }
@@ -2173,10 +2195,12 @@ function modulesDialog() {
     h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', onclick: async function () {
       var mods = {}; MODS.forEach(function (m) { mods[m[0]] = !!on[m[0]]; });
       if (!isLeder()) { msg(out, 'err', 'Bare leder kan endre moduler.'); return; }
-      var patch = { modules: mods, municipality: kom.value.trim() || null, company_form: form };
+      var wasMat = (S.org.modules || {}).mat !== false, patch = { modules: mods, municipality: kom.value.trim() || null, company_form: form };
       var r = await sb.from('organizations').update(patch).eq('id', S.org.id);
       if (r.error) { msg(out, 'err', errText(r.error)); return; }
-      Object.assign(S.org, patch); applyMods(); S.dlLoaded = false; closeDlg(); toast('Modulene er lagret'); go(S.screen === 'mod' && hasMod(S.mod) ? 'mod' : 'today');
+      Object.assign(S.org, patch); applyMods(); S.dlLoaded = false; closeDlg(); toast('Modulene er lagret');
+      if (mods.mat && !wasMat && !(await matRegistered())) { startMatWizard(); return; }
+      go(S.screen === 'mod' && hasMod(S.mod) ? 'mod' : 'today');
     } }, 'Lagre'), h('button', { class: 'btn alt', type: 'button', onclick: closeDlg }, 'Avbryt'))]);
 }
 

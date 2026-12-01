@@ -85,7 +85,7 @@ button{cursor:pointer}
 .mods .sq{width:9px;height:9px;border-radius:2px;flex:0 0 auto;margin:0 3px}
 .mods button{border:0;background:transparent;font-family:var(--display);font-weight:800;flex:0 1 auto;text-align:center;font-size:17px;text-transform:uppercase;letter-spacing:.01em;color:var(--muted);padding:12px 6px 8px;border-bottom:3px solid transparent;cursor:pointer}
 .mods button[aria-current=true]{color:var(--fg);border-bottom-color:#E8B84B}
-.mods button{white-space:nowrap}.mods{overflow-x:auto;scrollbar-width:none}@media(max-width:480px){.mods button{font-size:14px;padding-left:3px;padding-right:3px}.mods .sq{margin:0 2px}}
+.mods button{white-space:nowrap}.mods .ph{display:inline-block;width:54px;height:14px;border:2px dashed var(--line);border-radius:5px;margin:0 6px;flex:none}.mods{overflow-x:auto;scrollbar-width:none}@media(max-width:480px){.mods button{font-size:14px;padding-left:3px;padding-right:3px}.mods .sq{margin:0 2px}}
 
 main{padding-top:18px}
 .screen{display:none;flex-direction:column;gap:18px}
@@ -268,7 +268,7 @@ table.t th,table.t td{border-bottom:1px solid var(--line);padding:6px 8px;text-a
   <h1>Kom i gang</h1>
   <div class="card stack">
     <h2>Ny virksomhet</h2>
-    <p class="muted">HACCP-veiviseren stiller noen spørsmål og lager plan og kalender for stedet ditt.</p>
+    <p class="muted">Svar på noen spørsmål om stedet. IK-mat og de andre modulene slår du på når du trenger dem.</p>
     <button class="btn" id="startNew">Start veiviseren</button>
   </div>
   <div class="card stack">
@@ -303,6 +303,7 @@ table.t th,table.t td{border-bottom:1px solid var(--line);padding:6px 8px;text-a
   <div class="prog" aria-hidden="true"><i id="progBar"></i></div>
   <div class="muted small" id="progTxt"></div>
   <div class="cov" id="covRow"><span class="lab">Jeg dekker i dag</span><div class="chips" id="areaChips" role="group" aria-label="Jeg dekker i dag"></div></div>
+  <div id="noMods"></div>
   <div id="fristStrip"></div>
   <div id="hmsToday"></div>
   <div id="overdue"></div>
@@ -370,8 +371,8 @@ table.t th,table.t td{border-bottom:1px solid var(--line);padding:6px 8px;text-a
 <div class="toast" id="toast" hidden role="status"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="frister-data.js?v=46"></script>
-<script src="data.js?v=46"></script>
-<script src="learn.js?v=46"></script>
-<script src="app.js?v=46"></script>
+<script src="frister-data.js?v=47"></script>
+<script src="data.js?v=47"></script>
+<script src="learn.js?v=47"></script>
+<script src="app.js?v=47"></script>
 </body></html>
