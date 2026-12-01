@@ -2,7 +2,7 @@
 (function () {
   var seen = {}, timer = null, TXT = {
     today: ['I dag', 'Her ser du dagens rutiner for kjøkken, bar og kafé. Trykk på en oppgave for å kvittere. Temperaturmålinger skriver du inn, og verdier utenfor grensen blir til avvik. Velg «Jeg dekker i dag» for å se bare ditt område.'],
-    'mod:rut': ['Planlegging', 'Her setter du opp rutiner for åpning og stenging og legger gjøremål i kalenderen. «Når det skjer»-sjekklistene finner du under Avvik.'],
+    'mod:rut': ['Planlegging', 'Her setter du opp rutiner for åpning og stenging og legger gjøremål i kalenderen.'],
     'mod:mat': ['IK-mat', 'Internkontroll for mat: faresanalyse, kritiske punkter og rutiner. Planen i demoen er bygd for en kafé, og du kan åpne hvert punkt.'],
     'mod:alkohol': ['IK-alkohol', 'Internkontroll for alkohol: skjenketider, aldersgrenser og hva du gjør ved tvil. Åpningstidene dine brukes til å vise lovpålagte stengetider.'],
     'mod:frister': ['Frister', 'Mva, skatt, regnskap og kommunale frister, regnet ut for deg. Trykk på en frist for å åpne en sjekkliste, kryss av og merk den som levert. Under «Moduler» i menyen kan du slå moduler av og på og sette kommune.'],
