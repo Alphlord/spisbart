@@ -386,7 +386,7 @@ async function renderToday() {
   if (!S.org) return;
   var day = S.day, today = ymd(new Date());
   $('#dLabel').textContent = '';
-  var lab = $('#dLabel'); lab.appendChild(document.createTextNode(day === today ? 'I dag' : fmtDate(day)));
+  var lab = $('#dLabel'); lab.appendChild(document.createTextNode(day === today ? 'To do' : fmtDate(day)));
   lab.appendChild(h('small', null, day === today ? fmtDate(day) : (day < today ? 'Tidligere dag' : 'Kommende dag')));
   $('#dNext').disabled = false;
   // avdelingsfilter
@@ -838,7 +838,7 @@ function devDialog(d) {
     h('label', { class: 'f' }, 'Hva skjedde?', title),
     h('div', { class: 'row' }, h('label', { class: 'f grow' }, 'Område', cat), h('label', { class: 'f grow' }, 'Status', status)),
     h('label', { class: 'f' }, 'Beskrivelse', desc), h('label', { class: 'f' }, 'Årsak', cause), h('label', { class: 'f' }, 'Tiltak', act),
-    h('label', { class: 'f' }, 'Ansvarlig for å ferdigstille', resp), h('label', { class: 'f' }, 'Skal være utbedret innen', dueIn), h('p', { class: 'small muted' }, 'Datoen legges inn i kalenderen, og avviket vises på I dag den dagen. Når du merker det som gjennomført, forsvinner det fra kalenderen og blir loggført.'), h('div', { class: 'f' }, h('b', { style: 'font-weight:600' }, 'Bilde'), pp.el), out,
+    h('label', { class: 'f' }, 'Ansvarlig for å ferdigstille', resp), h('label', { class: 'f' }, 'Skal være utbedret innen', dueIn), h('p', { class: 'small muted' }, 'Datoen legges inn i kalenderen, og avviket vises på To do den dagen. Når du merker det som gjennomført, forsvinner det fra kalenderen og blir loggført.'), h('div', { class: 'f' }, h('b', { style: 'font-weight:600' }, 'Bilde'), pp.el), out,
     h('div', { class: 'row' }, h('button', { class: 'btn alt', type: 'button', onclick: closeDlg }, 'Lukk'), d.status !== 'lukket' && !isNew ? h('button', { class: 'btn alt', type: 'button', onclick: finish }, 'Gjennomført') : null, h('button', { class: 'btn grow', type: 'button', onclick: save }, 'Lagre'))]);
 }
 
@@ -946,7 +946,7 @@ function minOf(t) { return +hm(t).slice(0, 2) * 60 + +hm(t).slice(3); }
 function blockSpan(b) { return b.start_time || b.end_time ? hm(b.start_time) + '–' + hm(b.end_time) + (blockNight(b) ? ' (natt)' : '') : 'Hele døgnet'; }
 function blockDays(b) { return b.weekdays && b.weekdays.length && b.weekdays.length < 7 ? b.weekdays.slice().sort().map(function (n) { return WD[n - 1]; }).join(', ') : 'Alle dager'; }
 var MOD = {
-  rut: ['Planlegging', 'Her setter du opp rutiner og legger gjøremål i kalenderen. Rutiner (steder, vakter og tider på døgnet) blir egne grupper i I dag-listen.'],
+  rut: ['Planlegging', 'Her setter du opp rutiner og legger gjøremål i kalenderen. Rutiner (steder, vakter og tider på døgnet) blir egne grupper i To do-listen.'],
   mat: ['IK-mat', 'Internkontroll for mat: HACCP-plan, temperaturer, renhold og avvik.'],
   alkohol: ['IK-alkohol', 'Internkontroll for servering av alkohol: ansvar, opplæring og hendelser.'],
   hms: ['HMS', 'Helse, miljø og sikkerhet: vernerunder, brann, førstehjelp og risiko.'],
@@ -954,7 +954,7 @@ var MOD = {
 };
 function renderMod() {
   var m = S.mod || 'mat';
-  $('#modTitle').textContent = MOD[m][0]; $('#modInfo').textContent = MOD[m][1] + (m === 'rut' ? '' : ' Alle rutinene vises også i I dag-listen.');
+  $('#modTitle').textContent = MOD[m][0]; $('#modInfo').textContent = MOD[m][1] + (m === 'rut' ? '' : ' Alle rutinene vises også i To do-listen.');
   var l = clear($('#modLinks'));
   $('#modTasksWrap').hidden = m === 'rut' || m === 'frister';
   if (m === 'frister') { $('#modInfo').textContent = MOD[m][1]; $('#modAdd').hidden = true; renderFrister(l); return; }
@@ -966,7 +966,7 @@ function renderMod() {
     l.appendChild(moreItem('Tilsynsmappe', 'Plan, kvitteringer og avvik for en periode', showFolder));
     if (isLeder()) l.appendChild(moreItem('Kjøleskap og frysere', 'Gi dem navn og mål hver for seg', unitsDialog));
   } else if (m === 'alkohol' && !S.org.has_alcohol) {
-    l.appendChild(h('div', { class: 'note' }, 'Stedet er ikke registrert med alkohol. Rutiner du legger inn her vises likevel i I dag-listen.'));
+    l.appendChild(h('div', { class: 'note' }, 'Stedet er ikke registrert med alkohol. Rutiner du legger inn her vises likevel i To do-listen.'));
   }
   $('#modAdd').hidden = !isLeder();
   if (m === 'rut') return;
@@ -1403,7 +1403,7 @@ function renderRut(l) {
   if (!S.tasks.length) l.appendChild(h('div', { class: 'note' }, 'Ingen rutiner ennå. Legg til med «Ny rutine».'));
   if (free.length) {
     var det = h('details', Object.assign({ class: 'card' }, blocks.length ? {} : { open: '' }), h('summary', { style: 'font-weight:600;cursor:pointer' }, (blocks.length ? 'Oppgaver uten rutine (' : 'Alle oppgaver (') + free.length + ')'));
-    det.appendChild(h('p', { class: 'small muted' }, 'Disse vises i I dag-listen som før. Legg dem i en rutine for å styre når de vises.'));
+    det.appendChild(h('p', { class: 'small muted' }, 'Disse vises i To do-listen som før. Legg dem i en rutine for å styre når de vises.'));
     free.forEach(function (t) { det.appendChild(h('div', { class: 'trow' }, h('div', { class: 'grow' }, t.title, h('div', { class: 'small muted' }, recText(t.recurrence))), leder ? h('button', { class: 'btn soft small', type: 'button', onclick: function () { taskDialog(t); } }, 'Endre') : null)); });
     l.appendChild(det);
   }
@@ -1451,7 +1451,7 @@ function blockDialog(b) {
   freq.addEventListener('change', function () { mWrap.hidden = freq.value !== 'monthly'; dWrap.hidden = freq.value === 'monthly'; });
   var presets = isNew ? h('div', { class: 'chips' }, BLOCK_PRESETS.map(function (p) { return h('button', { class: 'chip', type: 'button', 'aria-pressed': 'false', onclick: function () { name.value = p[0]; st.value = p[1]; en.value = p[2]; } }, p[0]); })) : null;
   dWrap = h('div', { class: 'f' }, 'Dager', wdBox);
-  openDlg([h('h2', null, isNew ? 'Ny rutine' : 'Endre rutine'), isNew ? h('p', { class: 'muted' }, 'En rutine er en liste med oppgaver for en vakt, et sted eller et tidspunkt. Du setter den opp her, så havner oppgavene i I dag-listen.') : null, presets, h('label', { class: 'f' }, 'Navn', name), h('label', { class: 'f' }, 'Sted eller avdeling', area),
+  openDlg([h('h2', null, isNew ? 'Ny rutine' : 'Endre rutine'), isNew ? h('p', { class: 'muted' }, 'En rutine er en liste med oppgaver for en vakt, et sted eller et tidspunkt. Du setter den opp her, så havner oppgavene i To do-listen.') : null, presets, h('label', { class: 'f' }, 'Navn', name), h('label', { class: 'f' }, 'Sted eller avdeling', area),
     h('div', { class: 'row' }, h('label', { class: 'f grow' }, 'Fra klokka (valgfritt)', st), h('label', { class: 'f grow' }, 'Til klokka (valgfritt)', en)),
     h('p', { class: 'small muted' }, 'Er sluttida før starttida, går rutinen over midnatt. Den hører da til dagen den starter, og oppgavene kan kvitteres også etter midnatt.'),
     isNew ? h('label', { class: 'f' }, 'Hvor ofte', freq) : null, dWrap, isNew ? mWrap : null,

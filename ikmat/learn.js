@@ -214,7 +214,7 @@ window.DATA.learn = {
       title: 'Slik bruker du FORTGJORT',
       intro: 'Appen er arbeidsverktøyet ditt og dokumentasjonen stedet har overfor tilsyn. Det du kvitterer, blir en logg som ikke kan endres.',
       sections: [
-        { h: 'I dag', p: ['Under «I dag» ser du oppgavene som gjelder. Velg «Jeg dekker i dag» for å se oppgavene i områdene du jobber i. Resten ligger under «Andre rutiner».', 'Trykk på ruten for å kvittere. Måleoppgaver krever en verdi. Er verdien utenfor grensen, lages det et avvik automatisk.'] },
+        { h: 'To do', p: ['Under «To do» ser du oppgavene som gjelder. Velg «Jeg dekker i dag» for å se oppgavene i områdene du jobber i. Resten ligger under «Andre rutiner».', 'Trykk på ruten for å kvittere. Måleoppgaver krever en verdi. Er verdien utenfor grensen, lages det et avvik automatisk.'] },
         { h: 'Hopp over, ikke registrert', p: ['Kan du ikke gjøre en oppgave, bruker du «Hopp over eller utsett» og skriver en begrunnelse. Det er et aktivt valg som logges.', 'Daglige oppgaver du ikke har kvittert for når dagen er over, logges som «ikke registrert». Andre oppgaver følger deg til dagens liste.'] },
         { h: 'Avvik', p: ['Avvik er noe som ikke er som det skal. Registrer det under «Avvik» med hva som skjedde og hva du gjorde.', 'Du kan ta et bilde med mobilen for å dokumentere det. Fortell også hva som er gjort for at det ikke skjer igjen.'] }
       ],

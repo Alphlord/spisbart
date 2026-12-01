@@ -1,7 +1,7 @@
 /* Veiledning i demoen: en halvtransparent infoboks første gang du åpner en del av appen. Bare i minnet. */
 (function () {
   var seen = {}, timer = null, TXT = {
-    today: ['I dag', 'Her ser du dagens rutiner for kjøkken, bar og kafé. Trykk på en oppgave for å kvittere. Temperaturmålinger skriver du inn, og verdier utenfor grensen blir til avvik. Velg «Jeg dekker i dag» for å se bare ditt område.'],
+    today: ['To do', 'Her ser du dagens rutiner for kjøkken, bar og kafé. Trykk på en oppgave for å kvittere. Temperaturmålinger skriver du inn, og verdier utenfor grensen blir til avvik. Velg «Jeg dekker i dag» for å se bare ditt område.'],
     'mod:rut': ['Planlegging', 'Her setter du opp rutiner for åpning og stenging og legger gjøremål i kalenderen.'],
     'mod:mat': ['IK-mat', 'Internkontroll for mat: faresanalyse, kritiske punkter og rutiner. Planen i demoen er bygd for en kafé, og du kan åpne hvert punkt.'],
     'mod:alkohol': ['IK-alkohol', 'Internkontroll for alkohol: skjenketider, aldersgrenser og hva du gjør ved tvil. Åpningstidene dine brukes til å vise lovpålagte stengetider.'],
