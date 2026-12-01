@@ -1,0 +1,1 @@
+-- staff-auth edge function v2: create_staff tar role, set_pin gjelder alle medlemmer, clear_pin. (Deployet via Supabase.)
