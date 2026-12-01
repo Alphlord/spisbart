@@ -772,7 +772,7 @@ function taskDialog(t, preDomain, preBlock, preRec) {
     evUnit.textContent = { daily: '. dag', weekly: '. uke', monthly: '. måned', yearly: '. år', once: '' }[freq.value];
   }
   kind.addEventListener('change', sync); freq.addEventListener('change', sync); sync();
-  var blk = h('select', { id: 't-blk' }, h('option', { value: '' }, 'Ingen rutinesamling'), (S.blocks || []).map(function (b) { return h('option', { value: b.id }, b.name + ' · ' + blockSpan(b)); })); blk.value = t.block_id || '';
+  var blk = h('select', { id: 't-blk' }, h('option', { value: '' }, 'Ingen rutine'), (S.blocks || []).map(function (b) { return h('option', { value: b.id }, b.name + ' · ' + blockSpan(b)); })); blk.value = t.block_id || '';
   var act = h('input', { type: 'checkbox', id: 't-act', checked: t.active });
   var out = h('div', { role: 'status' });
   var adv = h('div', { class: 'stack' }, h('label', { class: 'f' }, 'Hjelpetekst', hint),
@@ -780,9 +780,9 @@ function taskDialog(t, preDomain, preBlock, preRec) {
     h('div', { class: 'row' }, h('label', { class: 'f grow' }, 'Rutine', rout), h('label', { class: 'f grow' }, 'Type', kind)), measure);
   adv.hidden = isNew;
   var advBtn = h('button', { class: 'btn soft small', type: 'button', onclick: function () { adv.hidden = !adv.hidden; advBtn.textContent = adv.hidden ? 'Flere valg' : 'Færre valg'; } }, 'Flere valg');
-  openDlg([h('h2', null, isNew ? 'Ny rutine' : 'Endre rutine'),
+  openDlg([h('h2', null, isNew ? 'Ny oppgave' : 'Endre oppgave'),
     h('label', { class: 'f' }, 'Hva skal gjøres?', title),
-    h('label', { class: 'f' }, 'Hvor ofte', freq), onceWrap, evWrap, wdWrap, dayWrap, monWrap, h('label', { class: 'f' }, 'Rutinesamling (sted, vakt eller tid på døgnet)', blk),
+    h('label', { class: 'f' }, 'Hvor ofte', freq), onceWrap, evWrap, wdWrap, dayWrap, monWrap, h('label', { class: 'f' }, 'Rutine (sted, vakt eller tid på døgnet)', blk),
     isNew ? advBtn : null, adv,
     isNew ? null : h('label', { class: 'chk' }, act, h('div', null, h('b', null, 'Aktiv'), h('span', null, 'Fjern haken for å slutte å bruke oppgaven. Historikken beholdes.'))),
     out,
@@ -974,7 +974,7 @@ function minOf(t) { return +hm(t).slice(0, 2) * 60 + +hm(t).slice(3); }
 function blockSpan(b) { return b.start_time || b.end_time ? hm(b.start_time) + '–' + hm(b.end_time) + (blockNight(b) ? ' (natt)' : '') : 'Hele døgnet'; }
 function blockDays(b) { return b.weekdays && b.weekdays.length && b.weekdays.length < 7 ? b.weekdays.slice().sort().map(function (n) { return WD[n - 1]; }).join(', ') : 'Alle dager'; }
 var MOD = {
-  rut: ['Planlegging', 'Her setter du opp rutiner og legger gjøremål i kalenderen. Rutinesamlinger (steder, vakter og tider på døgnet) blir egne grupper i I dag-listen.'],
+  rut: ['Planlegging', 'Her setter du opp rutiner og legger gjøremål i kalenderen. Rutiner (steder, vakter og tider på døgnet) blir egne grupper i I dag-listen.'],
   mat: ['IK-mat', 'Internkontroll for mat: HACCP-plan, temperaturer, renhold og avvik.'],
   alkohol: ['IK-alkohol', 'Internkontroll for servering av alkohol: ansvar, opplæring og hendelser.'],
   hms: ['HMS', 'Helse, miljø og sikkerhet: vernerunder, brann, førstehjelp og risiko.'],
@@ -1396,26 +1396,25 @@ async function reloadBlocks() {
 function renderRut(l) {
   var leder = isLeder(), blocks = S.blocks || [];
   if (leder) l.appendChild(h('div', { class: 'row', style: 'flex-wrap:wrap' },
-    h('button', { class: 'btn', type: 'button', onclick: function () { taskDialog(null, 'mat'); } }, 'Ny rutine'),
-    h('button', { class: 'btn alt', type: 'button', onclick: function () { taskDialog(null, 'mat', null, { freq: 'once', date: ymd(new Date()) }); } }, 'Gjøremål i kalenderen'),
-    h('button', { class: 'btn alt', type: 'button', onclick: function () { blockDialog(null); } }, 'Ny rutinesamling')));
+    h('button', { class: 'btn', type: 'button', onclick: function () { blockDialog(null); } }, 'Ny rutine'),
+    h('button', { class: 'btn alt', type: 'button', onclick: function () { taskDialog(null, 'mat', null, { freq: 'once', date: ymd(new Date()) }); } }, 'Gjøremål i kalenderen')));
   l.appendChild(weekPlan());
   if (leder && !blocks.length) {
-    l.appendChild(h('div', { class: 'note' }, 'Ingen rutinesamlinger ennå. En rutinesamling er en gruppe rutiner for et sted, en vakt eller en tid på døgnet, for eksempel «Kafé åpning» 07:00–10:00 eller «Bar kveld» 17:00–24:00.'));
-    l.appendChild(h('button', { class: 'btn alt', onclick: autoBlocks }, 'Lag rutinesamlinger fra åpning og stenging'));
-    l.appendChild(h('p', { class: 'small muted' }, 'Lager én rutinesamling for åpning og én for stenging per avdeling, og flytter rutinene dit. Klokkeslettene er forslag, så endre dem.'));
+    l.appendChild(h('div', { class: 'note' }, 'Ingen rutiner ennå. En rutine er en liste med oppgaver for et sted, en vakt eller en tid på døgnet, for eksempel «Kafé åpning» 07:00–10:00 eller «Bar kveld» 17:00–24:00.'));
+    l.appendChild(h('button', { class: 'btn alt', onclick: autoBlocks }, 'Lag rutiner fra åpning og stenging'));
+    l.appendChild(h('p', { class: 'small muted' }, 'Lager én rutine for åpning og én for stenging per avdeling, og flytter oppgavene dit. Klokkeslettene er forslag, så endre dem.'));
   }
   blocks.slice().sort(function (a, b) { return (a.start_time || '') < (b.start_time || '') ? -1 : 1; }).forEach(function (b) {
     var n = S.tasks.filter(function (t) { return t.block_id === b.id && t.active; }).length, ar = S.areas.filter(function (a) { return a.id === b.area_id; })[0];
     l.appendChild(h('button', { class: 'dev', type: 'button', onclick: function () { openSub(b.name, function (box) { blockScreen(box, b.id); }); } },
       h('div', { class: 't' }, b.name + (b.active ? '' : ' (av)')),
-      h('div', { class: 'small muted' }, [blockSpan(b), blockDays(b), ar ? ar.name : 'Hele stedet', n + ' rutiner'].join(' · '))));
+      h('div', { class: 'small muted' }, [blockSpan(b), blockDays(b), ar ? ar.name : 'Hele stedet', n + ' oppgaver'].join(' · '))));
   });
   var free = S.tasks.filter(function (t) { return t.active && !t.block_id; });
   if (!S.tasks.length) l.appendChild(h('div', { class: 'note' }, 'Ingen rutiner ennå. Legg til med «Ny rutine».'));
   if (free.length) {
-    var det = h('details', Object.assign({ class: 'card' }, blocks.length ? {} : { open: '' }), h('summary', { style: 'font-weight:600;cursor:pointer' }, (blocks.length ? 'Rutiner uten samling (' : 'Alle rutiner (') + free.length + ')'));
-    det.appendChild(h('p', { class: 'small muted' }, 'Disse vises i I dag-listen som før. Legg dem i en rutinesamling for å styre når de vises.'));
+    var det = h('details', Object.assign({ class: 'card' }, blocks.length ? {} : { open: '' }), h('summary', { style: 'font-weight:600;cursor:pointer' }, (blocks.length ? 'Oppgaver uten rutine (' : 'Alle oppgaver (') + free.length + ')'));
+    det.appendChild(h('p', { class: 'small muted' }, 'Disse vises i I dag-listen som før. Legg dem i en rutine for å styre når de vises.'));
     free.forEach(function (t) { det.appendChild(h('div', { class: 'trow' }, h('div', { class: 'grow' }, t.title, h('div', { class: 'small muted' }, recText(t.recurrence))), leder ? h('button', { class: 'btn soft small', type: 'button', onclick: function () { taskDialog(t); } }, 'Endre') : null)); });
     l.appendChild(det);
   }
@@ -1426,18 +1425,18 @@ function weekPlan() {
     var d = new Date(); d.setDate(d.getDate() + i);
     var ts = S.tasks.filter(function (t) { return t.active && dueOn(t.recurrence, d) && blockOk(t, d); }), once = ts.filter(function (t) { return t.recurrence.freq === 'once'; }).length;
     box.appendChild(h('button', { class: 'trow', type: 'button', style: 'background:none;border:0;text-align:left;cursor:pointer;width:100%', onclick: function () { S.day = ymd(d); go('today'); } },
-      h('div', { class: 'grow' }, h('b', null, i === 0 ? 'I dag' : fmtDate(ymd(d))), h('div', { class: 'small muted' }, ts.length + ' rutiner' + (once ? ', ' + once + ' gjøremål én gang' : '')))));
+      h('div', { class: 'grow' }, h('b', null, i === 0 ? 'I dag' : fmtDate(ymd(d))), h('div', { class: 'small muted' }, ts.length + ' oppgaver' + (once ? ', ' + once + ' gjøremål én gang' : '')))));
   })(i);
   return box;
 }
 function blockScreen(box, id) {
   var b = (S.blocks || []).filter(function (x) { return x.id === id; })[0], leder = isLeder();
-  if (!b) { box.appendChild(h('div', { class: 'note' }, 'Rutinesamlingen finnes ikke lenger.')); return; }
+  if (!b) { box.appendChild(h('div', { class: 'note' }, 'Rutinen finnes ikke lenger.')); return; }
   var ar = S.areas.filter(function (a) { return a.id === b.area_id; })[0];
   box.appendChild(h('div', { class: 'card stack' }, h('div', null, h('b', null, blockSpan(b)), ' · ' + blockDays(b)), h('div', { class: 'small muted' }, (ar ? ar.name : 'Hele stedet') + (b.active ? '' : ' · Slått av')),
-    leder ? h('div', { class: 'row' }, h('button', { class: 'btn soft small', onclick: function () { blockDialog(b); } }, 'Endre rutinesamling'), h('button', { class: 'btn soft small', onclick: function () { taskDialog(null, 'mat', b.id); } }, 'Ny rutine i samlingen'), h('button', { class: 'btn soft small', onclick: function () { addToBlock(b); } }, 'Legg til eksisterende')) : null));
+    leder ? h('div', { class: 'row' }, h('button', { class: 'btn soft small', onclick: function () { blockDialog(b); } }, 'Endre rutine'), h('button', { class: 'btn soft small', onclick: function () { taskDialog(null, 'mat', b.id); } }, 'Ny oppgave'), h('button', { class: 'btn soft small', onclick: function () { addToBlock(b); } }, 'Legg til eksisterende')) : null));
   var ts = S.tasks.filter(function (t) { return t.block_id === id; }).sort(function (a, c) { return (c.active - a.active) || a.title.localeCompare(c.title, 'nb'); });
-  if (!ts.length) box.appendChild(h('div', { class: 'note' }, 'Ingen rutiner i samlingen ennå.'));
+  if (!ts.length) box.appendChild(h('div', { class: 'note' }, 'Ingen oppgaver i rutinen ennå.'));
   ts.forEach(function (t) {
     box.appendChild(h('div', { class: 'trow' + (t.active ? '' : ' off') }, h('div', { class: 'grow' }, h('div', { style: 'font-weight:600' }, t.title), h('div', { class: 'small muted' }, [DOMAIN_LABEL[t.domain], recText(t.recurrence)].join(' · '))),
       leder ? h('button', { class: 'btn soft small', type: 'button', onclick: function () { taskDialog(t); } }, 'Endre') : null,
@@ -1466,23 +1465,38 @@ function blockDialog(b) {
   var wd = (b.weekdays && b.weekdays.length ? b.weekdays : [1, 2, 3, 4, 5, 6, 7]).map(Number);
   var wdBox = h('div', { class: 'chips' }, WD.map(function (w, i) { var c = h('button', { class: 'chip', type: 'button', 'aria-pressed': wd.indexOf(i + 1) >= 0 ? 'true' : 'false', onclick: function () { c.setAttribute('aria-pressed', c.getAttribute('aria-pressed') === 'true' ? 'false' : 'true'); } }, w); c.dataset.n = i + 1; return c; }));
   var act = h('input', { type: 'checkbox', checked: b.active }), out = h('div', { role: 'status' });
+  var items = h('textarea', { rows: 6, placeholder: 'Én oppgave per linje, for eksempel:\nSlå på kaffemaskinen\nSett frem bakervarer\nKontroller temperatur i kjøleskapet' });
+  var dom = h('select', null, ['mat', 'alkohol', 'hms'].map(function (x) { return h('option', { value: x }, DOMAIN_LABEL[x]); }));
+  var freq = h('select', null, [['daily', 'Hver valgte dag'], ['weekly', 'Ukentlig på valgte dager'], ['monthly', 'Månedlig']].map(function (x) { return h('option', { value: x[0] }, x[1]); })), mday = h('input', { type: 'number', min: 1, max: 31, value: 1 });
+  var mWrap = h('label', { class: 'f', hidden: true }, 'Dag i måneden', mday), dWrap;
+  freq.addEventListener('change', function () { mWrap.hidden = freq.value !== 'monthly'; dWrap.hidden = freq.value === 'monthly'; });
   var presets = isNew ? h('div', { class: 'chips' }, BLOCK_PRESETS.map(function (p) { return h('button', { class: 'chip', type: 'button', 'aria-pressed': 'false', onclick: function () { name.value = p[0]; st.value = p[1]; en.value = p[2]; } }, p[0]); })) : null;
-  openDlg([h('h2', null, isNew ? 'Ny rutinesamling' : 'Endre rutinesamling'), presets, h('label', { class: 'f' }, 'Navn', name), h('label', { class: 'f' }, 'Sted eller avdeling', area),
-    h('div', { class: 'row' }, h('label', { class: 'f grow' }, 'Fra klokka', st), h('label', { class: 'f grow' }, 'Til klokka', en)),
-    h('p', { class: 'small muted' }, 'Er sluttida før starttida, går rutinesamlingen over midnatt. Den hører da til dagen den starter, og rutinene kan kvitteres også etter midnatt.'),
-    h('div', { class: 'f' }, 'Dager samlingen gjelder', wdBox),
-    isNew ? null : h('label', { class: 'chk' }, act, h('div', null, h('b', null, 'Aktiv'), h('span', null, 'Slå av for å skjule rutinesamlingen og rutinene i den uten å slette dem.'))), out,
+  dWrap = h('div', { class: 'f' }, 'Dager', wdBox);
+  openDlg([h('h2', null, isNew ? 'Ny rutine' : 'Endre rutine'), isNew ? h('p', { class: 'muted' }, 'En rutine er en liste med oppgaver for en vakt, et sted eller et tidspunkt. Du setter den opp her, så havner oppgavene i I dag-listen.') : null, presets, h('label', { class: 'f' }, 'Navn', name), h('label', { class: 'f' }, 'Sted eller avdeling', area),
+    h('div', { class: 'row' }, h('label', { class: 'f grow' }, 'Fra klokka (valgfritt)', st), h('label', { class: 'f grow' }, 'Til klokka (valgfritt)', en)),
+    h('p', { class: 'small muted' }, 'Er sluttida før starttida, går rutinen over midnatt. Den hører da til dagen den starter, og oppgavene kan kvitteres også etter midnatt.'),
+    isNew ? h('label', { class: 'f' }, 'Hvor ofte', freq) : null, dWrap, isNew ? mWrap : null,
+    isNew ? h('label', { class: 'f' }, 'Hva skal gjøres?', items) : null, isNew ? h('label', { class: 'f' }, 'Gjelder', dom) : null,
+    isNew ? null : h('label', { class: 'chk' }, act, h('div', null, h('b', null, 'Aktiv'), h('span', null, 'Slå av for å skjule rutinen og rutinene i den uten å slette dem.'))), out,
     h('div', { class: 'row' }, h('button', { class: 'btn alt', onclick: closeDlg }, 'Avbryt'),
-      isNew ? null : h('button', { class: 'btn alt', onclick: async function () { var r = await sb.from('routine_blocks').delete().eq('id', b.id); if (r.error) { msg(out, 'err', errText(r.error)); return; } closeDlg(); await reloadBlocks(); go('mod'); toast('Rutinesamlingen er slettet. Rutinene ligger igjen uten samling.'); } }, 'Slett'),
+      isNew ? null : h('button', { class: 'btn alt', onclick: async function () { var r = await sb.from('routine_blocks').delete().eq('id', b.id); if (r.error) { msg(out, 'err', errText(r.error)); return; } closeDlg(); await reloadBlocks(); go('mod'); toast('Rutinen er slettet. Rutinene ligger igjen uten samling.'); } }, 'Slett'),
       h('button', { class: 'btn grow', onclick: async function (ev) {
-        if (!name.value.trim()) { msg(out, 'err', 'Gi rutinesamlingen et navn.'); return; }
+        if (!name.value.trim()) { msg(out, 'err', 'Gi rutinen et navn.'); return; }
         var days = $$('button', wdBox).filter(function (x) { return x.getAttribute('aria-pressed') === 'true'; }).map(function (x) { return +x.dataset.n; });
         if (!days.length) { msg(out, 'err', 'Velg minst én dag.'); return; }
-        var row = { name: name.value.trim(), area_id: area.value || null, start_time: st.value || null, end_time: en.value || null, weekdays: days.length === 7 ? null : days, active: isNew ? true : act.checked };
+        var lines = isNew ? items.value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean) : [];
+        var row = { name: name.value.trim(), area_id: area.value || null, start_time: st.value || null, end_time: en.value || null, weekdays: days.length === 7 || (isNew && freq.value !== 'daily') ? null : days, active: isNew ? true : act.checked };
         ev.target.disabled = true;
-        var r = isNew ? await sb.from('routine_blocks').insert(Object.assign(row, { org_id: S.org.id })) : await sb.from('routine_blocks').update(row).eq('id', b.id);
+        var r = isNew ? await sb.from('routine_blocks').insert(Object.assign(row, { org_id: S.org.id })).select() : await sb.from('routine_blocks').update(row).eq('id', b.id);
         if (r.error) { msg(out, 'err', errText(r.error)); ev.target.disabled = false; return; }
-        closeDlg(); toast('Lagret'); await reloadBlocks();
+        if (isNew && lines.length) {
+          var rec = freq.value === 'monthly' ? { freq: 'monthly', day: Math.max(1, Math.min(31, +mday.value || 1)) } : freq.value === 'weekly' ? { freq: 'weekly', weekdays: days } : (days.length === 7 ? { freq: 'daily' } : { freq: 'daily', weekdays: days });
+          var routine = /åpn/i.test(row.name) ? 'apning' : /steng/i.test(row.name) ? 'stenging' : 'annet', bid = r.data && r.data[0] ? r.data[0].id : null;
+          var tr = await sb.from('tasks').insert(lines.map(function (t, i) { return { org_id: S.org.id, area_id: row.area_id, block_id: bid, domain: dom.value, routine: routine, title: t, kind: 'check', recurrence: rec, source: 'egen', active: true, sort: 1000 + i }; }));
+          if (tr.error) { msg(out, 'err', errText(tr.error)); ev.target.disabled = false; return; }
+          var rt = await sb.from('tasks').select('*').eq('org_id', S.org.id).order('sort').order('title'); if (!rt.error) setTasks(rt.data);
+        }
+        closeDlg(); toast(isNew ? 'Rutinen er laget' : 'Lagret'); await reloadBlocks();
         if (S.screen === 'sub') { $('#subTitle').textContent = row.name; refreshSub(); } else renderMod();
       } }, 'Lagre'))]);
 }
@@ -1494,7 +1508,7 @@ async function autoBlocks() {
     var ar = S.areas.filter(function (a) { return a.id === t.area_id; })[0], op = t.routine === 'apning';
     specs.push({ key: key, routine: t.routine, area_id: t.area_id, name: (op ? 'Åpning' : 'Stenging') + (ar ? ' · ' + ar.name : ''), start_time: op ? '07:00' : '21:00', end_time: op ? '11:00' : '23:59' });
   });
-  if (!specs.length) { toast('Fant ingen åpnings- eller stengerutiner å lage rutinesamlinger av.'); return; }
+  if (!specs.length) { toast('Fant ingen åpnings- eller stengerutiner å lage rutiner av.'); return; }
   var r = await sb.from('routine_blocks').insert(specs.map(function (x) { return { org_id: S.org.id, name: x.name, area_id: x.area_id, start_time: x.start_time, end_time: x.end_time, active: true }; })).select();
   if (r.error) { toast(errText(r.error)); return; }
   for (var i = 0; i < r.data.length; i++) {
@@ -1502,7 +1516,7 @@ async function autoBlocks() {
     q = sp.area_id ? q.eq('area_id', sp.area_id) : q.is('area_id', null);
     var u = await q; if (u.error) { toast(errText(u.error)); return; }
   }
-  await reloadBlocks(); renderMod(); toast(specs.length + ' rutinesamlinger er laget. Endre klokkeslettene så de passer dere.');
+  await reloadBlocks(); renderMod(); toast(specs.length + ' rutiner er laget. Endre klokkeslettene så de passer dere.');
 }
 
 /* ---------- HMS-MODUL ---------- */
