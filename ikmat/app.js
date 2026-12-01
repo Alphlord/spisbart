@@ -85,7 +85,7 @@ function go(name) {
   $$('#tabs button').forEach(function (b) { if (b.dataset.go === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   $$('#mods button').forEach(function (b) { b.setAttribute('aria-current', (name === 'mod' || name === 'sub') && S.mod === b.dataset.mod ? 'true' : 'false'); });
   window.scrollTo(0, 0);
-  if (name === 'mod') renderMod();
+  if (name === 'mod') { if (S.org && S.mod && !hasMod(S.mod)) applyMods(); renderMod(); }
   if (name === 'today') renderToday();
   if (name === 'cal') renderCal();
   if (name === 'dev') loadDevs();
@@ -273,7 +273,7 @@ sb.auth.onAuthStateChange(function (ev, session) {
 
 async function afterLogin() {
   try {
-    var r = await sb.from('members').select('org_id, role, display_name, organizations(id, name, orgnr, address, business_type, has_alcohol, created_at, opening_hours)').eq('user_id', S.user.id);
+    var r = await sb.from('members').select('org_id, role, display_name, organizations(id, name, orgnr, address, business_type, has_alcohol, created_at, opening_hours, modules, municipality, company_form)').eq('user_id', S.user.id);
     if (r.error) throw r.error;
     S.mems = r.data || [];
     if (!S.mems.length) { S.org = null; go('start'); return; }
@@ -297,7 +297,7 @@ async function selectOrg(m) {
     sb.from('units').select('*').eq('org_id', S.org.id).order('created_at')
   ]);
   res.forEach(function (x) { if (x.error) throw x.error; });
-  S.areas = res[0].data; S.tasks = res[1].data; S.units = res[3].data;
+  S.areas = res[0].data; setTasks(res[1].data); S.units = res[3].data; S.dlLoaded = 0; applyMods();
   var bl = await sb.from('routine_blocks').select('*').eq('org_id', S.org.id).order('start_time'); S.blocks = bl.error ? [] : bl.data;
   await reloadQuick();
   S.names = {}; S.members = res[2].data;
@@ -512,7 +512,7 @@ function drawToday() {
   $('#progBar').style.width = (rows.length ? 100 * done / rows.length : 0) + '%';
   $('#progTxt').textContent = rows.length ? done + ' av ' + rows.length + ' oppgaver er kvittert' : 'Ingen oppgaver denne dagen.';
 
-  drawHmsToday();
+  drawHmsToday(); drawFristStrip();
   clear($('#overdue'));
 
   var list = clear($('#taskList'));
@@ -801,7 +801,7 @@ function taskDialog(t, preDomain, preBlock) {
       var res = isNew ? await sb.from('tasks').insert(Object.assign(row, { source: 'egen' })) : await sb.from('tasks').update(row).eq('id', t.id);
       if (res.error) { msg(out, 'err', errText(res.error)); ev.target.disabled = false; return; }
       closeDlg(); toast('Lagret');
-      var rt = await sb.from('tasks').select('*').eq('org_id', S.org.id).order('sort').order('title'); if (!rt.error) S.tasks = rt.data;
+      var rt = await sb.from('tasks').select('*').eq('org_id', S.org.id).order('sort').order('title'); if (!rt.error) setTasks(rt.data);
       if (S.screen === 'today') renderToday(); else if (S.screen === 'mod') renderMod(); else if (S.screen === 'sub') refreshSub(); else renderCal();
     } }, 'Lagre'))]);
 }
@@ -905,7 +905,7 @@ async function createUnits(orgId, list, limits) {
 async function reloadUnits() {
   var a = await sb.from('units').select('*').eq('org_id', S.org.id).order('created_at');
   var b = await sb.from('tasks').select('*').eq('org_id', S.org.id).order('sort').order('title');
-  if (!a.error) S.units = a.data; if (!b.error) S.tasks = b.data;
+  if (!a.error) S.units = a.data; if (!b.error) setTasks(b.data);
 }
 function unitsDialog() {
   var areaName = {}; S.areas.forEach(function (a) { areaName[a.id] = a.name; });
@@ -970,13 +970,15 @@ var MOD = {
   rut: ['Planlegging', 'Her planlegger du rutiner og sjekklister. Rutinesamlinger (steder, vakter og tider på døgnet) blir egne grupper i I dag-listen. Sjekklister åpnes når noe skjer.'],
   mat: ['IK-mat', 'Internkontroll for mat: HACCP-plan, temperaturer, renhold og avvik.'],
   alkohol: ['IK-alkohol', 'Internkontroll for servering av alkohol: ansvar, opplæring og hendelser.'],
-  hms: ['HMS', 'Helse, miljø og sikkerhet: vernerunder, brann, førstehjelp og risiko.']
+  hms: ['HMS', 'Helse, miljø og sikkerhet: vernerunder, brann, førstehjelp og risiko.'],
+  frister: ['Frister', 'Frister for skatt, regnskap og kommunen, med sjekkliste for hver. Bare leder ser dette.']
 };
 function renderMod() {
   var m = S.mod || 'mat';
   $('#modTitle').textContent = MOD[m][0]; $('#modInfo').textContent = MOD[m][1] + (m === 'rut' ? '' : ' Alle rutinene vises også i I dag-listen.');
   var l = clear($('#modLinks'));
-  $('#modTasksWrap').hidden = m === 'rut';
+  $('#modTasksWrap').hidden = m === 'rut' || m === 'frister';
+  if (m === 'frister') { $('#modInfo').textContent = MOD[m][1]; $('#modAdd').hidden = true; renderFrister(l); return; }
   if (m === 'rut') renderRut(l);
   else if (m === 'hms' || m === 'alkohol') { if (m === 'alkohol' && !S.org.has_alcohol) l.appendChild(h('div', { class: 'note' }, 'Stedet er ikke registrert med alkohol. Du kan likevel bruke modulen.')); var hb = h('div', { class: 'stack' }); l.appendChild(hb); renderHms(hb); }
   else if (m === 'mat') {
@@ -1005,9 +1007,10 @@ function moreItem(title, sub, fn) {
 function renderMore() {
   var l = clear($('#moreList'));
   l.appendChild(h('div', { class: 'card' }, h('div', { style: 'font-weight:600' }, S.org.name), h('div', { class: 'small muted' }, (S.org.orgnr ? 'Org.nr. ' + S.org.orgnr + ' · ' : '') + (isLeder() ? 'Du er leder' : 'Du er ansatt'))));
-  l.appendChild(moreItem('IK-mat-plan', 'HACCP-planen for stedet', showPlan));
-  l.appendChild(moreItem('Tilsynsmappe', 'Plan, kvitteringer og avvik for en periode. Skriv ut eller last ned.', showFolder));
+  if (hasMod('mat')) { l.appendChild(moreItem('IK-mat-plan', 'HACCP-planen for stedet', showPlan));
+  l.appendChild(moreItem('Tilsynsmappe', 'Plan, kvitteringer og avvik for en periode. Skriv ut eller last ned.', showFolder)); }
   if (isLeder()) {
+    l.appendChild(moreItem('Moduler', 'Slå av og på det dere bruker. Sett kommune og foretaksform.', modulesDialog));
     l.appendChild(moreItem('Kjøleskap og frysere', S.units.filter(function (u) { return u.active; }).length + ' registrert. Gi dem navn og mål hver for seg.', unitsDialog));
     l.appendChild(moreItem('Team og invitasjon', 'Se hvem som har tilgang og lag invitasjonskode', teamDialog));
     l.appendChild(moreItem('Endringslogg', 'Hvem som endret hva, og når', showAudit));
@@ -1363,7 +1366,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.__
 async function reloadBlocks() {
   var a = await sb.from('routine_blocks').select('*').eq('org_id', S.org.id).order('start_time');
   var b = await sb.from('tasks').select('*').eq('org_id', S.org.id).order('sort').order('title');
-  if (!a.error) S.blocks = a.data; if (!b.error) S.tasks = b.data;
+  if (!a.error) S.blocks = a.data; if (!b.error) setTasks(b.data);
 }
 function renderRut(l) {
   renderQuickSection(l);
@@ -1555,7 +1558,7 @@ function openSub(title, fn) {
 }
 async function refreshSub() {
   var b = clear($('#subBody'));
-  try { if (S.mod !== 'rut') await loadHms(); S.subFn(b); } catch (e) { b.appendChild(h('div', { class: 'err' }, errText(e))); }
+  try { if (S.mod !== 'rut' && S.mod !== 'frister') await loadHms(); S.subFn(b); } catch (e) { b.appendChild(h('div', { class: 'err' }, errText(e))); }
 }
 function renderHms(box) {
   var l = clear(box);
@@ -1915,10 +1918,12 @@ function drawHmsToday() {
     clear(panel);
     if (!S.org) return;
     panel.appendChild(h('div', { class: 'mh' }, h('b', null, S.org.name), h('span', { class: 'small muted' }, isLeder() ? 'Leder' : 'Ansatt')));
-    panel.appendChild(item('Planlegging', 'Rutiner og sjekklister', function () { S.mod = 'rut'; go('mod'); }));
-    panel.appendChild(item('IK-mat-plan', 'HACCP-planen for stedet', showPlan));
-    panel.appendChild(item('Tilsynsmappe', 'Plan, kvitteringer og avvik', showFolder));
+    if (hasMod('rut')) panel.appendChild(item('Planlegging', 'Rutiner og sjekklister', function () { S.mod = 'rut'; go('mod'); }));
+    if (hasMod('frister')) panel.appendChild(item('Frister', 'Skatt, regnskap og kommune', function () { S.mod = 'frister'; go('mod'); }));
+    if (hasMod('mat')) { panel.appendChild(item('IK-mat-plan', 'HACCP-planen for stedet', showPlan));
+    panel.appendChild(item('Tilsynsmappe', 'Plan, kvitteringer og avvik', showFolder)); }
     if (isLeder()) {
+      panel.appendChild(item('Moduler', 'Slå av og på, kommune og foretaksform', modulesDialog));
       panel.appendChild(item('Åpningstider', S.org.opening_hours ? hoursText(S.org.opening_hours).split(' · ')[0] : 'Ikke satt', hoursDialog));
       panel.appendChild(item('Kjøleskap og frysere', null, unitsDialog));
       panel.appendChild(item('Ansatte og pinkode', 'Innlogging med navn og pinkode', pinAdminDialog));
@@ -2133,5 +2138,150 @@ async function learnTeam(box) {
   if (logRows.length) box.appendChild(h('div', { class: 'card stack' }, h('h3', null, 'Logg over utsigneringer'), table(['Tid', 'Hvem', 'Bolk', 'Quiz'], logRows)));
   box.appendChild(h('p', { class: 'small muted' }, 'Hvem som mangler hva beregnes ut fra hvor hver person har sagt at de jobber.'));
 }
+
+/* ---------- MODULER OG FRISTER ---------- */
+var MODS = [['rut', 'Planlegging', 'Rutiner og sjekklister'], ['mat', 'IK-mat', 'Mat, hygiene og temperaturer'], ['alkohol', 'IK-alkohol', 'Skjenking, aldersgrenser og stengetider'], ['hms', 'HMS', 'Brann, vernerunder og arbeidsmiljø'], ['frister', 'Frister', 'Skatt, regnskap og kommunale frister. Bare leder ser denne.']];
+function hasMod(k) {
+  var m = (S.org && S.org.modules) || {};
+  if (k === 'frister') return m.frister === true && isLeder();
+  return m[k] !== false;
+}
+function setTasks(d) { S.allTasks = d || []; S.tasks = S.allTasks.filter(function (t) { return hasMod(t.domain); }); }
+function applyMods() {
+  var btns = $$('#mods button'), vis = btns.filter(function (b) { return hasMod(b.dataset.mod); });
+  btns.forEach(function (b) { b.hidden = vis.indexOf(b) < 0; });
+  $$('#mods .sq').forEach(function (i) { i.hidden = true; });
+  vis.forEach(function (b, i) { var n = b.nextElementSibling; if (i < vis.length - 1 && n && n.classList.contains('sq')) n.hidden = false; });
+  if (S.allTasks) S.tasks = S.allTasks.filter(function (t) { return hasMod(t.domain); });
+  if (S.mod && !hasMod(S.mod)) S.mod = vis.length ? vis[0].dataset.mod : 'mat';
+}
+function modulesDialog() {
+  var on = {}; MODS.forEach(function (m) { on[m[0]] = m[0] === 'frister' ? (S.org.modules || {}).frister === true : (S.org.modules || {})[m[0]] !== false; });
+  var form = S.org.company_form || 'as', out = h('div', { role: 'status' });
+  var kom = h('input', { type: 'text', id: 'm-kom', value: S.org.municipality || '', maxlength: 80, autocomplete: 'off', placeholder: 'For eksempel Oslo' });
+  var rows = MODS.map(function (m) {
+    var b = h('button', { class: 'chip', type: 'button', 'aria-pressed': on[m[0]] ? 'true' : 'false', 'aria-label': m[1] + ' på eller av', onclick: function () { on[m[0]] = !on[m[0]]; b.setAttribute('aria-pressed', on[m[0]] ? 'true' : 'false'); b.textContent = on[m[0]] ? 'På' : 'Av'; } }, on[m[0]] ? 'På' : 'Av');
+    return h('div', { class: 'trow' }, h('div', { class: 'grow' }, h('div', { style: 'font-weight:600' }, m[1], m[0] === 'frister' ? h('span', { class: 'pill a', style: 'margin-left:8px' }, 'Ny') : null), h('div', { class: 'small muted' }, m[2])), b);
+  });
+  var fb = [['as', 'Aksjeselskap'], ['enk', 'Enkeltpersonforetak']].map(function (f) {
+    var c = h('button', { class: 'chip', type: 'button', 'aria-pressed': form === f[0] ? 'true' : 'false', onclick: function () { form = f[0]; fb.forEach(function (x) { x.setAttribute('aria-pressed', x === c ? 'true' : 'false'); }); } }, f[1]); return c;
+  });
+  openDlg([h('h2', null, 'Moduler'), h('p', { class: 'muted' }, 'Slå på det dere bruker. Slår du av en modul, skjules den. Ingenting slettes.'),
+    h('div', { class: 'stack' }, rows),
+    h('h3', null, 'Virksomheten'), h('p', { class: 'small muted' }, 'Styrer hvilke frister som vises. Kommunen setter selv datoene for omsetningsoppgave og bevillingsgebyr.'),
+    h('label', { class: 'f' }, 'Kommune', kom), h('div', { class: 'chips', role: 'group', 'aria-label': 'Foretaksform' }, fb), out,
+    h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', onclick: async function () {
+      var mods = {}; MODS.forEach(function (m) { mods[m[0]] = !!on[m[0]]; });
+      if (!isLeder()) { msg(out, 'err', 'Bare leder kan endre moduler.'); return; }
+      var patch = { modules: mods, municipality: kom.value.trim() || null, company_form: form };
+      var r = await sb.from('organizations').update(patch).eq('id', S.org.id);
+      if (r.error) { msg(out, 'err', errText(r.error)); return; }
+      Object.assign(S.org, patch); applyMods(); S.dlLoaded = false; closeDlg(); toast('Modulene er lagret'); go(S.screen === 'mod' && hasMod(S.mod) ? 'mod' : 'today');
+    } }, 'Lagre'), h('button', { class: 'btn alt', type: 'button', onclick: closeDlg }, 'Avbryt'))]);
+}
+
+var DLMON = ['januar', 'februar', 'mars', 'april', 'mai', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'desember'];
+function dlDays(due) { var a = parseYmd(ymd(new Date())), b = parseYmd(due); return Math.round((b - a) / 86400000); }
+function dlWhen(n) { return n === 0 ? 'i dag' : n === 1 ? 'i morgen' : n > 1 ? 'om ' + n + ' dager' : n === -1 ? 'i går' : Math.abs(n) + ' dager siden'; }
+function dlShort(due) { var d = parseYmd(due); return d.getDate() + '. ' + DLMON[d.getMonth()].slice(0, 3) + (d.getMonth() === 4 ? '' : ''); }
+async function loadDl(force) {
+  if (!force && S.dlLoaded && S.dlOrg === S.org.id && Date.now() - S.dlLoaded < 30000) return;
+  var r = await sb.from('deadline_state').select('*').eq('org_id', S.org.id);
+  if (r.error) throw r.error;
+  S.dlState = {}; (r.data || []).forEach(function (x) { S.dlState[x.key] = x; }); S.dlLoaded = Date.now(); S.dlOrg = S.org.id;
+}
+function dlItems() {
+  var t = new Date(), from = ymd(new Date(t.getFullYear(), t.getMonth(), t.getDate() - 14)), to = ymd(new Date(t.getFullYear(), t.getMonth(), t.getDate() + 430));
+  return window.FRISTER.upcoming({ company_form: S.org.company_form, has_alcohol: S.org.has_alcohol }, from, to).map(function (it) {
+    var st = (S.dlState || {})[it.key] || {}, due = st.due_override || it.due;
+    return Object.assign({}, it, { st: st, steps: st.steps || [], done: !!st.done_at, sortDue: due, due: it.id === 'omsetning' && !st.due_override ? null : due });
+  }).sort(function (a, b) { return a.sortDue < b.sortDue ? -1 : a.sortDue > b.sortDue ? 1 : a.title.localeCompare(b.title, 'nb'); });
+}
+async function saveDl(key, patch) {
+  var ex = S.dlState[key], row = Object.assign({}, patch, { updated_at: new Date().toISOString() }), r;
+  if (ex) r = await sb.from('deadline_state').update(row).eq('org_id', S.org.id).eq('key', key);
+  else r = await sb.from('deadline_state').insert(Object.assign({ org_id: S.org.id, key: key, steps: [], due_override: null, done_at: null, done_by: null }, row));
+  if (r.error) { toast(errText(r.error)); return false; }
+  S.dlState[key] = Object.assign({ org_id: S.org.id, key: key, steps: [], due_override: null, done_at: null, done_by: null }, ex || {}, row); return true;
+}
+function dlBadge(it) {
+  if (it.done) return h('span', { class: 'pill g' }, 'Levert');
+  if (!it.due) return h('span', { class: 'pill a' }, 'Legg inn dato');
+  var n = dlDays(it.due); return h('span', { class: 'pill ' + (n < 0 ? 'r' : n <= 14 ? 'a' : '') }, n < 0 ? 'Forfalt' : dlWhen(n));
+}
+async function renderFrister(l) {
+  clear(l); l.appendChild(h('div', { class: 'note' }, 'Laster ...'));
+  try { await loadDl(true); } catch (e) { clear(l); l.appendChild(h('div', { class: 'err' }, errText(e))); return; }
+  clear(l);
+  var all = dlItems(), today = ymd(new Date()), flt = S.dlFilter || 'Alle';
+  l.appendChild(h('div', { class: 'card' }, h('div', { class: 'small muted' }, (S.org.municipality ? S.org.municipality + ' kommune' : 'Kommune ikke satt') + ' · ' + (S.org.company_form === 'enk' ? 'Enkeltpersonforetak' : 'Aksjeselskap')),
+    h('button', { class: 'btn soft small', type: 'button', style: 'margin-top:8px', onclick: modulesDialog }, 'Endre kommune og foretaksform')));
+  if (S.org.has_alcohol && !S.org.municipality) l.appendChild(h('div', { class: 'note' }, 'Legg inn kommune, så du vet hvilken kommune som setter datoen for omsetningsoppgaven.'));
+  l.appendChild(h('div', { class: 'chips', role: 'group', 'aria-label': 'Filter' }, ['Alle', 'Skatt', 'Regnskap', 'Kommune'].map(function (f) { return chip(f, flt === f, function () { S.dlFilter = f; renderFrister(l); }); })));
+  l.appendChild(h('p', { class: 'small muted' }, 'Trykk på en frist for å åpne sjekklisten.'));
+  var open = all.filter(function (x) { return !x.done && (flt === 'Alle' || x.kat === flt); }), done = all.filter(function (x) { return x.done && (flt === 'Alle' || x.kat === flt); }).reverse();
+  var groups = [], gi = {};
+  open.forEach(function (it) {
+    var d = it.sortDue, late = it.due && it.due < today, key = late ? 'a' : d.slice(0, 7), title = late ? 'Forfalt' : DLMON[+d.slice(5, 7) - 1][0].toUpperCase() + DLMON[+d.slice(5, 7) - 1].slice(1) + ' ' + d.slice(0, 4);
+    if (!gi[key]) { gi[key] = { title: title, rows: [] }; groups.push(gi[key]); } gi[key].rows.push(it);
+  });
+  if (done.length) groups.push({ title: 'Levert', rows: done });
+  if (!groups.length) l.appendChild(h('div', { class: 'note' }, 'Ingen frister å vise.'));
+  groups.forEach(function (g) {
+    var box = h('div', { class: 'group' }, h('header', null, h('h3', null, g.title), h('span', { class: 'pill' }, g.rows.length)));
+    g.rows.forEach(function (it) {
+      var n = (window.FRISTER.byId(it.id).steg || []).length;
+      box.appendChild(h('button', { class: 'dev', type: 'button', onclick: function () { openDeadline(it.key, it.title); } },
+        h('div', { style: 'display:flex;justify-content:space-between;gap:10px;align-items:flex-start' }, h('div', { class: 't' }, it.title), dlBadge(it)),
+        h('div', { class: 'small muted' }, it.kat + ' · ' + (it.due ? fmtDate(it.due) : 'Dato fra kommunen') + ' · ' + Math.min(it.steps.length, n) + ' av ' + n)));
+    });
+    l.appendChild(box);
+  });
+  l.appendChild(h('p', { class: 'small muted' }, 'Datoene regnes ut fra reglene og flyttes til neste virkedag. Kontrollert mot kildene 1. desember 2026. Be regnskapsføreren se over fristene som gjelder dere.'));
+}
+function openDeadline(key, title) { S.mod = 'frister'; openSub(title, function (b) { drawDeadline(b, key); }); }
+function drawDeadline(b, key) {
+  var it = dlItems().filter(function (x) { return x.key === key; })[0];
+  if (!it) { b.appendChild(h('div', { class: 'note' }, 'Fant ikke fristen.')); return; }
+  var k = it.tmpl, n = k.steg.length, got = it.steps.filter(function (i) { return i < n; }).length;
+  b.appendChild(h('div', { class: 'card stack' },
+    h('div', { style: 'display:flex;justify-content:space-between;gap:10px;align-items:center' }, h('span', { class: 'pill' }, it.kat), dlBadge(it)),
+    h('div', { style: 'font-weight:700;font-size:20px' }, it.due ? fmtDate(it.due) + ' ' + it.due.slice(0, 4) : 'Dato ikke satt'),
+    it.period ? h('div', { class: 'small muted' }, 'Gjelder ' + it.period) : null,
+    h('div', { class: 'small muted' }, 'Gjelder: ' + k.gjelder), h('p', null, k.info)));
+  if (it.municipal && (it.id === 'omsetning' || it.id === 'bevilling')) {
+    var inp = h('input', { type: 'date', id: 'dl-date', value: it.st.due_override || '' });
+    b.appendChild(h('div', { class: 'card stack' }, h('h3', null, 'Dato fra ' + (S.org.municipality ? S.org.municipality + ' kommune' : 'kommunen')),
+      h('p', { class: 'small muted' }, 'Kommunen setter datoen selv. Skriv den inn fra kommunens brev eller e-post. Mange sender det i februar.'),
+      h('div', { class: 'row' }, inp, h('button', { class: 'btn small', type: 'button', onclick: async function () { if (await saveDl(key, { due_override: inp.value || null })) { toast('Datoen er lagret'); refreshSub(); } } }, 'Lagre'))));
+  }
+  var bar = h('i'); bar.style.width = (n ? 100 * got / n : 0) + '%';
+  b.appendChild(h('div', { class: 'row' }, h('h2', { class: 'grow' }, 'Sjekkliste'), h('span', { class: 'muted' }, got + ' av ' + n)));
+  b.appendChild(h('div', { class: 'prog', 'aria-hidden': 'true' }, bar));
+  k.steg.forEach(function (s, i) {
+    var ok = it.steps.indexOf(i) >= 0;
+    b.appendChild(h('label', { class: 'trow', style: 'cursor:pointer;gap:12px' }, h('input', { type: 'checkbox', checked: ok, style: 'width:22px;height:22px;flex:none', onchange: async function (e) {
+      var cur = it.steps.slice(), at = cur.indexOf(i); if (e.target.checked && at < 0) cur.push(i); if (!e.target.checked && at >= 0) cur.splice(at, 1);
+      var y = window.scrollY; if (await saveDl(key, { steps: cur })) { refreshSub().then(function () { window.scrollTo(0, y); }); } else e.target.checked = !e.target.checked;
+    } }), h('div', { class: 'grow', style: ok ? 'text-decoration:line-through;color:var(--muted)' : 'font-weight:600' }, s)));
+  });
+  b.appendChild(h('div', { class: 'row' }, it.done
+    ? [h('button', { class: 'btn alt', type: 'button', onclick: async function () { if (await saveDl(key, { done_at: null, done_by: null })) { toast('Fristen er åpnet igjen'); refreshSub(); } } }, 'Angre levert'), h('span', { class: 'small muted' }, 'Levert av ' + nameOf(it.st.done_by) + ' ' + (it.st.done_at || '').slice(0, 10))]
+    : h('button', { class: 'btn', type: 'button', onclick: async function () { if (await saveDl(key, { done_at: new Date().toISOString(), done_by: S.user.id })) { S.dlLoaded = 0; toast('Merket som levert'); refreshSub(); } } }, 'Merk som levert')));
+  b.appendChild(h('p', { class: 'small muted' }, 'Regel: ' + k.regel + ' Kilde: ' + k.kilde + '. ' + k.status + '.'));
+}
+async function drawFristStrip() {
+  var box = $('#fristStrip'); if (!box) return; clear(box);
+  if (!S.org || !hasMod('frister') || S.day !== ymd(new Date())) return;
+  try { await loadDl(false); } catch (e) { return; }
+  var today = ymd(new Date()), it = dlItems().filter(function (x) { return !x.done && x.due; })[0]; if (!it) return;
+  var n = dlDays(it.due);
+  clear(box).appendChild(h('div', { class: 'card', style: 'border-left:8px solid #2F5D86;margin-bottom:12px' },
+    h('div', { class: 'small muted', style: 'font-weight:700;letter-spacing:.1em' }, n < 0 ? 'FRISTEN ER FORFALT' : 'NESTE FRIST'),
+    h('div', { style: 'font-weight:700;font-size:20px;margin:2px 0' }, it.title),
+    h('div', { class: 'small muted' }, fmtDate(it.due) + ' · ' + dlWhen(n)),
+    h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn small', type: 'button', onclick: function () { openDeadline(it.key, it.title); } }, 'Åpne sjekkliste'), h('button', { class: 'btn alt small', type: 'button', onclick: function () { S.mod = 'frister'; go('mod'); } }, 'Alle frister'))));
+}
+
 window.__ikmat = { S: S, go: go, dueOn: dueOn };
 })();

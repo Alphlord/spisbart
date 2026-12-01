@@ -5,6 +5,7 @@
     'mod:rut': ['Planlegging', 'Her samler du faste rutiner og sjekklister, og lager egne. Hver gjennomføring havner i en egen logg.'],
     'mod:mat': ['IK-mat', 'Internkontroll for mat: faresanalyse, kritiske punkter og rutiner. Planen i demoen er bygd for en kafé, og du kan åpne hvert punkt.'],
     'mod:alkohol': ['IK-alkohol', 'Internkontroll for alkohol: skjenketider, aldersgrenser og hva du gjør ved tvil. Åpningstidene dine brukes til å vise lovpålagte stengetider.'],
+    'mod:frister': ['Frister', 'Mva, skatt, regnskap og kommunale frister, regnet ut for deg. Trykk på en frist for å åpne en sjekkliste, kryss av og merk den som levert. Under «Moduler» i menyen kan du slå moduler av og på og sette kommune.'],
     'mod:hms': ['HMS', 'Brannvern, vernerunder og opplæring. Det du registrerer her kan vises frem ved tilsyn.'],
     dev: ['Avvik', 'Alt som har gått galt eller vært utenfor grensen. Her er ett åpent, ett under arbeid og ett lukket avvik. Åpne ett for å føre årsak og tiltak.'],
     learn: ['Opplæring', 'Kunnskap delt i bolker etter arbeidsområde. Les, ta quizen med fire spørsmål og signer for å loggføre opplæringen.']

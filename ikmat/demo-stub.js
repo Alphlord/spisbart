@@ -20,10 +20,10 @@
 
   var ORG = 'o-demo', now = new Date(), TODAY = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   var ME = { id: 'u-anna', email: 'anna@kafe-fiktiv.example' };
-  var ORGROW = { id: ORG, name: 'Kafé Fiktiv AS', orgnr: '999999999', address: 'Fiktivgata 1', business_type: 'kafe', has_alcohol: true, created_at: addDays(TODAY, -90).toISOString(), opening_hours: { 1: ['11:00', '22:00'], 2: ['11:00', '22:00'], 3: ['11:00', '22:00'], 4: ['11:00', '23:00'], 5: ['11:00', '02:00'], 6: ['12:00', '02:00'] } };
+  var ORGROW = { id: ORG, name: 'Kafé Fiktiv AS', orgnr: '999999999', address: 'Fiktivgata 1', business_type: 'kafe', has_alcohol: true, modules: { frister: true }, municipality: 'Oslo', company_form: 'as', created_at: addDays(TODAY, -90).toISOString(), opening_hours: { 1: ['11:00', '22:00'], 2: ['11:00', '22:00'], 3: ['11:00', '22:00'], 4: ['11:00', '23:00'], 5: ['11:00', '02:00'], 6: ['12:00', '02:00'] } };
   var people = [['u-anna', 'Anna Larsen', 'leder', ['a1', 'a2', 'a3']], ['u-ola', 'Ola Nordmann', 'ansatt', ['a1']], ['u-kari', 'Kari Hansen', 'ansatt', ['a2']], ['u-jonas', 'Jonas Berg', 'ansatt', ['a1', 'a3']], ['u-mina', 'Mina Solheim', 'ansatt', ['a2', 'a3']]];
 
-  var T = { members: [], areas: [], routine_blocks: [], tasks: [], task_runs: [], deviations: [], units: [], haccp_plans: [], quick_routines: [], quick_runs: [], training_signoffs: [], hms_training: [], audit_log: [] };
+  var T = { organizations: [ORGROW], deadline_state: [], members: [], areas: [], routine_blocks: [], tasks: [], task_runs: [], deviations: [], units: [], haccp_plans: [], quick_routines: [], quick_runs: [], training_signoffs: [], hms_training: [], audit_log: [] };
   people.forEach(function (p, i) { T.members.push({ org_id: ORG, user_id: p[0], role: p[2], display_name: p[1], work_areas: p[3], created_at: addDays(TODAY, -80 + i).toISOString() }); });
   T.areas = [['a1', 'kjokken', 'Kjøkken'], ['a2', 'bar', 'Bar'], ['a3', 'kafe', 'Kafé']].map(function (a, i) { return { id: a[0], org_id: ORG, kind: a[1], name: a[2], created_at: String(i + 1) }; });
   [['b1', 'Kjøkken åpning', '07:00:00', '11:00:00', 'a1', 10], ['b2', 'Kjøkken stenging', '21:00:00', '23:59:00', 'a1', 20], ['b3', 'Bar kveld', '16:00:00', '02:00:00', 'a2', 30]].forEach(function (b) {
