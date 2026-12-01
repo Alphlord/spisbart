@@ -1390,6 +1390,24 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.__
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () { /* valgfritt */ }); });
 }
 /* ---------- RUTINER: BOLKER ---------- */
+/* avkryssingsliste: skriv, trykk Enter for neste boks */
+function checkInput(examples) {
+  var box = h('div', { class: 'cklist', style: 'display:flex;flex-direction:column;gap:6px' }), inputs = [];
+  function add(focus, at) {
+    var inp = h('input', { type: 'text', maxlength: 200, autocomplete: 'off', style: 'flex:1;min-width:0', 'aria-label': 'Oppgave', placeholder: examples[inputs.length] ? 'For eksempel: ' + examples[inputs.length] : 'Ny oppgave' });
+    var row = h('div', { class: 'row', style: 'gap:8px;align-items:center;flex-wrap:nowrap' }, h('span', { 'aria-hidden': 'true', style: 'width:22px;height:22px;flex:none;border:2px solid var(--line,#999);border-radius:6px' }), inp);
+    inp.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); var i = inputs.indexOf(inp); if (inp.value.trim() || i < inputs.length - 1) add(true, i + 1); }
+      else if (e.key === 'Backspace' && !inp.value && inputs.length > 1) { e.preventDefault(); var j = inputs.indexOf(inp); inputs.splice(j, 1); row.remove(); inputs[Math.max(0, j - 1)].focus(); }
+    });
+    var pos = at == null ? inputs.length : at; inputs.splice(pos, 0, inp);
+    if (pos < box.children.length - 1) box.insertBefore(row, box.children[pos]); else box.insertBefore(row, plus);
+    if (focus) inp.focus();
+  }
+  var plus = h('button', { class: 'btn soft small', type: 'button', style: 'align-self:flex-start', onclick: function () { add(true); } }, '+ Ny oppgave');
+  box.appendChild(plus); add(false); add(false);
+  return { el: box, get value() { return inputs.map(function (i) { return i.value.trim(); }).filter(Boolean).join('\n'); } };
+}
 async function reloadBlocks() {
   var a = await sb.from('routine_blocks').select('*').eq('org_id', S.org.id).order('start_time');
   var b = await sb.from('tasks').select('*').eq('org_id', S.org.id).order('sort').order('title');
@@ -1456,7 +1474,7 @@ function blockDialog(b) {
   var wd = (b.weekdays && b.weekdays.length ? b.weekdays : [1, 2, 3, 4, 5, 6, 7]).map(Number);
   var wdBox = h('div', { class: 'chips' }, WD.map(function (w, i) { var c = h('button', { class: 'chip', type: 'button', 'aria-pressed': wd.indexOf(i + 1) >= 0 ? 'true' : 'false', onclick: function () { c.setAttribute('aria-pressed', c.getAttribute('aria-pressed') === 'true' ? 'false' : 'true'); } }, w); c.dataset.n = i + 1; return c; }));
   var act = h('input', { type: 'checkbox', checked: b.active }), out = h('div', { role: 'status' });
-  var items = h('textarea', { rows: 6, placeholder: 'Én oppgave per linje, for eksempel:\nSlå på kaffemaskinen\nSett frem bakervarer\nKontroller temperatur i kjøleskapet' });
+  var items = checkInput(['Slå på kaffemaskinen', 'Sett frem bakervarer', 'Kontroller temperatur i kjøleskapet']);
   var dom = h('select', null, ['mat', 'alkohol', 'hms'].map(function (x) { return h('option', { value: x }, DOMAIN_LABEL[x]); }));
   var freq = h('select', null, [['daily', 'Hver valgte dag'], ['weekly', 'Ukentlig på valgte dager'], ['monthly', 'Månedlig']].map(function (x) { return h('option', { value: x[0] }, x[1]); })), mday = h('input', { type: 'number', min: 1, max: 31, value: 1 });
   var mWrap = h('label', { class: 'f', hidden: true }, 'Dag i måneden', mday), dWrap;
@@ -1467,7 +1485,7 @@ function blockDialog(b) {
     h('div', { class: 'row' }, h('label', { class: 'f grow' }, 'Fra klokka (valgfritt)', st), h('label', { class: 'f grow' }, 'Til klokka (valgfritt)', en)),
     h('p', { class: 'small muted' }, 'Er sluttida før starttida, går rutinen over midnatt. Den hører da til dagen den starter, og oppgavene kan kvitteres også etter midnatt.'),
     isNew ? h('label', { class: 'f' }, 'Hvor ofte', freq) : null, dWrap, isNew ? mWrap : null,
-    isNew ? h('label', { class: 'f' }, 'Hva skal gjøres?', items) : null, isNew ? h('label', { class: 'f' }, 'Gjelder', dom) : null,
+    isNew ? h('div', { class: 'f' }, h('b', { style: 'font-weight:600' }, 'Hva skal gjøres?'), items.el) : null, isNew ? h('label', { class: 'f' }, 'Gjelder', dom) : null,
     isNew ? null : h('label', { class: 'chk' }, act, h('div', null, h('b', null, 'Aktiv'), h('span', null, 'Slå av for å skjule rutinen og rutinene i den uten å slette dem.'))), out,
     h('div', { class: 'row' }, h('button', { class: 'btn alt', onclick: closeDlg }, 'Avbryt'),
       isNew ? null : h('button', { class: 'btn alt', onclick: async function () { var r = await sb.from('routine_blocks').delete().eq('id', b.id); if (r.error) { msg(out, 'err', errText(r.error)); return; } closeDlg(); await reloadBlocks(); go('mod'); toast('Rutinen er slettet. Rutinene ligger igjen uten samling.'); } }, 'Slett'),
