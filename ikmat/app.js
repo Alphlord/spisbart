@@ -392,7 +392,9 @@ async function renderToday() {
   $('#dNext').disabled = false;
   // avdelingsfilter
   var chips = clear($('#areaChips'));
-  $('#covRow').hidden = S.areas.length < 2;
+  var anyMod = $$('#mods button').some(function (b) { return !b.hidden; });
+  $('#covRow').hidden = S.areas.length < 2 || !anyMod;
+  $('.prog').hidden = !anyMod; $('#progTxt').hidden = !anyMod;
   if (S.areas.length > 1) {
     chips.appendChild(chip('Alle', !S.cover.length, function () { S.cover = []; saveCover(); renderToday(); }));
     S.areas.forEach(function (a) { chips.appendChild(chip(a.name, S.cover.indexOf(a.id) >= 0, function () {
