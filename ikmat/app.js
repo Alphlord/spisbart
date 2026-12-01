@@ -224,7 +224,11 @@ async function pinAdminDialog() {
   openDlg([h('h2', null, 'Ansatte'),
     h('p', { class: 'muted' }, 'Alle som har tilgang til stedet. Ansatte kan logge inn med navn og pinkode, eller med egen bruker. Velg pinkoder som ikke er enkle å gjette (ikke 1234 eller fødselsår). Etter fem feil låses navnet i 15 minutter.'),
     list, h('div', { class: 'card stack' }, h('h3', null, 'Ny ansatt med pinkode'), nm, pn, h('button', { class: 'btn', type: 'button', onclick: async function () {
-      try { await staffCall({ action: 'create_staff', org_id: S.org.id, name: nm.value, pin: pn.value }, true); toast('Ansatt lagt til'); await selectOrg(S.mems.filter(function (x) { return x.org_id === S.org.id; })[0]); reopen(); }
+      var nmv = nm.value.trim();
+      if (nmv.length < 2) { msg(out, 'err', 'Skriv navnet på den ansatte.'); out.scrollIntoView({ block: 'nearest' }); nm.focus(); return; }
+      if (!/^[0-9]{4}$/.test(pn.value)) { msg(out, 'err', 'Pinkoden må være fire siffer.'); out.scrollIntoView({ block: 'nearest' }); pn.focus(); return; }
+      if (/^(0000|1111|2222|3333|4444|5555|6666|7777|8888|9999|1234|4321)$/.test(pn.value)) { msg(out, 'err', 'Velg en pinkode som er vanskeligere å gjette.'); out.scrollIntoView({ block: 'nearest' }); pn.focus(); return; }
+      try { await staffCall({ action: 'create_staff', org_id: S.org.id, name: nmv, pin: pn.value }, true); toast('Ansatt lagt til'); await selectOrg(S.mems.filter(function (x) { return x.org_id === S.org.id; })[0]); reopen(); }
       catch (e) { msg(out, 'err', staffErr(e)); }
     } }, 'Legg til')),
     h('div', { class: 'card stack' }, h('h3', null, 'Inviter med egen bruker'), h('p', { class: 'muted' }, 'Lag en kode og gi den til den som skal få tilgang. Koden virker én gang og i sju dager. Personen oppretter bruker og skriver koden under «Bli med på et sted».'),
