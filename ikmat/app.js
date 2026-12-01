@@ -995,7 +995,7 @@ function renderMore() {
   if (hasMod('mat')) { l.appendChild(moreItem('IK-mat-plan', 'HACCP-planen for stedet', showPlan));
   l.appendChild(moreItem('Tilsynsmappe', 'Plan, kvitteringer og avvik for en periode. Skriv ut eller last ned.', showFolder)); }
   if (isLeder()) {
-    l.appendChild(moreItem('Moduler', 'Slå av og på det dere bruker. Sett kommune og foretaksform.', modulesDialog));
+    l.appendChild(moreItem('Moduler og abonnement', 'Hva dere bruker og hva det koster. Sett kommune og foretaksform.', modulesDialog));
     l.appendChild(moreItem('Kjøleskap og frysere', S.units.filter(function (u) { return u.active; }).length + ' registrert. Gi dem navn og mål hver for seg.', unitsDialog));
     l.appendChild(moreItem('Team og invitasjon', 'Se hvem som har tilgang og lag invitasjonskode', teamDialog));
     l.appendChild(moreItem('Endringslogg', 'Hvem som endret hva, og når', showAudit));
@@ -1959,12 +1959,11 @@ function drawHmsToday() {
     var box = panel;
     function add(title, sub, fn) { box.appendChild(item(title, sub, fn)); }
     box.appendChild(h('div', { class: 'mh' }, h('b', null, S.org.name), h('span', { class: 'small muted' }, isLeder() ? 'Leder' : 'Ansatt')));
-    if (isLeder()) add('Moduler', 'Slå av og på, avdelinger, kommune og foretaksform', modulesDialog);
+    if (isLeder()) add('Moduler og abonnement', 'Hva dere bruker og hva det koster', modulesDialog);
     if (hasMod('rut')) add('Planlegging', 'Rutiner og kalender', function () { S.mod = 'rut'; go('mod'); });
     if (hasMod('frister')) add('Frister', 'Skatt, regnskap og kommune', function () { S.mod = 'frister'; go('mod'); });
     if (hasMod('mat')) { add('IK-mat-plan', 'HACCP-planen for stedet', showPlan); add('Tilsynsmappe', 'Plan, kvitteringer og avvik', showFolder); }
     if (isLeder()) {
-      add('Abonnement', 'Moduler og pris per måned', subscriptionDialog);
       add('Åpningstider', S.org.opening_hours ? hoursText(S.org.opening_hours).split(' · ')[0] : 'Ikke satt', hoursDialog);
       add('Kjøleskap og frysere', null, unitsDialog);
       add('Ansatte og pinkode', 'Innlogging med navn og pinkode', pinAdminDialog);
@@ -2210,28 +2209,8 @@ function subTotal(on) {
   var sum = PRICE.base, n = 0; ['mat', 'alkohol', 'hms', 'frister'].forEach(function (k) { if (on[k]) { sum += PRICE.mods[k]; n++; } });
   return Math.min(sum, PRICE.bundle);
 }
-async function subscriptionDialog() {
-  var sub = null; try { var r = await sb.from('subscriptions').select('*').eq('org_id', S.org.id).maybeSingle(); if (!r.error) sub = r.data; } catch (e) { /* vises som prøveperiode */ }
-  var on = {}; MODS.forEach(function (m) { on[m[0]] = hasMod(m[0]); });
-  var trialEnd = sub && sub.trial_ends_at ? new Date(sub.trial_ends_at) : new Date(new Date(S.org.created_at || Date.now()).getTime() + PRICE.trialDays * 86400000);
-  var left = Math.ceil((trialEnd - new Date()) / 86400000), status = sub ? sub.status : 'trial';
-  var rows = MODS.filter(function (m) { return m[0] !== 'rut'; }).map(function (m) {
-    return h('div', { class: 'trow' }, h('div', { class: 'grow' }, h('div', { style: 'font-weight:600' }, m[1]), h('div', { class: 'small muted' }, on[m[0]] ? 'På' : 'Av')), h('b', null, PRICE.mods[m[0]] + ' kr'));
-  });
-  var full = PRICE.base + ['mat', 'alkohol', 'hms', 'frister'].reduce(function (a, k) { return a + (on[k] ? PRICE.mods[k] : 0); }, 0), tot = subTotal(on);
-  openDlg([h('h2', null, 'Abonnement'),
-    h('div', { class: 'card stack' }, h('div', { class: 'row' }, h('b', { class: 'grow' }, status === 'active' ? 'Aktivt abonnement' : status === 'past_due' ? 'Betaling mangler' : status === 'canceled' ? 'Avsluttet' : sub ? 'Prøveperiode' : 'Gratis i åpningsperioden'),
-      status === 'trial' && sub ? h('span', { class: 'pill ' + (left <= 7 ? 'a' : 'g') }, left > 0 ? left + ' dager igjen' : 'Utløpt') : null),
-      h('p', { class: 'small muted' }, !sub ? 'Alt er gratis og åpent mens betalingen gjøres klar. Prisen under viser hva det blir etterpå.' : status === 'trial' ? 'Alle moduler er med i prøveperioden. Du velger hvilke du vil beholde før den utløper.' : 'Prisen følger modulene du har slått på.')),
-    h('div', { class: 'trow' }, h('div', { class: 'grow' }, h('div', { style: 'font-weight:600' }, 'Grunnpakke'), h('div', { class: 'small muted' }, 'To do, Avvik, Planlegging, opplæring og brukere')), h('b', null, PRICE.base + ' kr')),
-    h('div', { class: 'stack' }, rows),
-    h('div', { class: 'row' }, h('b', { class: 'grow' }, 'Per måned'), h('b', { style: 'font-size:22px' }, tot + ' kr')),
-    full > tot ? h('p', { class: 'small muted' }, 'Pakkeprisen er brukt: du sparer ' + (full - tot) + ' kr i måneden.') : null,
-    h('p', { class: 'small muted' }, 'Priser per sted, ekskl. mva. Endre modulene under «Moduler», så oppdateres prisen her.'),
-    h('div', { class: 'note' }, 'Betaling med Vipps er ikke åpnet ennå. Du betaler ingenting nå, og modulene dine er ikke låst.'),
-    h('div', { class: 'row' }, h('button', { class: 'btn alt', type: 'button', onclick: closeDlg }, 'Lukk'), h('button', { class: 'btn alt', type: 'button', onclick: function () { closeDlg(); modulesDialog(); } }, 'Endre moduler'), h('button', { class: 'btn grow', type: 'button', disabled: true }, 'Betal med Vipps'))]);
-}
-function modulesDialog() {
+async function modulesDialog() {
+  var sub = null; try { var sr = await sb.from('subscriptions').select('*').eq('org_id', S.org.id).maybeSingle(); if (!sr.error) sub = sr.data; } catch (e) { /* ingen abonnementsrad ennå */ }
   var on = {}; MODS.forEach(function (m) { on[m[0]] = m[0] === 'frister' ? (S.org.modules || {}).frister === true : (S.org.modules || {})[m[0]] !== false; });
   var form = S.org.company_form || 'as', out = h('div', { role: 'status' });
   var kom = h('input', { type: 'text', id: 'm-kom', value: S.org.municipality || '', maxlength: 80, autocomplete: 'off', placeholder: 'For eksempel Oslo' });
@@ -2240,15 +2219,27 @@ function modulesDialog() {
   var aRow = h('div', { class: 'chips', role: 'group', 'aria-label': 'Avdelinger' }, AREAS.map(function (a) {
     var c = h('button', { class: 'chip', type: 'button', 'aria-pressed': aOn[a[0]] ? 'true' : 'false', onclick: function () { aOn[a[0]] = !aOn[a[0]]; c.setAttribute('aria-pressed', aOn[a[0]] ? 'true' : 'false'); } }, a[1]); return c;
   }));
+  var totEl = h('b', { style: 'font-size:22px' }), saveEl = h('p', { class: 'small muted' });
+  function recalc() {
+    var tot = subTotal(on), full = PRICE.base + ['mat', 'alkohol', 'hms', 'frister'].reduce(function (a, k) { return a + (on[k] ? PRICE.mods[k] : 0); }, 0);
+    totEl.textContent = tot + ' kr'; saveEl.textContent = full > tot ? 'Pakkeprisen er brukt: du sparer ' + (full - tot) + ' kr i måneden.' : '';
+  }
   var rows = MODS.map(function (m) {
-    var b = h('button', { class: 'chip', type: 'button', 'aria-pressed': on[m[0]] ? 'true' : 'false', 'aria-label': m[1] + ' på eller av', onclick: function () { on[m[0]] = !on[m[0]]; b.setAttribute('aria-pressed', on[m[0]] ? 'true' : 'false'); b.textContent = on[m[0]] ? 'På' : 'Av'; } }, on[m[0]] ? 'På' : 'Av');
-    return h('div', { class: 'trow' }, h('div', { class: 'grow' }, h('div', { style: 'font-weight:600' }, m[1], m[0] === 'frister' ? h('span', { class: 'pill a', style: 'margin-left:8px' }, 'Ny') : null), h('div', { class: 'small muted' }, m[2])), b);
+    var b = h('button', { class: 'chip', type: 'button', 'aria-pressed': on[m[0]] ? 'true' : 'false', 'aria-label': m[1] + ' på eller av', onclick: function () { on[m[0]] = !on[m[0]]; b.setAttribute('aria-pressed', on[m[0]] ? 'true' : 'false'); b.textContent = on[m[0]] ? 'På' : 'Av'; recalc(); } }, on[m[0]] ? 'På' : 'Av');
+    return h('div', { class: 'trow' }, h('div', { class: 'grow' }, h('div', { style: 'font-weight:600' }, m[1], m[0] === 'frister' ? h('span', { class: 'pill a', style: 'margin-left:8px' }, 'Ny') : null), h('div', { class: 'small muted' }, m[2] + (m[0] === 'rut' ? ' · inkludert' : ' · ' + PRICE.mods[m[0]] + ' kr i måneden'))), b);
   });
+  recalc();
+  var status = sub ? sub.status : 'free', left = sub && sub.trial_ends_at ? Math.ceil((new Date(sub.trial_ends_at) - new Date()) / 86400000) : null;
+  var stateCard = h('div', { class: 'card stack' }, h('div', { class: 'row' }, h('b', { class: 'grow' }, status === 'active' ? 'Aktivt abonnement' : status === 'past_due' ? 'Betaling mangler' : status === 'canceled' ? 'Avsluttet' : status === 'trial' ? 'Prøveperiode' : 'Gratis i åpningsperioden'),
+    status === 'trial' && left != null ? h('span', { class: 'pill ' + (left <= 7 ? 'a' : 'g') }, left > 0 ? left + ' dager igjen' : 'Utløpt') : null),
+    h('p', { class: 'small muted' }, status === 'free' ? 'Alt er gratis og åpent mens betalingen gjøres klar. Prisen under viser hva det blir etterpå.' : 'Slå på det dere trenger, og slå av det dere ikke bruker lenger. Prisen følger modulene.'));
   var fb = [['as', 'Aksjeselskap'], ['enk', 'Enkeltpersonforetak']].map(function (f) {
     var c = h('button', { class: 'chip', type: 'button', 'aria-pressed': form === f[0] ? 'true' : 'false', onclick: function () { form = f[0]; fb.forEach(function (x) { x.setAttribute('aria-pressed', x === c ? 'true' : 'false'); }); } }, f[1]); return c;
   });
-  openDlg([h('h2', null, 'Moduler'), h('p', { class: 'muted' }, 'Slå på det dere bruker. Slår du av en modul, skjules den. Ingenting slettes.'),
+  openDlg([h('h2', null, 'Moduler og abonnement'), stateCard, h('p', { class: 'muted' }, 'Slå på modulene dere trenger. Slår du av en modul, skjules den og du slipper å betale for den. Ingenting slettes.'),
+    h('div', { class: 'trow' }, h('div', { class: 'grow' }, h('div', { style: 'font-weight:600' }, 'Grunnpakke'), h('div', { class: 'small muted' }, 'To do, Avvik, opplæring og brukere · ' + PRICE.base + ' kr i måneden')), h('b', null, 'Alltid med')),
     h('div', { class: 'stack' }, rows),
+    h('div', { class: 'row' }, h('b', { class: 'grow' }, 'Per måned'), totEl), saveEl, h('p', { class: 'small muted' }, 'Priser per sted, ekskl. mva. Betaling med Vipps åpnes snart. Du betaler ingenting nå, og modulene er ikke låst.'),
     h('h3', null, 'Avdelinger'), h('p', { class: 'small muted' }, 'Slår du på en avdeling, foreslår appen rutiner, prosesser og farer som passer. Slår du den av, skjules rutinene, men ingenting slettes.'), aRow,
     h('h3', null, 'Virksomheten'), h('p', { class: 'small muted' }, 'Styrer hvilke frister som vises. Kommunen setter selv datoene for omsetningsoppgave og bevillingsgebyr.'),
     h('label', { class: 'f' }, 'Kommune', kom), h('div', { class: 'chips', role: 'group', 'aria-label': 'Foretaksform' }, fb), out,
