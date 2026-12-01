@@ -1398,7 +1398,6 @@ function renderRut(l) {
   if (leder) l.appendChild(h('div', { class: 'row', style: 'flex-wrap:wrap' },
     h('button', { class: 'btn', type: 'button', onclick: function () { blockDialog(null); } }, 'Ny rutine'),
     h('button', { class: 'btn alt', type: 'button', onclick: function () { taskDialog(null, 'mat', null, { freq: 'once', date: ymd(new Date()) }); } }, 'Gjøremål i kalenderen')));
-  l.appendChild(weekPlan());
   if (leder && !blocks.length) {
     l.appendChild(h('div', { class: 'note' }, 'Ingen rutiner ennå. En rutine er en liste med oppgaver for et sted, en vakt eller en tid på døgnet, for eksempel «Kafé åpning» 07:00–10:00 eller «Bar kveld» 17:00–24:00.'));
     l.appendChild(h('button', { class: 'btn alt', onclick: autoBlocks }, 'Lag rutiner fra åpning og stenging'));
@@ -1418,16 +1417,6 @@ function renderRut(l) {
     free.forEach(function (t) { det.appendChild(h('div', { class: 'trow' }, h('div', { class: 'grow' }, t.title, h('div', { class: 'small muted' }, recText(t.recurrence))), leder ? h('button', { class: 'btn soft small', type: 'button', onclick: function () { taskDialog(t); } }, 'Endre') : null)); });
     l.appendChild(det);
   }
-}
-function weekPlan() {
-  var box = h('div', { class: 'card stack' }, h('h3', null, 'Kalender, neste 7 dager'));
-  for (var i = 0; i < 7; i++) (function (i) {
-    var d = new Date(); d.setDate(d.getDate() + i);
-    var ts = S.tasks.filter(function (t) { return t.active && dueOn(t.recurrence, d) && blockOk(t, d); }), once = ts.filter(function (t) { return t.recurrence.freq === 'once'; }).length;
-    box.appendChild(h('button', { class: 'trow', type: 'button', style: 'background:none;border:0;text-align:left;cursor:pointer;width:100%', onclick: function () { S.day = ymd(d); go('today'); } },
-      h('div', { class: 'grow' }, h('b', null, i === 0 ? 'I dag' : fmtDate(ymd(d))), h('div', { class: 'small muted' }, ts.length + ' oppgaver' + (once ? ', ' + once + ' gjøremål én gang' : '')))));
-  })(i);
-  return box;
 }
 function blockScreen(box, id) {
   var b = (S.blocks || []).filter(function (x) { return x.id === id; })[0], leder = isLeder();
