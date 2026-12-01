@@ -1,0 +1,3 @@
+-- due_on: ny frekvens «once» (én gang, på datoen i recurrence.date). Brukes av gjøremål i kalenderen (Rutinebank).
+-- Selve funksjonen er migrasjonen ikmat_17_due_on_once i Supabase: samme som ikmat_05, med grenen under i tillegg.
+--   if f = 'once' then return d = (rec->>'date')::date; end if;   (rett etter sjekken av 'start')

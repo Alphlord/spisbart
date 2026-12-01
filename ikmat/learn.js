@@ -216,13 +216,13 @@ window.DATA.learn = {
       sections: [
         { h: 'I dag', p: ['Under «I dag» ser du oppgavene som gjelder. Velg «Jeg dekker i dag» for å se oppgavene i områdene du jobber i. Resten ligger under «Andre rutiner».', 'Trykk på ruten for å kvittere. Måleoppgaver krever en verdi. Er verdien utenfor grensen, lages det et avvik automatisk.'] },
         { h: 'Hopp over, ikke registrert', p: ['Kan du ikke gjøre en oppgave, bruker du «Hopp over eller utsett» og skriver en begrunnelse. Det er et aktivt valg som logges.', 'Daglige oppgaver du ikke har kvittert for når dagen er over, logges som «ikke registrert». Andre oppgaver følger deg til dagens liste.'] },
-        { h: 'Avvik og «Når det skjer»', p: ['Avvik er noe som ikke er som det skal. Registrer det under «Avvik» med hva som skjedde og hva du gjorde.', 'Under Planlegging finner du sjekklister du åpner når noe skjer, som varemottak, allergi, temperatur utenfor grense eller beruset gjest. Hver gjennomføring logges.'] }
+        { h: 'Avvik og «Når det skjer»', p: ['Avvik er noe som ikke er som det skal. Registrer det under «Avvik» med hva som skjedde og hva du gjorde.', 'Under Avvik finner du sjekklister du åpner når noe skjer, som varemottak, allergi, temperatur utenfor grense eller beruset gjest. Hver gjennomføring logges.'] }
       ],
       quiz: [
         { k: 'Kvittering', q: 'Hva skjer når du kvitterer en måleoppgave utenfor grensen?', o: ['Ingenting', 'Det opprettes et avvik automatisk', 'Oppgaven slettes', 'Du får poeng'], a: 1, w: 'Måling utenfor grense gir automatisk avvik.' },
         { k: 'Hopp over', q: 'Du kan ikke gjøre en oppgave. Hva er riktig?', o: ['Kvittere som gjort', 'Bruke «Hopp over eller utsett» og skrive begrunnelse', 'Slette oppgaven', 'Ikke gjøre noe'], a: 1, w: 'Hopp over er et aktivt valg med begrunnelse. Det logges.' },
         { k: 'Ikke registrert', q: 'Hva skjer med daglige oppgaver du ikke kvitterte for i går?', o: ['De ligger i listen for alltid', 'De logges som «ikke registrert»', 'De regnes som gjort', 'De flyttes til neste års plan'], a: 1, w: 'Daglige rutiner som ikke er kvittert når dagen er over, logges som ikke registrert.' },
-        { k: 'Når det skjer', q: 'Hvor finner du sjekklister for hendelser som varemottak og beruset gjest?', o: ['Under Planlegging, i «Når det skjer»', 'I Kalender', 'I Avvik', 'På innlogging'], a: 0, w: 'Sjekklistene ligger under Planlegging i «Når det skjer», og hver gjennomføring logges.' }
+        { k: 'Når det skjer', q: 'Hvor finner du sjekklister for hendelser som varemottak og beruset gjest?', o: ['I Rutinebank', 'I Kalender', 'Under Avvik, i «Når det skjer»', 'På innlogging'], a: 2, w: 'Sjekklistene ligger under Avvik i «Når det skjer», og hver gjennomføring logges.' }
       ] }
   ]
 };
