@@ -5580,7 +5580,7 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
     await bbAuthGate();
     bbCheckSubscription();
     try { if (bbCloud && !sessionStorage.getItem('bb_login_tracked')) { sessionStorage.setItem('bb_login_tracked', '1'); bbTrack('login'); } } catch (e) {}
-    if (BB_DEMO) bbDemoBanner();
+    
     if (BB_DEMO) { // fiktive data i minnet: en eksempelplan for to uker og barna på «Solsiden barnehage»
       try {
         const ids = RECIPES.map(r => r.id), demo = {};

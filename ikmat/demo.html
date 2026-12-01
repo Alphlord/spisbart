@@ -211,14 +211,13 @@ table.t th,table.t td{border-bottom:1px solid var(--line);padding:6px 8px;text-a
 #dg label{display:block;font-size:.85rem;margin:10px 0 4px}#dg input{width:100%;box-sizing:border-box;padding:11px;font-size:1rem;border:1px solid #bbb;border-radius:8px}
 #dg button{margin-top:16px;width:100%;padding:12px;font-size:1rem;border:0;border-radius:8px;background:#2f6b3a;color:#fff;font-weight:600}
 #dg .e{color:#b00020;font-size:.85rem;min-height:1.2em;margin-top:8px}
-#dbar{position:fixed;bottom:0;left:0;right:0;z-index:9999;background:#fff3c4;color:#533;font:12px system-ui;padding:5px 8px;text-align:center;border-top:1px solid #e0c96a}
+#dbar{display:none;position:fixed;bottom:0;left:0;right:0;z-index:9999;background:#fff3c4;color:#533;font:12px system-ui;padding:5px 8px;text-align:center;border-top:1px solid #e0c96a}
 #dbar a{color:#533;margin-left:8px}
 </style>
 <div id="dg"><form id="dgf"><h1>FORTGJORT – demo</h1><p>Prøv appen med fiktive data. Ingenting lagres.</p>
 <label for="dgu">Brukernavn</label><input id="dgu" autocomplete="off" autocapitalize="off">
 <label for="dgp">Pinkode</label><input id="dgp" type="password" inputmode="numeric" maxlength="4" autocomplete="off">
 <div class="e" id="dge"></div><button>Logg inn</button></form></div>
-<div id="dbar">Demo med fiktive data – alt nullstilles når du laster siden på nytt. <a href="../horeca.html">Tilbake til spisbart.no</a></div>
 <script>document.getElementById('dgf').onsubmit=function(e){e.preventDefault();
 document.getElementById('dg').remove();window.__demoOpen();};</script>
 
