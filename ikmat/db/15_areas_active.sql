@@ -1,0 +1,1 @@
+-- Avdelinger kan slås av og på (areas.active). Migrasjon ikmat_18_areas_active.

@@ -298,7 +298,7 @@ async function selectOrg(m) {
     sb.from('units').select('*').eq('org_id', S.org.id).order('created_at')
   ]);
   res.forEach(function (x) { if (x.error) throw x.error; });
-  S.areas = res[0].data; setTasks(res[1].data); S.units = res[3].data; S.dlLoaded = 0; applyMods();
+  setAreas(res[0].data); setTasks(res[1].data); S.units = res[3].data; S.dlLoaded = 0; applyMods();
   var bl = await sb.from('routine_blocks').select('*').eq('org_id', S.org.id).order('start_time'); S.blocks = bl.error ? [] : bl.data;
   await reloadQuick();
   S.names = {}; S.members = res[2].data;
@@ -503,7 +503,7 @@ function chip(text, on, fn) { return h('button', { class: 'chip', type: 'button'
 
 function drawToday() {
   var tById = {}; S.tasks.forEach(function (t) { tById[t.id] = t; });
-  function visible(r, day) { var t = tById[r.task_id]; return hasMod(r.domain) && (!t || blockOk(t, day)); }
+  function visible(r, day) { var t = tById[r.task_id]; return hasMod(r.domain) && areaOk(r.area_id) && (!t || blockOk(t, day)); }
   var rows = S.dayRows.filter(function (r) { return inCover(r) && visible(r, S.day); });
   var otherRows = S.dayRows.filter(function (r) { return !inCover(r) && visible(r, S.day); });
   /* Uregistrert fra i går: daglige er logget som «ikke registrert». Resten flyttes til dagens liste. */
@@ -1396,7 +1396,7 @@ async function reloadBlocks() {
   if (!a.error) S.blocks = a.data; if (!b.error) setTasks(b.data);
 }
 function renderRut(l) {
-  var leder = isLeder(), blocks = S.blocks || [];
+  var leder = isLeder(), blocks = (S.blocks || []).filter(function (b) { return areaOk(b.area_id); });
   if (leder) l.appendChild(h('div', { class: 'row', style: 'flex-wrap:wrap' },
     h('button', { class: 'btn', type: 'button', onclick: function () { blockDialog(null); } }, 'Ny rutine'),
     h('button', { class: 'btn alt', type: 'button', onclick: function () { taskDialog(null, 'mat', null, { freq: 'once', date: ymd(new Date()) }); } }, 'Gjøremål i kalenderen')));
@@ -2190,7 +2190,9 @@ function hasMod(k) {
   if (k === 'frister') return m.frister === true && isLeder();
   return m[k] !== false;
 }
-function setTasks(d) { S.allTasks = d || []; S.tasks = S.allTasks.filter(function (t) { return hasMod(t.domain); }); }
+function setAreas(d) { S.areasAll = d || []; S.areas = S.areasAll.filter(function (a) { return a.active !== false; }); S.offAreas = {}; S.areasAll.forEach(function (a) { if (a.active === false) S.offAreas[a.id] = 1; }); }
+function areaOk(id) { return !id || !(S.offAreas && S.offAreas[id]); }
+function setTasks(d) { S.allTasks = d || []; S.tasks = S.allTasks.filter(function (t) { return hasMod(t.domain) && areaOk(t.area_id); }); }
 function applyMods() {
   var btns = $$('#mods button'), vis = btns.filter(function (b) { return hasMod(b.dataset.mod); });
   btns.forEach(function (b) { b.hidden = vis.indexOf(b) < 0; });
@@ -2199,13 +2201,18 @@ function applyMods() {
   var nav = $('#mods'); $$('#mods .ph').forEach(function (e) { e.remove(); });
   if (!vis.length) { for (var q = 0; q < 4; q++) nav.appendChild(h('span', { class: 'ph', 'aria-hidden': 'true' })); nav.setAttribute('aria-label', 'Moduler: ingen er slått på'); } else nav.setAttribute('aria-label', 'Moduler');
   var nm = $('#noMods'); if (nm) { clear(nm); if (S.org && !vis.length) nm.appendChild(h('div', { class: 'card stack', style: 'border:2px dashed var(--line);text-align:center' }, h('div', { style: 'font-weight:700' }, 'Ingen moduler er slått på'), h('div', { class: 'small muted' }, isLeder() ? 'Rutiner, IK-mat, IK-alkohol, HMS og Frister er av. Slå på det dere bruker.' : 'Be lederen slå på modulene dere bruker.'), isLeder() ? h('button', { class: 'btn small', type: 'button', onclick: modulesDialog }, 'Åpne Moduler') : null)); }
-  if (S.allTasks) S.tasks = S.allTasks.filter(function (t) { return hasMod(t.domain); });
+  if (S.allTasks) S.tasks = S.allTasks.filter(function (t) { return hasMod(t.domain) && areaOk(t.area_id); });
   if (S.mod && !hasMod(S.mod)) S.mod = vis.length ? vis[0].dataset.mod : 'mat';
 }
 function modulesDialog() {
   var on = {}; MODS.forEach(function (m) { on[m[0]] = m[0] === 'frister' ? (S.org.modules || {}).frister === true : (S.org.modules || {})[m[0]] !== false; });
   var form = S.org.company_form || 'as', out = h('div', { role: 'status' });
   var kom = h('input', { type: 'text', id: 'm-kom', value: S.org.municipality || '', maxlength: 80, autocomplete: 'off', placeholder: 'For eksempel Oslo' });
+  var AREAS = [['kjokken', 'Kjøkken'], ['bar', 'Bar'], ['kafe', 'Kafé']], aOn = {};
+  AREAS.forEach(function (a) { var ex = (S.areasAll || S.areas).filter(function (x) { return x.kind === a[0]; })[0]; aOn[a[0]] = !!ex && ex.active !== false; });
+  var aRow = h('div', { class: 'chips', role: 'group', 'aria-label': 'Avdelinger' }, AREAS.map(function (a) {
+    var c = h('button', { class: 'chip', type: 'button', 'aria-pressed': aOn[a[0]] ? 'true' : 'false', onclick: function () { aOn[a[0]] = !aOn[a[0]]; c.setAttribute('aria-pressed', aOn[a[0]] ? 'true' : 'false'); } }, a[1]); return c;
+  }));
   var rows = MODS.map(function (m) {
     var b = h('button', { class: 'chip', type: 'button', 'aria-pressed': on[m[0]] ? 'true' : 'false', 'aria-label': m[1] + ' på eller av', onclick: function () { on[m[0]] = !on[m[0]]; b.setAttribute('aria-pressed', on[m[0]] ? 'true' : 'false'); b.textContent = on[m[0]] ? 'På' : 'Av'; } }, on[m[0]] ? 'På' : 'Av');
     return h('div', { class: 'trow' }, h('div', { class: 'grow' }, h('div', { style: 'font-weight:600' }, m[1], m[0] === 'frister' ? h('span', { class: 'pill a', style: 'margin-left:8px' }, 'Ny') : null), h('div', { class: 'small muted' }, m[2])), b);
@@ -2215,6 +2222,7 @@ function modulesDialog() {
   });
   openDlg([h('h2', null, 'Moduler'), h('p', { class: 'muted' }, 'Slå på det dere bruker. Slår du av en modul, skjules den. Ingenting slettes.'),
     h('div', { class: 'stack' }, rows),
+    h('h3', null, 'Avdelinger'), h('p', { class: 'small muted' }, 'Slår du på en avdeling, foreslår appen rutiner, prosesser og farer som passer. Slår du den av, skjules rutinene, men ingenting slettes.'), aRow,
     h('h3', null, 'Virksomheten'), h('p', { class: 'small muted' }, 'Styrer hvilke frister som vises. Kommunen setter selv datoene for omsetningsoppgave og bevillingsgebyr.'),
     h('label', { class: 'f' }, 'Kommune', kom), h('div', { class: 'chips', role: 'group', 'aria-label': 'Foretaksform' }, fb), out,
     h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', onclick: async function () {
@@ -2223,9 +2231,19 @@ function modulesDialog() {
       var wasMat = (S.org.modules || {}).mat !== false, patch = { modules: mods, municipality: kom.value.trim() || null, company_form: form };
       var r = await sb.from('organizations').update(patch).eq('id', S.org.id);
       if (r.error) { msg(out, 'err', errText(r.error)); return; }
+      var newKinds = [];
+      for (var ai = 0; ai < AREAS.length; ai++) {
+        var kd = AREAS[ai][0], ex = (S.areasAll || []).filter(function (x) { return x.kind === kd; })[0], was = !!ex && ex.active !== false, res;
+        if (aOn[kd] && !ex) { res = await sb.from('areas').insert({ org_id: S.org.id, kind: kd, name: AREAS[ai][1], active: true }); newKinds.push(kd); }
+        else if (aOn[kd] && !was) { res = await sb.from('areas').update({ active: true }).eq('id', ex.id); newKinds.push(kd); }
+        else if (!aOn[kd] && was) res = await sb.from('areas').update({ active: false }).eq('id', ex.id);
+        if (res && res.error) { msg(out, 'err', errText(res.error)); return; }
+      }
+      var ar2 = await sb.from('areas').select('*').eq('org_id', S.org.id).order('created_at'); if (!ar2.error) setAreas(ar2.data);
       Object.assign(S.org, patch); applyMods(); S.dlLoaded = false; closeDlg(); toast('Modulene er lagret');
       if (mods.mat && !wasMat && !(await matRegistered())) { startMatWizard(); return; }
       go(S.screen === 'mod' && hasMod(S.mod) ? 'mod' : 'today');
+      if (newKinds.length) areaSuggest(newKinds);
     } }, 'Lagre'), h('button', { class: 'btn alt', type: 'button', onclick: closeDlg }, 'Avbryt'))]);
 }
 
@@ -2330,6 +2348,68 @@ async function drawFristStrip() {
     h('div', { style: 'font-weight:700;font-size:20px;margin:2px 0' }, it.title),
     h('div', { class: 'small muted' }, fmtDate(it.due) + ' · ' + dlWhen(n)),
     h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn small', type: 'button', onclick: function () { openDeadline(it.key, it.title); } }, 'Åpne sjekkliste'), h('button', { class: 'btn alt small', type: 'button', onclick: function () { S.mod = 'frister'; go('mod'); } }, 'Alle frister'))));
+}
+
+/* ---------- AVDELINGER: FORSLAG ---------- */
+var AREA_NAME = { kjokken: 'Kjøkken', bar: 'Bar', kafe: 'Kafé' };
+var AREA_STEPS = { kjokken: ['mottak', 'kjol', 'frys', 'tort', 'forb', 'varme', 'nedkjol', 'varmhold', 'oppvask'], bar: ['mottak', 'kjol', 'servering', 'oppvask'], kafe: ['mottak', 'kjol', 'tort', 'forb', 'servering', 'oppvask'] };
+var AREA_HMS = { kjokken: ['Kjøkken', 'Lager'], bar: ['Bar'], kafe: ['Kjøkken'] };
+var AREA_ROUT = {
+  kjokken: { apning: ['Ansatte er friske og har rent arbeidstøy', 'Temperatur i kjøleskap og fryser er kontrollert', 'Flater og skjærebrett er rene'], stenging: ['Rester er nedkjølt, merket og dekket til', 'Oppvaskmaskin og avtrekk er rengjort', 'Avfall er tømt'] },
+  bar: { apning: ['Ølanlegg og glass er rene', 'Skjenketider og ansvarlig på vakt er avklart', 'Kasse og vekselpenger er klare'], stenging: ['Alkohol er låst inn', 'Hendelseslogg er ført for vakten', 'Kasseoppgjør er gjort'] },
+  kafe: { apning: ['Kaffemaskin og melkesystem er rengjort', 'Vitrinen er kontrollert og datert', 'Flater og benker er rene'], stenging: ['Vitrinen er tømt og rengjort', 'Melk og pålegg står kaldt og dekket til', 'Gulv og bord er rengjort'] }
+};
+async function areaSuggest(kinds) {
+  if (!isLeder()) return;
+  var D = window.DATA, sections = [], picks = {}, plan = null, planRow = null, haveHz = {};
+  try {
+    var pr = await sb.from('haccp_plans').select('*').eq('org_id', S.org.id).order('version', { ascending: false }).limit(1); planRow = pr.data && pr.data[0]; plan = planRow && planRow.plan && planRow.plan.steps ? planRow.plan : null;
+    var hr = await sb.from('hms_risks').select('hazard').eq('org_id', S.org.id).eq('module', 'hms'); (hr.data || []).forEach(function (x) { haveHz[x.hazard] = 1; });
+  } catch (e) { /* forslagene vises uten sjekk */ }
+  var body = h('div', { class: 'stack', style: 'max-height:55vh;overflow:auto' });
+  function pick(id, label, sub, on) { picks[id] = on; var cb = h('input', { type: 'checkbox', checked: on, onchange: function () { picks[id] = cb.checked; } }); body.appendChild(h('label', { class: 'qchk' }, cb, h('span', null, h('b', null, label), sub ? h('div', { class: 'small muted' }, sub) : null))); }
+  kinds.forEach(function (k) {
+    body.appendChild(h('h3', null, AREA_NAME[k]));
+    var hadBlock = (S.blocks || []).some(function (b) { var a = S.areas.filter(function (x) { return x.id === b.area_id; })[0]; return a && a.kind === k; });
+    if (!hadBlock) pick('rut:' + k, 'Åpnings- og stengerutine', 'Lager to rutiner med ' + (AREA_ROUT[k].apning.length + AREA_ROUT[k].stenging.length) + ' oppgaver som du kan endre.', true);
+    if (plan) { var add = AREA_STEPS[k].filter(function (st) { return plan.steps.indexOf(st) < 0; }); if (add.length) pick('ik:' + k, 'IK-mat: nye prosesser i planen', add.map(function (st) { return D.steps.filter(function (x) { return x[0] === st; })[0][1]; }).join(', ') + '. Planen settes tilbake til utkast til du godkjenner den på nytt.', true); }
+    else if (hasMod('mat') === false) body.appendChild(h('p', { class: 'small muted' }, 'IK-mat er av. Slå den på under Moduler for å få forslag til prosesser.'));
+    var hz = (D.hms.hazards || []).filter(function (x) { return AREA_HMS[k].indexOf(x[0]) >= 0 && !haveHz[x[1]] && !(k === 'kafe' && /fettbrann/i.test(x[1])); });
+    if (hz.length) pick('hms:' + k, 'HMS: farer å vurdere', hz.length + ' farer, for eksempel «' + hz[0][1] + '». Legges inn som åpne, og du vurderer dem.', true);
+    if (k === 'bar' && !S.org.has_alcohol) pick('alk', 'Stedet skjenker alkohol', 'Slår på IK-alkohol. Du registrerer bevillingen der.', false);
+  });
+  if (!body.children.length || !Array.prototype.some.call(body.querySelectorAll('input'), function () { return true; })) { toast('Avdelingene er lagret'); return; }
+  var out = h('div', { role: 'status' });
+  openDlg([h('h2', null, 'Forslag til nye avdelinger'), h('p', { class: 'muted' }, 'Dette passer ofte for avdelingen du la til. Velg det du vil ha. Ingenting legges inn før du trykker «Legg til».'), body, out,
+    h('div', { class: 'row' }, h('button', { class: 'btn alt', type: 'button', onclick: closeDlg }, 'Ikke nå'), h('button', { class: 'btn grow', type: 'button', onclick: async function (ev) {
+      ev.target.disabled = true;
+      try {
+        for (var i = 0; i < kinds.length; i++) {
+          var k = kinds[i], ar = S.areas.filter(function (a) { return a.kind === k; })[0];
+          if (picks['rut:' + k] && ar) {
+            var bl = await sb.from('routine_blocks').insert([{ org_id: S.org.id, name: AREA_NAME[k] + ' åpning', area_id: ar.id, start_time: '07:00', end_time: '11:00', active: true }, { org_id: S.org.id, name: AREA_NAME[k] + ' stenging', area_id: ar.id, start_time: '21:00', end_time: '23:59', active: true }]).select();
+            if (bl.error) throw bl.error;
+            var rows = []; bl.data.forEach(function (b, bi) { var rt = bi === 0 ? 'apning' : 'stenging'; AREA_ROUT[k][rt].forEach(function (t, ti) { rows.push({ org_id: S.org.id, area_id: ar.id, block_id: b.id, domain: /alkohol|skjenk|bar/i.test(t) && k === 'bar' && /Alkohol|Skjenketider|Hendelseslogg/.test(t) ? 'alkohol' : 'mat', routine: rt, title: t, kind: 'check', recurrence: { freq: 'daily' }, source: 'forslag', active: true, sort: 2000 + bi * 100 + ti }); }); });
+            var tr = await sb.from('tasks').insert(rows); if (tr.error) throw tr.error;
+          }
+          if (picks['ik:' + k] && plan) {
+            AREA_STEPS[k].forEach(function (st) {
+              if (plan.steps.indexOf(st) >= 0) return; plan.steps.push(st);
+              plan.hazards[st] = D.hazards[st].map(function (hx, i) { var rk = D.risk.suggest[st] && D.risk.suggest[st][i]; return { text: hx[0], type: hx[1], often: rk ? rk[0] : null, bad: rk ? rk[1] : null, cls: rk ? D.risk.matrix[rk[0]][rk[1]] : null }; });
+            });
+            var up = await sb.from('haccp_plans').update({ plan: plan, status: 'utkast', approved_by: null, approved_at: null }).eq('id', planRow.id); if (up.error) throw up.error;
+          }
+          if (picks['hms:' + k]) {
+            var due = addDays(ymd(new Date()), 30), seen = {};
+            var hrows = D.hms.hazards.filter(function (x) { return AREA_HMS[k].indexOf(x[0]) >= 0 && !haveHz[x[1]] && !seen[x[1]] && !(k === 'kafe' && /fettbrann/i.test(x[1])) && (seen[x[1]] = 1); }).map(function (x) { var c = hCls(x[2], x[3]); return { org_id: S.org.id, module: 'hms', area: x[0], hazard: x[1], often: x[2], bad: x[3], measure: x[4], status: 'apen', source: 'forslag', due: HRANK[c] >= 3 ? due : null }; });
+            if (hrows.length) { var hi = await sb.from('hms_risks').insert(hrows); if (hi.error) throw hi.error; hrows.forEach(function (x) { haveHz[x.hazard] = 1; }); }
+          }
+        }
+        if (picks.alk) { var mods = Object.assign({}, S.org.modules || {}, { alkohol: true }); var ao = await sb.from('organizations').update({ has_alcohol: true, modules: mods }).eq('id', S.org.id); if (ao.error) throw ao.error; S.org.has_alcohol = true; S.org.modules = mods; applyMods(); }
+        var rt2 = await sb.from('tasks').select('*').eq('org_id', S.org.id).order('sort').order('title'); if (!rt2.error) setTasks(rt2.data); await reloadBlocks();
+        closeDlg(); toast('Forslagene er lagt til'); if (S.screen === 'today') renderToday(); else if (S.screen === 'mod') renderMod();
+      } catch (e) { msg(out, 'err', errText(e)); ev.target.disabled = false; }
+    } }, 'Legg til'))]);
 }
 
 window.__ikmat = { S: S, go: go, dueOn: dueOn };
