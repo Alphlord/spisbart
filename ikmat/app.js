@@ -1619,8 +1619,10 @@ function openSub(title, fn) {
   go('sub'); refreshSub();
 }
 async function refreshSub() {
-  var b = clear($('#subBody'));
+  var b = $('#subBody'), y = window.scrollY, hh = b.offsetHeight;
+  b.style.minHeight = hh + 'px'; clear(b);
   try { if (S.mod !== 'rut' && S.mod !== 'frister') await loadHms(); S.subFn(b); } catch (e) { b.appendChild(h('div', { class: 'err' }, errText(e))); }
+  b.style.minHeight = ''; if (S.screen === 'sub' && y > 0) window.scrollTo({ top: y, behavior: 'instant' });
 }
 function renderHms(box) {
   var l = clear(box);
@@ -2347,7 +2349,7 @@ function drawDeadline(b, key) {
     var ok = it.steps.indexOf(i) >= 0;
     b.appendChild(h('label', { class: 'trow', style: 'cursor:pointer;gap:12px' }, h('input', { type: 'checkbox', checked: ok, style: 'width:22px;height:22px;flex:none', onchange: async function (e) {
       var cur = it.steps.slice(), at = cur.indexOf(i); if (e.target.checked && at < 0) cur.push(i); if (!e.target.checked && at >= 0) cur.splice(at, 1);
-      var y = window.scrollY; if (await saveDl(key, { steps: cur })) { refreshSub().then(function () { window.scrollTo(0, y); }); } else e.target.checked = !e.target.checked;
+      if (await saveDl(key, { steps: cur })) { refreshSub(); } else e.target.checked = !e.target.checked;
     } }), h('div', { class: 'grow', style: ok ? 'text-decoration:line-through;color:var(--muted)' : 'font-weight:600' }, s)));
   });
   b.appendChild(h('div', { class: 'row' }, it.done
