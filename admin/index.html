@@ -69,7 +69,7 @@ pre{background:#f1eee3;border-radius:8px;padding:10px;overflow:auto;font-size:12
 <div id="app" class="hidden">
   <header class="top"><h1>Spisbart backoffice</h1><span class="sp"></span><span id="who"></span><button class="sm" id="logout" style="background:transparent;color:#fff;border-color:#fff">Logg ut</button></header>
   <nav class="tabs" id="tabs">
-    <button data-t="kunder" class="on">Kunder</button><button data-t="tall">Nøkkeltall</button><button data-t="retter">Retter</button><button data-t="pakker">Matpakker</button><button data-t="priser">Priser</button><button data-t="logg">Logg</button>
+    <button data-t="kunder" class="on">Kunder</button><button data-t="tall">Nøkkeltall</button><button data-t="retter">Retter</button><button data-t="pakker">Matpakker</button><button data-t="priser">Priser</button><button data-t="logg">Logg</button><button data-t="kokker">Kokker</button>
   </nav>
   <main id="view"></main>
 </div>
@@ -85,7 +85,8 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=d=>d?new Date(d).toLocaleString('nb-NO',{dateStyle:'short',timeStyle:'short'}):'–';
 const fmtD=d=>d?new Date(d).toLocaleDateString('nb-NO'):'–';
-let me=null, tab='kunder';
+let me=null, tab='kunder', role='admin';
+const isChef=()=>role==='chef';
 const ALLERGENS=[['milk','Melk'],['gluten','Gluten'],['eggs','Egg'],['fish','Fisk'],['shellfish','Skalldyr'],['nuts','Nøtter'],['peanuts','Peanøtt'],['soy','Soya'],['sesame','Sesam']];
 const DIETS=[['vegetarian','Vegetar'],['vegan','Vegan'],['halal','Halal'],['kosher','Kosher'],['porkfree','Uten svin']];
 const CATS=['Brødmat','Fisk','Kjøtt','Vegetar','Suppe','Lunsj','Festmat','Annet','Ettermiddagsmat','Matboksen'];
@@ -108,8 +109,12 @@ async function boot(){
   const {data:{session}}=await sb.auth.getSession();
   if(!session){show('login');return}
   const {data:ok,error}=await sb.rpc('is_platform_admin');
-  if(error||!ok){await sb.auth.signOut();show('login');$('#loginMsg').textContent='Denne brukeren har ikke tilgang til backoffice.';return}
-  me=session.user;$('#who').textContent=me.email;show('app');render();
+  let chef=false;
+  if(!error&&!ok){const c=await sb.rpc('is_chef');chef=!c.error&&!!c.data}
+  if(error||(!ok&&!chef)){await sb.auth.signOut();show('login');$('#loginMsg').textContent='Denne brukeren har ikke tilgang til backoffice.';return}
+  role=ok?'admin':'chef';
+  if(role==='chef'){tab='retter';[...$('#tabs').children].forEach(b=>{b.style.display=['retter','pakker'].includes(b.dataset.t)?'':'none';b.classList.toggle('on',b.dataset.t==='retter')})}
+  me=session.user;$('#who').textContent=me.email+(role==='chef'?' (kokk)':'');show('app');render();
 }
 function show(w){$('#login').classList.toggle('hidden',w!=='login');$('#app').classList.toggle('hidden',w!=='app')}
 $('#loginForm').addEventListener('submit',async e=>{
@@ -120,7 +125,7 @@ $('#loginForm').addEventListener('submit',async e=>{
 });
 $('#logout').onclick=async()=>{await sb.auth.signOut();location.reload()};
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;tab=b.dataset.t;[...$('#tabs').children].forEach(x=>x.classList.toggle('on',x===b));render()});
-function render(){({kunder:viewKunder,tall:viewTall,retter:viewRetter,pakker:viewPakker,priser:viewPriser,logg:viewLogg})[tab]()}
+function render(){({kunder:viewKunder,tall:viewTall,retter:viewRetter,pakker:viewPakker,priser:viewPriser,logg:viewLogg,kokker:viewKokker})[tab]()}
 
 /* ───────── kunder ───────── */
 async function viewKunder(){
@@ -187,13 +192,13 @@ async function viewRetter(){
   const draw=()=>{
     const q=recipeFilter.q.toLowerCase(),f=recipeFilter.st;
     const list=data.filter(r=>(!q||r.name.toLowerCase().includes(q)||(r.tags||[]).join(' ').toLowerCase().includes(q))&&(f==='all'||(f==='pub'&&r.published)||(f==='draft'&&!r.published)||(f==='kg'&&r.source==='kindergarten')));
-    $('#rlist').innerHTML=list.map(r=>`<tr><td><b>${esc(r.name)}</b><div class="muted">${esc(r.category||'')} ${(r.tags||[]).map(t=>'· '+esc(t)).join(' ')}</div></td><td>${r.source==='kindergarten'?'<span class="badge b-src">Fra barnehage</span>':''}</td><td><label class="row" style="margin:0;color:var(--fg)"><input type="checkbox" data-pub="${r.id}" ${r.published?'checked':''}> Publisert</label></td><td>v${r.version}</td><td><button class="sm" data-edit="${r.id}">Rediger</button></td></tr>`).join('')||'<tr><td colspan="5" class="muted">Ingen retter.</td></tr>';
+    $('#rlist').innerHTML=list.map(r=>`<tr><td><b>${esc(r.name)}</b><div class="muted">${esc(r.category||'')} ${(r.tags||[]).map(t=>'· '+esc(t)).join(' ')}</div></td><td>${r.source==='kindergarten'?'<span class="badge b-src">Fra barnehage</span>':''}</td><td>${isChef()?`<span class="badge ${r.published?'b-pub':'b-draft'}">${r.published?'Publisert':'Utkast'}</span>`:`<label class="row" style="margin:0;color:var(--fg)"><input type="checkbox" data-pub="${r.id}" ${r.published?'checked':''}> Publisert</label>`}</td><td>v${r.version}</td><td><button class="sm" data-edit="${r.id}">Rediger</button></td></tr>`).join('')||'<tr><td colspan="5" class="muted">Ingen retter.</td></tr>';
     $('#rlist').querySelectorAll('[data-pub]').forEach(c=>c.onchange=async()=>{const {error}=await sb.from('catalog_recipes').update({published:c.checked,updated_at:new Date().toISOString()}).eq('id',c.dataset.pub);if(error){toast(error.message,1);c.checked=!c.checked;return}await log(c.checked?'recipe_publish':'recipe_unpublish',null,c.dataset.pub);data.find(r=>r.id===c.dataset.pub).published=c.checked;toast(c.checked?'Publisert':'Tatt ned')});
     $('#rlist').querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>editRecipe(data.find(r=>r.id===b.dataset.edit),viewRetter));
   };
-  $('#view').innerHTML=`<h2>Retter</h2><div class="row" style="margin-bottom:12px"><input id="rq" placeholder="Søk navn eller tagg" value="${esc(recipeFilter.q)}"><select id="rf"><option value="all">Alle</option><option value="pub">Publisert</option><option value="draft">Utkast</option><option value="kg">Fra barnehager</option></select><span class="sp" style="flex:1"></span><button id="collect">Innsamlet fra barnehager</button><button class="pri" id="newR">Ny rett</button></div><div class="card tw"><table><tbody id="rlist"></tbody></table></div><p class="muted">Publiserte retter vises i alle barnehagers app, merket «Spisbart». Barnehagene kopierer dem inn og kan endre sin egen versjon. Du overstyrer aldri deres endringer.</p>`;
+  $('#view').innerHTML=`<h2>Retter</h2><div class="row" style="margin-bottom:12px"><input id="rq" placeholder="Søk navn eller tagg" value="${esc(recipeFilter.q)}"><select id="rf"><option value="all">Alle</option><option value="pub">Publisert</option><option value="draft">Utkast</option><option value="kg">Fra barnehager</option></select><span class="sp" style="flex:1"></span>${isChef()?'':'<button id="collect">Innsamlet fra barnehager</button>'}<button class="pri" id="newR">Ny rett</button></div><div class="card tw"><table><tbody id="rlist"></tbody></table></div><p class="muted">Publiserte retter vises i alle barnehagers app, merket «Spisbart». Barnehagene kopierer dem inn og kan endre sin egen versjon. Du overstyrer aldri deres endringer.</p>`;
   $('#rf').value=recipeFilter.st;$('#rq').oninput=e=>{recipeFilter.q=e.target.value;draw()};$('#rf').onchange=e=>{recipeFilter.st=e.target.value;draw()};
-  $('#newR').onclick=()=>editRecipe(null,viewRetter);$('#collect').onclick=()=>viewCollected(data);draw();
+  $('#newR').onclick=()=>editRecipe(null,viewRetter);if($('#collect'))$('#collect').onclick=()=>viewCollected(data);draw();
 }
 function parseIng(t){return t.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const p=l.split(';').map(x=>x.trim());return [p[0],Number(String(p[1]||'0').replace(',','.'))||0,p[2]||'g']})}
 function parseSteps(t){return t.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const p=l.split('|').map(x=>x.trim());return [p[0],p[1]||'']})}
@@ -210,7 +215,7 @@ function editRecipe(r,done){
   <label>Tagger (kommaseparert, f.eks. økologisk, sesong)</label><input id="e_tags" style="width:100%" value="${esc((r&&r.tags||[]).join(', '))}">
   <label>Ingredienser, én per linje: navn; mengde; enhet (g, ml, stk)</label><textarea id="e_ing" placeholder="Torskefilet; 1600; g">${esc((d.ingredients||[]).map(i=>i.join('; ')).join('\n'))}</textarea>
   <label>Fremgangsmåte, ett steg per linje: tekst | tips (valgfritt)</label><textarea id="e_steps">${esc((d.steps||[]).map(s=>Array.isArray(s)?s.join(' | '):s).join('\n'))}</textarea>
-  <label class="row" style="color:var(--fg)"><input type="checkbox" id="e_pub" ${r&&r.published?'checked':''}> Publisert (synlig for alle barnehager)</label>
+  ${isChef()?'<p class="muted">Retten lagres som utkast. Spisbart publiserer den sammen med matpakken.</p>':`<label class="row" style="color:var(--fg)"><input type="checkbox" id="e_pub" ${r&&r.published?'checked':''}> Publisert (synlig for alle barnehager)</label>`}
   <div class="row" style="margin-top:16px"><button class="pri" id="e_save">Lagre</button><button id="e_cancel">Avbryt</button>${r?'<span style="flex:1"></span><button class="dan" id="e_del">Slett</button>':''}</div>`);
   $('#e_cancel').onclick=closeModal;
   if(r)$('#e_del').onclick=async()=>{if(!confirm('Slette «'+r.name+'» fra katalogen? Barnehager som allerede har kopiert den beholder sin kopi.'))return;const {error}=await sb.from('catalog_recipes').delete().eq('id',r.id);if(error)return toast(error.message,1);await log('recipe_delete',null,r.id,{name:r.name});closeModal();done()};
@@ -220,7 +225,7 @@ function editRecipe(r,done){
     const data={...d,name,cat:$('#e_cat').value,time:$('#e_time').value.trim(),age:$('#e_age').value.trim(),basePortions:Number($('#e_base').value)||20,
       allergens:[...document.querySelectorAll('input[name=al]:checked')].map(x=>x.value),diets:[...document.querySelectorAll('input[name=di]:checked')].map(x=>x.value),ingredients:ing,steps:parseSteps($('#e_steps').value)};
     const tags=$('#e_tags').value.split(',').map(t=>t.trim().toLowerCase()).filter(Boolean);
-    const row={name,category:data.cat,tags,data,published:$('#e_pub').checked,updated_at:new Date().toISOString()};
+    const row={name,category:data.cat,tags,data,published:isChef()?false:$('#e_pub').checked,updated_at:new Date().toISOString()};
     let res;if(r){row.version=r.version+1;res=await sb.from('catalog_recipes').update(row).eq('id',r.id)}else res=await sb.from('catalog_recipes').insert(row);
     if(res.error)return toast(res.error.message,1);await log(r?'recipe_update':'recipe_create',null,r?r.id:null,{name});toast('Lagret');closeModal();done()};
 }
@@ -245,18 +250,22 @@ async function viewPakker(){
   const [{data:packs,error},{data:items},{data:recipes}]=await Promise.all([sb.from('catalog_packs').select('*').order('name'),sb.from('catalog_pack_items').select('*'),sb.from('catalog_recipes').select('id,name,category,tags,published,data').order('name')]);
   if(error){$('#view').innerHTML='<p class="err">'+esc(error.message)+'</p>';return}
   const cnt=id=>items.filter(i=>i.pack_id===id).length;
-  $('#view').innerHTML=`<h2>Matpakker</h2><p class="muted">En matpakke er et sett retter med et tema, for eksempel «Økonomi», «Vegetar» eller «Halal». Publiserte pakker vises under Matpakker i appen, og barnehagene legger rettene inn i rettlisten sin med ett trykk.</p><div class="row" style="margin-bottom:12px"><button class="pri" id="newP">Ny pakke</button></div><div class="card tw"><table>${packs.map(p=>`<tr><td><b>${esc(p.name)}</b><div class="muted">${esc(p.description||'')}</div></td><td>${cnt(p.id)} retter</td><td><label class="row" style="margin:0;color:var(--fg)"><input type="checkbox" data-pub="${p.id}" ${p.published?'checked':''}> Publisert</label></td><td><button class="sm" data-e="${p.id}">Rediger</button></td></tr>`).join('')||'<tr><td class="muted">Ingen pakker ennå.</td></tr>'}</table></div>`;
+  $('#view').innerHTML=`<h2>Matpakker</h2><p class="muted">En matpakke er et sett retter med et tema, for eksempel «Økonomi», «Vegetar» eller «Halal». Publiserte pakker vises under Matpakker i appen, og barnehagene legger rettene inn i rettlisten sin med ett trykk.</p><div class="row" style="margin-bottom:12px"><button class="pri" id="newP">Ny pakke</button></div><div class="card tw"><table>${packs.map(p=>`<tr><td><b>${esc(p.name)}</b><div class="muted">${esc(p.description||'')}</div></td><td>${cnt(p.id)} retter</td><td>${isChef()?(p.published?'<span class="badge b-pub">Publisert</span>':`<label class="row" style="margin:0;color:var(--fg)"><input type="checkbox" data-ready="${p.id}" ${p.ready?'checked':''}> Klar til godkjenning</label>`):`${p.ready&&!p.published?'<span class="badge b-src" style="margin-right:8px">Klar</span>':''}<label class="row" style="margin:0;color:var(--fg);display:inline-flex"><input type="checkbox" data-pub="${p.id}" ${p.published?'checked':''}> Publisert</label>`}</td><td><button class="sm" data-e="${p.id}">${isChef()&&p.published?'Se':'Rediger'}</button></td></tr>`).join('')||'<tr><td class="muted">Ingen pakker ennå.</td></tr>'}</table></div>`;
   $('#newP').onclick=()=>editPack(null,[],recipes);
   $('#view').querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>editPack(packs.find(p=>p.id===b.dataset.e),items.filter(i=>i.pack_id===b.dataset.e).map(i=>i.recipe_id),recipes));
-  $('#view').querySelectorAll('[data-pub]').forEach(c=>c.onchange=async()=>{const {error}=await sb.from('catalog_packs').update({published:c.checked,updated_at:new Date().toISOString()}).eq('id',c.dataset.pub);if(error){toast(error.message,1);c.checked=!c.checked;return}await log(c.checked?'pack_publish':'pack_unpublish',null,c.dataset.pub);toast(c.checked?'Publisert':'Tatt ned')});
+  $('#view').querySelectorAll('[data-ready]').forEach(c=>c.onchange=async()=>{const {error}=await sb.from('catalog_packs').update({ready:c.checked,updated_at:new Date().toISOString()}).eq('id',c.dataset.ready);if(error){toast(error.message,1);c.checked=!c.checked;return}toast(c.checked?'Markert som klar. Spisbart gjennomgår og publiserer.':'Ikke lenger klar')});
+  $('#view').querySelectorAll('[data-pub]').forEach(c=>c.onchange=async()=>{
+    if(c.checked){const ids=items.filter(i=>i.pack_id===c.dataset.pub).map(i=>i.recipe_id);const un=recipes.filter(r=>ids.includes(r.id)&&!r.published);
+      if(un.length){if(!confirm('Pakken har '+un.length+' upubliserte retter ('+un.map(r=>r.name).slice(0,5).join(', ')+'). Publisere dem også?'))un.length=0;else{const u=await sb.from('catalog_recipes').update({published:true,updated_at:new Date().toISOString()}).in('id',un.map(r=>r.id));if(u.error){toast(u.error.message,1);c.checked=false;return}}}}
+    const {error}=await sb.from('catalog_packs').update({published:c.checked,updated_at:new Date().toISOString()}).eq('id',c.dataset.pub);if(error){toast(error.message,1);c.checked=!c.checked;return}await log(c.checked?'pack_publish':'pack_unpublish',null,c.dataset.pub);toast(c.checked?'Publisert':'Tatt ned')});
 }
 function editPack(p,sel,recipes){
   const S=new Set(sel);
   const rows=()=>recipes.map(r=>`<label style="display:flex;gap:8px;align-items:center;font-weight:500;color:var(--fg);margin:2px 0"><input type="checkbox" data-r="${r.id}" ${S.has(r.id)?'checked':''}> ${esc(r.name)} <span class="muted">${esc(r.category||'')}${r.published?'':' · utkast'}</span></label>`).join('')||'<p class="muted">Ingen retter i katalogen ennå.</p>';
-  openModal(`<h2>${p?'Rediger pakke':'Ny pakke'}</h2><label>Navn</label><input id="p_name" style="width:100%" value="${esc(p?p.name:'')}"><label>Beskrivelse</label><input id="p_desc" style="width:100%" value="${esc(p?p.description||'':'')}"><label>Tema (vises som knapper i appen)</label><input id="p_tags" style="width:100%" value="${esc(p?(p.tags||[]).join(', '):'')}"><div class="row" style="margin-top:6px"><span class="muted">Legg til:</span>${['økonomi','vegetar','vegan','halal','økologisk','allergivennlig','babymat'].map(t=>`<button class="sm" data-tag="${t}">${t.charAt(0).toUpperCase()+t.slice(1)}</button>`).join('')}</div>
+  openModal(`<h2>${p?'Rediger pakke':'Ny pakke'}</h2><label>Navn</label><input id="p_name" style="width:100%" value="${esc(p?p.name:'')}"><label>Beskrivelse</label><input id="p_desc" style="width:100%" value="${esc(p?p.description||'':'')}"><label>Tema (vises som knapper i appen)</label><input id="p_tags" style="width:100%" value="${esc(p?(p.tags||[]).join(', '):'')}"><div class="row" style="margin-top:6px"><span class="muted">Legg til:</span>${['økonomi','vegetar','vegan','halal','økologisk','allergivennlig','babymat','jul','påske','sommer'].map(t=>`<button class="sm" data-tag="${t}">${t.charAt(0).toUpperCase()+t.slice(1)}</button>`).join('')}</div>
   <div class="row" style="margin-top:12px"><b>Velg retter</b><span class="muted">Hurtigvalg:</span><button class="sm" data-q="vegetarian">Vegetar</button><button class="sm" data-q="vegan">Vegan</button><button class="sm" data-q="halal">Halal</button><button class="sm" data-q="porkfree">Uten svin</button><button class="sm" data-q="økologisk">Økologisk</button><button class="sm" data-q="none">Fjern alle</button></div>
   <div id="p_list" style="max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px;margin-top:8px">${rows()}</div>
-  <div class="row" style="margin-top:16px"><button class="pri" id="p_save">Lagre</button><button id="p_cancel">Avbryt</button>${p?'<span style="flex:1"></span><button class="dan" id="p_del">Slett pakke</button>':''}</div>`);
+  ${isChef()?`<label class="row" style="color:var(--fg);margin-top:10px"><input type="checkbox" id="p_ready" ${p&&p.ready?'checked':''}> Klar til godkjenning hos Spisbart</label>`:''}<div class="row" style="margin-top:16px"><button class="pri" id="p_save">Lagre</button><button id="p_cancel">Avbryt</button>${p?'<span style="flex:1"></span><button class="dan" id="p_del">Slett pakke</button>':''}</div>`);
   $('#p_cancel').onclick=closeModal;
   document.querySelectorAll('[data-tag]').forEach(b=>b.onclick=()=>{const i=$('#p_tags');const a=i.value.split(',').map(t=>t.trim()).filter(Boolean);if(!a.includes(b.dataset.tag))a.push(b.dataset.tag);i.value=a.join(', ')});
   const bind=()=>document.querySelectorAll('#p_list input').forEach(c=>c.onchange=()=>c.checked?S.add(c.dataset.r):S.delete(c.dataset.r));bind();
@@ -264,13 +273,26 @@ function editPack(p,sel,recipes){
   if(p)$('#p_del').onclick=async()=>{if(!confirm('Slette pakken «'+p.name+'»? Rettene beholdes.'))return;const {error}=await sb.from('catalog_packs').delete().eq('id',p.id);if(error)return toast(error.message,1);await log('pack_delete',null,p.id,{name:p.name});closeModal();viewPakker()};
   $('#p_save').onclick=async()=>{
     const name=$('#p_name').value.trim();if(!name)return toast('Gi pakken et navn',1);
-    const row={name,description:$('#p_desc').value.trim()||null,tags:$('#p_tags').value.split(',').map(t=>t.trim().toLowerCase()).filter(Boolean),updated_at:new Date().toISOString()};
+    const row={name,description:$('#p_desc').value.trim()||null,tags:$('#p_tags').value.split(',').map(t=>t.trim().toLowerCase()).filter(Boolean),...(isChef()?{ready:$('#p_ready').checked,published:false}:{}),updated_at:new Date().toISOString()};
     let id=p&&p.id;
     if(p){const {error}=await sb.from('catalog_packs').update(row).eq('id',id);if(error)return toast(error.message,1)}
     else{const {data,error}=await sb.from('catalog_packs').insert(row).select('id').single();if(error)return toast(error.message,1);id=data.id}
     const del=await sb.from('catalog_pack_items').delete().eq('pack_id',id);if(del.error)return toast(del.error.message,1);
     if(S.size){const ins=await sb.from('catalog_pack_items').insert([...S].map(rid=>({pack_id:id,recipe_id:rid})));if(ins.error)return toast(ins.error.message,1)}
     await log(p?'pack_update':'pack_create',null,id,{name,recipes:S.size});toast('Lagret');closeModal();viewPakker()};
+}
+
+/* ───────── kokker ───────── */
+async function viewKokker(){
+  if(isChef()){$('#view').innerHTML='';return}
+  $('#view').innerHTML='<h2>Kokker</h2><p class="muted">Laster …</p>';
+  const {data,error}=await sb.rpc('admin_chefs');
+  if(error){$('#view').innerHTML='<p class="err">'+esc(error.message)+'</p>';return}
+  $('#view').innerHTML=`<h2>Kokker</h2><p class="muted">Kokker logger inn her med sin egen konto. De kan lage retter og matpakker som utkast, men ikke publisere eller se kundedata. Du gjennomgår og publiserer. Kokken må først ha opprettet en konto i Bare Barnemat med e-posten under.</p>
+  <div class="row" style="margin-bottom:12px"><input id="ch_em" type="email" placeholder="kokkens e-post" style="min-width:260px"><button class="pri" id="ch_add">Legg til kokk</button></div>
+  <div class="card tw"><table>${data.map(c=>`<tr><td><b>${esc(c.email)}</b></td><td>${fmtD(c.created_at)}</td><td><button class="sm dan" data-rm="${c.user_id}">Fjern</button></td></tr>`).join('')||'<tr><td class="muted">Ingen kokker ennå.</td></tr>'}</table></div>`;
+  $('#ch_add').onclick=async()=>{const em=$('#ch_em').value.trim();if(!em)return toast('Skriv inn e-post',1);const {error}=await sb.rpc('admin_add_chef',{p_email:em});if(error)return toast(error.message,1);await log('chef_add',null,null,{email:em});toast('Kokk lagt til');viewKokker()};
+  $('#view').querySelectorAll('[data-rm]').forEach(b=>b.onclick=async()=>{if(!confirm('Fjerne denne kokken? Utkastene beholdes.'))return;const {error}=await sb.from('catalog_chefs').delete().eq('user_id',b.dataset.rm);if(error)return toast(error.message,1);await log('chef_remove',null,b.dataset.rm);viewKokker()});
 }
 
 /* ───────── priser (kommer) ───────── */
