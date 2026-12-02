@@ -240,7 +240,6 @@ body{font-family:'Barlow',Arial,sans-serif;background:var(--bg);display:flex;jus
 .dish-tab.active { background: var(--t); color: #fff; }
 .pack-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; }
 .pack-chip { border: 1px solid var(--border); background: #fff; color: var(--muted); font: 600 12px Barlow, Arial, sans-serif; padding: 4px 10px; border-radius: 999px; cursor: pointer; }
-.pack-chip.pack-find { border-style: dashed; color: var(--t); font-weight: 700; }
 .pack-chip.active { background: var(--t); border-color: var(--t); color: #fff; }
 .dish-chips-mobile .dish-tabs { margin: 0; align-self: center; }
 .dish-chips-mobile .dish-tab { flex: none; }
@@ -320,6 +319,13 @@ html.drag-lock .layout { overscroll-behavior: none; }
 .pill-thumb { border-radius: 8px; object-fit: cover; flex-shrink: 0; display: inline-block; }
 .recipe-meta .pill-dot { margin-right: 6px; vertical-align: middle; }
 .pill-name { font-family: 'Barlow', Arial, sans-serif; font-size: 12px; font-weight: 700; line-height: 1.2; color: var(--text); pointer-events: none; }
+.pack-tile { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; border-radius: 10px; background: var(--light); }
+.mp-h { font-size: 13px; margin: 14px 0 6px; color: var(--muted); }
+.mp-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 1px solid var(--border); background: #fff; border-radius: 12px; padding: 8px 10px; margin: 0 0 6px; font: inherit; cursor: pointer; }
+.mp-row.active { border-color: var(--t); box-shadow: inset 0 0 0 1px var(--t); }
+.mp-txt { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.mp-title { font-weight: 700; font-size: 14px; }
+.mp-sub { font-size: 12px; color: var(--muted); line-height: 1.35; }
 .fav-btn { flex-shrink: 0; border: none; background: none; color: var(--muted); font-size: 18px; line-height: 1; padding: 2px 4px; cursor: pointer; }
 .fav-btn.on { color: #C8376A; }
 .pill-cat { font-family: 'Barlow Condensed', Arial, sans-serif; font-size: 10px; font-weight: 700; color: var(--muted); margin-top: 1px; pointer-events: none; text-transform: uppercase; letter-spacing: .3px; }
@@ -992,6 +998,7 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
   };
   let customRecipes = [];
   let matpakker = [];          // nedlastede matpakker: [{ id, name, recipeIds (katalog-id) }]
+  let seenPacks = null;        // matpakke-id-er barnehagen har sett i «nye matpakker»-boksen (null = aldri)
   let activeMatpakke = '';     // valgt matpakke i rettlisten ('' = alle retter)
   // Eksempelbilder — lastet opp av barnehagen selv, følger med filen som eksempeldata.
   let recipeImages = {
@@ -1093,7 +1100,7 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
   const DEFAULT_PANTRY_PRICES = Object.fromEntries(pantry.map(p => [p.id, p.pricePerUnit]));
   async function loadAll() {
     let hadStoredPantry = false;
-    const keys = ['user', 'suppliers', 'pantry', 'plan', 'customRecipes', 'matpakker', 'activeMatpakke', 'recipeImages', 'recipeOverrides', 'children', 'defaultSmaabarn', 'defaultStorbarn', 'fridgeState', 'resolvedConflicts', 'orderHistory', 'snackExclusions', 'menuPackages', 'snackStock', 'unlockedDays', 'budget', 'showMoney', 'headcountOverrides'];
+    const keys = ['user', 'suppliers', 'pantry', 'plan', 'customRecipes', 'matpakker', 'activeMatpakke', 'seenPacks', 'recipeImages', 'recipeOverrides', 'children', 'defaultSmaabarn', 'defaultStorbarn', 'fridgeState', 'resolvedConflicts', 'orderHistory', 'snackExclusions', 'menuPackages', 'snackStock', 'unlockedDays', 'budget', 'showMoney', 'headcountOverrides'];
     for (const k of keys) {
       try {
         const result = await storageShim.get(k);
@@ -1106,6 +1113,7 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
           else if (k === 'customRecipes') customRecipes = v;
           else if (k === 'matpakker') matpakker = Array.isArray(v) ? v : [];
           else if (k === 'activeMatpakke') activeMatpakke = typeof v === 'string' ? v : '';
+          else if (k === 'seenPacks') seenPacks = Array.isArray(v) ? v : null;
           else if (k === 'recipeImages') recipeImages = v;
           else if (k === 'recipeOverrides') recipeOverrides = v;
           else if (k === 'children') children = v;
@@ -1150,7 +1158,7 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
   // falls back to the example data baked into the file itself. A full reload is required afterwards
   // so every in-memory variable actually resets, not just what's in storage.
   async function resetToDefaultData() {
-    const keys = ['user', 'suppliers', 'pantry', 'plan', 'customRecipes', 'matpakker', 'activeMatpakke', 'recipeImages', 'recipeOverrides', 'children', 'defaultSmaabarn', 'defaultStorbarn', 'fridgeState', 'resolvedConflicts', 'orderHistory', 'snackExclusions', 'menuPackages', 'snackStock', 'unlockedDays', 'budget', 'showMoney', 'headcountOverrides'];
+    const keys = ['user', 'suppliers', 'pantry', 'plan', 'customRecipes', 'matpakker', 'activeMatpakke', 'seenPacks', 'recipeImages', 'recipeOverrides', 'children', 'defaultSmaabarn', 'defaultStorbarn', 'fridgeState', 'resolvedConflicts', 'orderHistory', 'snackExclusions', 'menuPackages', 'snackStock', 'unlockedDays', 'budget', 'showMoney', 'headcountOverrides'];
     for (const k of keys) {
       try { await storageShim.delete(k); }
       catch (e) {}
@@ -1919,10 +1927,12 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
       <button class="dish-tab ${dishListTab === 'matboks' ? 'active' : ''}" data-tab="matboks">Matmorro</button>
     </div>`;
     const activePk = matpakker.find(m => m.id === activeMatpakke) || null;
-    const pkChips = (dishListTab === 'lunch') ? `<div class="pack-chips">
-      ${matpakker.length ? `<button class="pack-chip ${activePk ? '' : 'active'}" data-mpk="">Alle</button>` : ''}
+    const favOnly = activeMatpakke === '__fav';
+    const hasFav = customRecipes.some(x => x.fav);
+    const pkChips = (dishListTab === 'lunch' && (matpakker.length || hasFav)) ? `<div class="pack-chips">
+      <button class="pack-chip ${activePk || favOnly ? '' : 'active'}" data-mpk="">Alle</button>
+      ${hasFav ? `<button class="pack-chip ${favOnly ? 'active' : ''}" data-mpk="__fav">♥ Likte</button>` : ''}
       ${matpakker.map(m => `<button class="pack-chip ${activePk && activePk.id === m.id ? 'active' : ''}" data-mpk="${escapeHtml(m.id)}">${escapeHtml(m.name.split(' — ')[0])}</button>`).join('')}
-      <button class="pack-chip pack-find" data-mpk-find="1">＋ Finn matpakker</button>
     </div>` : '';
     const build = (q) => {
       let html = tabs + pkChips, shown = 0;
@@ -1933,7 +1943,9 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
         if (pinned && dishMatchesQuery(pinned, q)) { shown++; html += renderPill(pinned, true); }
         const favs = customRecipes.filter(r => r.fav && dishMatchesQuery(r, q));
         if (favs.length > 0) { shown += favs.length; html += '<div class="pinned-lbl">♥ Favoritter</div>' + favs.map(r => renderPill(r)).join(''); }
-        if (activePk) {
+        if (favOnly) {
+          // bare likte retter
+        } else if (activePk) {
           // Brødmat ligger alltid først, så favoritter, så resten fra den valgte matpakken
           const inPack = customRecipes.filter(r => !r.fav && r.catalogId && activePk.recipeIds.includes(r.catalogId) && dishMatchesQuery(r, q));
           if (inPack.length > 0) { shown += inPack.length; html += `<div class="pinned-lbl">${escapeHtml(activePk.name.split(' — ')[0])}</div>` + inPack.map(r => renderPill(r)).join(''); }
@@ -1965,11 +1977,10 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
       });
     });
     document.querySelectorAll('#dishes .pack-chip, #dishes-mobile .pack-chip').forEach(btn => {
-      if (btn.dataset.mpkFind) { btn.addEventListener('click', () => openCatalog()); return; }
       btn.addEventListener('click', async () => { activeMatpakke = btn.dataset.mpk; await saveKey('activeMatpakke', activeMatpakke); renderDishList(); });
     });
     document.querySelectorAll('#dishes .dish-tab, #dishes-mobile .dish-tab').forEach(btn => {
-      btn.addEventListener('click', () => { dishListTab = btn.dataset.tab; renderDishList(); });
+      btn.addEventListener('click', () => { dishListTab = btn.dataset.tab; renderDishList(); if (btn.dataset.tab === 'lunch') openMatpakkerBox(); });
     });
     document.querySelectorAll('#dishes .dish-pill, #dishes-mobile .dish-pill').forEach(el => {
       const slot = el.dataset.slot || 'lunch';
@@ -5183,7 +5194,7 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
     else if (action === 'suppliers') openSuppliers();
     else if (action === 'pantry') openPantryEditor();
     else if (action === 'export') openExport();
-    else if (action === 'catalog') openCatalog();
+    else if (action === 'catalog') openMatpakkerBox();
     bbTrack('feature', { name: action });
   }
   settingsMenu.querySelectorAll('.settings-opt').forEach(opt => {
@@ -5425,6 +5436,98 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
     const d = row.data || {};
     return { ...d, id: 'cat-' + row.id, name: row.name || d.name, cat: d.cat || row.category || 'Annet', catalogId: row.id, catalogVersion: row.version || 1, fromCatalog: true };
   }
+
+  // ───────── Matpakker-boksen: mest brukt, likte retter, nye ─────────
+  const PACK_EMOJI = { jul: '🎄', økonomi: '🪙', vegetar: '🥕', vegan: '🌱', halal: '🍲', påske: '🐣', sommer: '☀️', babymat: '🍼', allergivennlig: '🛡️' };
+  function packTile(tags, size) {
+    const t = (tags || []).map(x => String(x).toLowerCase()).find(x => PACK_EMOJI[x]);
+    return `<span class="pack-tile" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.55)}px;">${t ? PACK_EMOJI[t] : '🍽️'}</span>`;
+  }
+  function packUsage(m) {
+    const ids = new Set(customRecipes.filter(r => r.catalogId && m.recipeIds.includes(r.catalogId)).map(r => r.id));
+    let n = 0;
+    Object.values(plan).forEach(e => { if (e && e.lunch && ids.has(e.lunch)) n++; });
+    return n;
+  }
+  async function bbFetchPacks() {
+    const c = bbCloud.client;
+    const [p, pi, r] = await Promise.all([
+      c.from('catalog_packs').select('id,name,description,tags,created_at').eq('published', true).order('created_at', { ascending: false }),
+      c.from('catalog_pack_items').select('pack_id,recipe_id'),
+      c.from('catalog_recipes').select('id,name,category,tags,data,version').eq('published', true)
+    ]);
+    if (p.error || pi.error || r.error) return null;
+    return { packs: p.data || [], items: pi.data || [], recipes: r.data || [] };
+  }
+  async function bbMarkSeen(packs) {
+    seenPacks = [...new Set([...(seenPacks || []), ...packs.map(x => x.id)])];
+    await saveKey('seenPacks', seenPacks);
+  }
+  async function openMatpakkerBox() {
+    if (!bbCloud) {
+      openModalHtml(`<div class="settings-card"><h2>Matpakker</h2><p style="font-size:13px;color:var(--muted);line-height:1.6;">Matpakker er tilgjengelige når du er logget inn med barnehagens konto.</p></div>`);
+      return;
+    }
+    openModalHtml(`<div class="settings-card"><h2>Matpakker</h2><p style="font-size:13px;color:var(--muted);">Henter …</p></div>`);
+    const d = await bbFetchPacks();
+    if (!d) { openModalHtml(`<div class="settings-card"><h2>Matpakker</h2><p style="font-size:13px;color:var(--p);">Kunne ikke hente matpakkene. Prøv igjen om litt.</p></div>`); return; }
+    const byId = Object.fromEntries(d.recipes.map(x => [x.id, x]));
+    const recIds = (pk) => d.items.filter(i => i.pack_id === pk.id).map(i => i.recipe_id).filter(id => byId[id]);
+    const mineIds = new Set(matpakker.map(m => m.id));
+    const used = matpakker.filter(m => d.packs.some(pk => pk.id === m.id)).map(m => ({ m, pk: d.packs.find(pk => pk.id === m.id), n: packUsage(m) }))
+      .sort((a, b) => b.n - a.n || a.m.name.localeCompare(b.m.name, 'nb'));
+    const favs = customRecipes.filter(x => x.fav);
+    const fresh = d.packs.filter(pk => !mineIds.has(pk.id));
+    const row = (attrs, tile, title, sub, badge, active) => `<button class="mp-row${active ? ' active' : ''}" ${attrs}>${tile}<span class="mp-txt"><span class="mp-title">${escapeHtml(title)}</span><span class="mp-sub">${escapeHtml(sub)}</span></span>${badge || ''}</button>`;
+    const html = `<div class="settings-card">
+      <h2>Matpakker</h2>
+      <p style="font-size:12px;color:var(--muted);margin:0 0 10px;line-height:1.5;">Velg en matpakke for å se rettene i den. Brødmat ligger alltid først.</p>
+      ${row('data-mp-all="1"', '<span class="pack-tile" style="width:44px;height:44px;font-size:24px;">📋</span>', 'Alle mine retter', 'Faste retter og egne retter', '', !activeMatpakke)}
+      ${used.length ? `<h3 class="mp-h">Mest brukt</h3>${used.map(u => row(`data-mp-use="${escapeHtml(u.m.id)}"`, packTile(u.pk.tags, 44), u.m.name.split(' — ')[0], `${u.n ? u.n + ' ganger i kalenderen' : 'Ikke brukt ennå'} · ${u.m.recipeIds.length} retter`, '', activeMatpakke === u.m.id)).join('')}` : ''}
+      <h3 class="mp-h">Likte retter</h3>
+      ${favs.length ? row('data-mp-fav="1"', '<span class="pack-tile" style="width:44px;height:44px;font-size:24px;color:#C8376A;">♥</span>', 'Mine likte retter', `${favs.length} ${favs.length === 1 ? 'rett' : 'retter'} du har hjertet`, '', activeMatpakke === '__fav') : '<p style="font-size:12px;color:var(--muted);margin:0 0 8px;">Trykk på hjertet ved en rett for å beholde den i samlingen din, også når matpakken er borte.</p>'}
+      ${fresh.length ? `<h3 class="mp-h">Nye matpakker</h3>${fresh.map(pk => row(`data-mp-new="${escapeHtml(pk.id)}"`, packTile(pk.tags, 44), pk.name.split(' — ')[0], `${recIds(pk).length} retter${pk.description ? ' · ' + pk.description : ''}`, (seenPacks || []).includes(pk.id) ? '' : '<span class="recipe-tag diet" style="flex-shrink:0;">Ny</span>', false)).join('')}` : ''}
+    </div>`;
+    openModalHtml(html);
+    bbMarkSeen(d.packs);
+    const pick = async (id) => { activeMatpakke = id; await saveKey('activeMatpakke', activeMatpakke); closeModal(); renderDishList(); };
+    document.querySelectorAll('[data-mp-all]').forEach(b => b.addEventListener('click', () => pick('')));
+    document.querySelectorAll('[data-mp-fav]').forEach(b => b.addEventListener('click', () => pick('__fav')));
+    document.querySelectorAll('[data-mp-use]').forEach(b => b.addEventListener('click', () => pick(b.dataset.mpUse)));
+    document.querySelectorAll('[data-mp-new]').forEach(b => b.addEventListener('click', async () => {
+      const pk = d.packs.find(x => x.id === b.dataset.mpNew); if (!pk) return;
+      const ids = recIds(pk);
+      const have = new Set(customRecipes.filter(x => x.catalogId).map(x => x.catalogId));
+      let n = 0;
+      for (const id of ids) { if (!have.has(id)) { customRecipes.push(bbCatRecipeToLocal(byId[id])); n++; bbTrack('catalog_add', { id }); } }
+      matpakker = matpakker.filter(m => m.id !== pk.id).concat([{ id: pk.id, name: pk.name, recipeIds: ids }]);
+      await saveKey('customRecipes', customRecipes); await saveKey('matpakker', matpakker);
+      showToast(`${pk.name.split(' — ')[0]}: ${n} retter lagt til`);
+      await pick(pk.id);
+    }));
+  }
+  // Infoboks ved oppstart når det er kommet nye matpakker
+  async function bbNewPacksNotice() {
+    if (!bbCloud) return;
+    try {
+      const { data, error } = await bbCloud.client.from('catalog_packs').select('id,name,description,tags,created_at').eq('published', true).order('created_at', { ascending: false });
+      if (error || !data) return;
+      const seen = new Set(seenPacks || []);
+      const mine = new Set(matpakker.map(m => m.id));
+      const fresh = data.filter(pk => !seen.has(pk.id) && !mine.has(pk.id));
+      if (!fresh.length) return;
+      openModalHtml(`<div class="settings-card">
+        <h2>${fresh.length === 1 ? 'Ny matpakke' : 'Nye matpakker'}</h2>
+        <p style="font-size:12px;color:var(--muted);margin:0 0 10px;line-height:1.5;">Spisbart har lagt ut ${fresh.length === 1 ? 'en ny matpakke' : fresh.length + ' nye matpakker'} med ferdige retter.</p>
+        ${fresh.slice(0, 6).map(pk => `<div class="mp-row" style="cursor:default;">${packTile(pk.tags, 44)}<span class="mp-txt"><span class="mp-title">${escapeHtml(pk.name.split(' — ')[0])}</span><span class="mp-sub">${escapeHtml(pk.description || '')}</span></span></div>`).join('')}
+        <div class="osc-actions" style="margin-top:12px;"><button class="icon-btn primary" id="np-open">Se matpakkene</button><button class="icon-btn" id="np-close">Lukk</button></div>
+      </div>`);
+      await bbMarkSeen(data);
+      document.getElementById('np-close').addEventListener('click', () => closeModal());
+      document.getElementById('np-open').addEventListener('click', () => openMatpakkerBox());
+    } catch (e) {}
+  }
+
   async function openCatalog() {
     if (!bbCloud) {
       openModalHtml(`<div class="settings-card"><h2>Matpakker</h2><p style="font-size:13px;color:var(--muted);line-height:1.6;">Katalogen er tilgjengelig når du er logget inn med barnehagens konto.</p></div>`);
@@ -5518,7 +5621,7 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
       const planned = new Set(Object.values(plan).flatMap(e => [e && e.lunch, e && e.matboks]).filter(Boolean));
       customRecipes = customRecipes.filter(r => !r.catalogId || r.fav || keepIds.has(r.catalogId) || planned.has(r.id));
       matpakker = keep;
-      if (!keep.some(m => m.id === activeMatpakke)) activeMatpakke = '';
+      if (activeMatpakke !== '__fav' && !keep.some(m => m.id === activeMatpakke)) activeMatpakke = '';
       await saveKey('customRecipes', customRecipes); await saveKey('matpakker', matpakker); await saveKey('activeMatpakke', activeMatpakke);
       renderDishList(); renderCalendar();
     } catch (e) {}
@@ -5654,7 +5757,7 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
     if (BB_DEMO) await bbDemoLogin();
     await bbAuthGate();
     bbCheckSubscription();
-    bbSyncMatpakker();
+    bbSyncMatpakker().then(() => bbNewPacksNotice());
     try { if (bbCloud && !sessionStorage.getItem('bb_login_tracked')) { sessionStorage.setItem('bb_login_tracked', '1'); bbTrack('login'); } } catch (e) {}
     
     if (BB_DEMO) { // fiktive data i minnet: en eksempelplan for to uker og barna på «Solsiden barnehage»
