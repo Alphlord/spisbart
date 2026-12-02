@@ -1966,10 +1966,6 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
         } else {
           const mine = customRecipes.filter(r => !r.fav && dishMatchesQuery(r, q));
           if (mine.length > 0) { shown += mine.length; html += '<div class="pinned-lbl">Mine retter</div>' + mine.map(r => renderPill(r)).join(''); }
-          // Alle retter ligger i matpakkene (Brødmat unntatt). Her vises bare egne retter og favoritter.
-          if (!q && mine.length === 0 && favs.length === 0) {
-            html += `<div class="dish-empty">Velg en matpakke for å se rettene.<br><button class="back-link" id="dish-open-packs" style="padding:0;margin-top:4px;text-decoration:underline;">Åpne matpakker</button></div>`;
-          }
         }
         if (pinned && dishMatchesQuery(pinned, q)) { shown++; html += renderPill(pinned, true); }   // Brødmat ligger alltid sist
       }
@@ -2005,7 +2001,6 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
     });
     const clearBtn = document.getElementById('dish-search-clear');
     if (clearBtn) clearBtn.hidden = !dishQuery;
-    document.querySelectorAll('#dish-open-packs').forEach(b => b.addEventListener('click', () => openMatpakkerBox()));
     const reset = document.getElementById('dish-search-reset');
     if (reset) reset.addEventListener('click', () => { setDishQuery(''); });
   }
@@ -5500,7 +5495,6 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
     const row = (attrs, tile, title, sub, badge, active) => `<button class="mp-row${active ? ' active' : ''}" ${attrs}>${tile}<span class="mp-txt"><span class="mp-title">${escapeHtml(title)}</span><span class="mp-sub">${escapeHtml(sub)}</span></span>${badge || ''}</button>`;
     const html = `<div class="settings-card">
       <h2>Matpakker</h2>
-      <p style="font-size:12px;color:var(--muted);margin:0 0 10px;line-height:1.5;">Velg en matpakke for å se rettene i den. Brødmat ligger alltid sist.</p>
       ${row('data-mp-all="1"', '<span class="pack-tile" style="width:44px;height:44px;font-size:24px;">📋</span>', 'Alle mine retter', 'Egne og hjertede retter, pluss Brødmat', '', !activeMatpakke)}
       ${used.length ? `<h3 class="mp-h">Mest brukt</h3>${used.map(u => row(`data-mp-use="${escapeHtml(u.m.id)}"`, packTile(u.pk.tags, 44), u.m.name.split(' — ')[0], `${u.n ? u.n + ' ganger i kalenderen' : 'Ikke brukt ennå'} · ${u.m.recipeIds.length} retter`, '', activeMatpakke === u.m.id)).join('')}` : ''}
       <h3 class="mp-h">Likte retter</h3>
