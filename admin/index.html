@@ -69,7 +69,7 @@ pre{background:#f1eee3;border-radius:8px;padding:10px;overflow:auto;font-size:12
 <div id="app" class="hidden">
   <header class="top"><h1>Spisbart backoffice</h1><span class="sp"></span><span id="who"></span><button class="sm" id="logout" style="background:transparent;color:#fff;border-color:#fff">Logg ut</button></header>
   <nav class="tabs" id="tabs">
-    <button data-t="kunder" class="on">Kunder</button><button data-t="tall">Nøkkeltall</button><button data-t="retter">Retter</button><button data-t="pakker">Pakker</button><button data-t="priser">Priser</button><button data-t="logg">Logg</button>
+    <button data-t="kunder" class="on">Kunder</button><button data-t="tall">Nøkkeltall</button><button data-t="retter">Retter</button><button data-t="pakker">Matpakker</button><button data-t="priser">Priser</button><button data-t="logg">Logg</button>
   </nav>
   <main id="view"></main>
 </div>
@@ -241,11 +241,11 @@ async function viewCollected(existing){
 
 /* ───────── pakker ───────── */
 async function viewPakker(){
-  $('#view').innerHTML='<h2>Pakker</h2><p class="muted">Laster …</p>';
+  $('#view').innerHTML='<h2>Matpakker</h2><p class="muted">Laster …</p>';
   const [{data:packs,error},{data:items},{data:recipes}]=await Promise.all([sb.from('catalog_packs').select('*').order('name'),sb.from('catalog_pack_items').select('*'),sb.from('catalog_recipes').select('id,name,category,tags,published,data').order('name')]);
   if(error){$('#view').innerHTML='<p class="err">'+esc(error.message)+'</p>';return}
   const cnt=id=>items.filter(i=>i.pack_id===id).length;
-  $('#view').innerHTML=`<h2>Pakker</h2><p class="muted">En pakke er et sett retter, for eksempel «Økologisk», «Vegetar» eller «Halal», som barnehagene kan laste ned med ett trykk.</p><div class="row" style="margin-bottom:12px"><button class="pri" id="newP">Ny pakke</button></div><div class="card tw"><table>${packs.map(p=>`<tr><td><b>${esc(p.name)}</b><div class="muted">${esc(p.description||'')}</div></td><td>${cnt(p.id)} retter</td><td><label class="row" style="margin:0;color:var(--fg)"><input type="checkbox" data-pub="${p.id}" ${p.published?'checked':''}> Publisert</label></td><td><button class="sm" data-e="${p.id}">Rediger</button></td></tr>`).join('')||'<tr><td class="muted">Ingen pakker ennå.</td></tr>'}</table></div>`;
+  $('#view').innerHTML=`<h2>Matpakker</h2><p class="muted">En matpakke er et sett retter med et tema, for eksempel «Økonomi», «Vegetar» eller «Halal». Publiserte pakker vises under Matpakker i appen, og barnehagene legger rettene inn i rettlisten sin med ett trykk.</p><div class="row" style="margin-bottom:12px"><button class="pri" id="newP">Ny pakke</button></div><div class="card tw"><table>${packs.map(p=>`<tr><td><b>${esc(p.name)}</b><div class="muted">${esc(p.description||'')}</div></td><td>${cnt(p.id)} retter</td><td><label class="row" style="margin:0;color:var(--fg)"><input type="checkbox" data-pub="${p.id}" ${p.published?'checked':''}> Publisert</label></td><td><button class="sm" data-e="${p.id}">Rediger</button></td></tr>`).join('')||'<tr><td class="muted">Ingen pakker ennå.</td></tr>'}</table></div>`;
   $('#newP').onclick=()=>editPack(null,[],recipes);
   $('#view').querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>editPack(packs.find(p=>p.id===b.dataset.e),items.filter(i=>i.pack_id===b.dataset.e).map(i=>i.recipe_id),recipes));
   $('#view').querySelectorAll('[data-pub]').forEach(c=>c.onchange=async()=>{const {error}=await sb.from('catalog_packs').update({published:c.checked,updated_at:new Date().toISOString()}).eq('id',c.dataset.pub);if(error){toast(error.message,1);c.checked=!c.checked;return}await log(c.checked?'pack_publish':'pack_unpublish',null,c.dataset.pub);toast(c.checked?'Publisert':'Tatt ned')});
@@ -253,11 +253,12 @@ async function viewPakker(){
 function editPack(p,sel,recipes){
   const S=new Set(sel);
   const rows=()=>recipes.map(r=>`<label style="display:flex;gap:8px;align-items:center;font-weight:500;color:var(--fg);margin:2px 0"><input type="checkbox" data-r="${r.id}" ${S.has(r.id)?'checked':''}> ${esc(r.name)} <span class="muted">${esc(r.category||'')}${r.published?'':' · utkast'}</span></label>`).join('')||'<p class="muted">Ingen retter i katalogen ennå.</p>';
-  openModal(`<h2>${p?'Rediger pakke':'Ny pakke'}</h2><label>Navn</label><input id="p_name" style="width:100%" value="${esc(p?p.name:'')}"><label>Beskrivelse</label><input id="p_desc" style="width:100%" value="${esc(p?p.description||'':'')}"><label>Tagger</label><input id="p_tags" style="width:100%" value="${esc(p?(p.tags||[]).join(', '):'')}">
+  openModal(`<h2>${p?'Rediger pakke':'Ny pakke'}</h2><label>Navn</label><input id="p_name" style="width:100%" value="${esc(p?p.name:'')}"><label>Beskrivelse</label><input id="p_desc" style="width:100%" value="${esc(p?p.description||'':'')}"><label>Tema (vises som knapper i appen)</label><input id="p_tags" style="width:100%" value="${esc(p?(p.tags||[]).join(', '):'')}"><div class="row" style="margin-top:6px"><span class="muted">Legg til:</span>${['økonomi','vegetar','vegan','halal','økologisk','allergivennlig','babymat'].map(t=>`<button class="sm" data-tag="${t}">${t.charAt(0).toUpperCase()+t.slice(1)}</button>`).join('')}</div>
   <div class="row" style="margin-top:12px"><b>Velg retter</b><span class="muted">Hurtigvalg:</span><button class="sm" data-q="vegetarian">Vegetar</button><button class="sm" data-q="vegan">Vegan</button><button class="sm" data-q="halal">Halal</button><button class="sm" data-q="porkfree">Uten svin</button><button class="sm" data-q="økologisk">Økologisk</button><button class="sm" data-q="none">Fjern alle</button></div>
   <div id="p_list" style="max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px;margin-top:8px">${rows()}</div>
   <div class="row" style="margin-top:16px"><button class="pri" id="p_save">Lagre</button><button id="p_cancel">Avbryt</button>${p?'<span style="flex:1"></span><button class="dan" id="p_del">Slett pakke</button>':''}</div>`);
   $('#p_cancel').onclick=closeModal;
+  document.querySelectorAll('[data-tag]').forEach(b=>b.onclick=()=>{const i=$('#p_tags');const a=i.value.split(',').map(t=>t.trim()).filter(Boolean);if(!a.includes(b.dataset.tag))a.push(b.dataset.tag);i.value=a.join(', ')});
   const bind=()=>document.querySelectorAll('#p_list input').forEach(c=>c.onchange=()=>c.checked?S.add(c.dataset.r):S.delete(c.dataset.r));bind();
   document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{const q=b.dataset.q;if(q==='none')S.clear();else recipes.forEach(r=>{if((r.data&&(r.data.diets||[]).includes(q))||(r.tags||[]).includes(q))S.add(r.id)});$('#p_list').innerHTML=rows();bind()});
   if(p)$('#p_del').onclick=async()=>{if(!confirm('Slette pakken «'+p.name+'»? Rettene beholdes.'))return;const {error}=await sb.from('catalog_packs').delete().eq('id',p.id);if(error)return toast(error.message,1);await log('pack_delete',null,p.id,{name:p.name});closeModal();viewPakker()};
@@ -276,7 +277,7 @@ function editPack(p,sel,recipes){
 function viewPriser(){$('#view').innerHTML='<h2>Priser</h2><div class="card"><p>Innsamling av priser fra kvitteringer er under bygging. Databasen er klar (kvitteringer, prisobservasjoner og prisindeks), men opplasting i appen og kontrollkøen kommer i neste steg.</p></div>'}
 
 /* ───────── nøkkeltall ───────── */
-const FEATURE_LABELS={matboksen:'Matboksen',stats:'Nøkkeltall (i appen)',packages:'Ukespakker',bestilt:'Bestilt',snack:'Ettermiddagsmat',newrecipe:'Ny oppskrift',user:'Min konto',children:'Barn',suppliers:'Leverandører',pantry:'Faste varer og priser',export:'Eksporter månedsmeny',catalog:'Spisbart-katalog'};
+const FEATURE_LABELS={matboksen:'Matmorro',stats:'Nøkkeltall (i appen)',packages:'Ukespakker',bestilt:'Bestilt',snack:'Ettermiddagsmat',newrecipe:'Ny oppskrift',user:'Min konto',children:'Barn',suppliers:'Leverandører',pantry:'Faste varer og priser',export:'Eksporter månedsmeny',catalog:'Spisbart-katalog'};
 function bars(rows,fmt){const max=Math.max(1,...rows.map(r=>r[1]));return '<div class="bars">'+rows.map(([l,n,sub])=>`<div class="bar"><span class="bl">${esc(l)}</span><span class="bt"><i style="width:${Math.max(2,n/max*100)}%"></i></span><span class="bn">${fmt?fmt(n):n}${sub?` <small class="muted">${esc(sub)}</small>`:''}</span></div>`).join('')+'</div>'}
 function stat(n,l,sub){return `<div class="stat"><div class="sn">${n}</div><div class="sl">${esc(l)}</div>${sub?`<div class="muted" style="font-size:12px">${esc(sub)}</div>`:''}</div>`}
 function dlist(a,empty){return a.length?'<table>'+a.map(x=>`<tr><td><b>${esc(x.name)}</b></td><td class="muted">${esc(x.date||(x.last?new Date(x.last).toLocaleDateString('nb-NO'):'aldri innlogget'))}</td></tr>`).join('')+'</table>':`<p class="muted">${empty}</p>`}

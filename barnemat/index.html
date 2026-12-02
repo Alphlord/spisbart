@@ -631,8 +631,8 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
           <span></span><span></span><span></span>
         </button>
         <div class="settings-menu" id="settings-menu">
-          <button class="settings-opt" data-action="matboksen">Matboksen</button>
-          <button class="settings-opt" data-action="catalog">Spisbart-katalog</button>
+          <button class="settings-opt" data-action="matboksen">Matmorro</button>
+          <button class="settings-opt" data-action="catalog">Matpakker</button>
           <button class="settings-opt" data-action="stats">Nøkkeltall</button>
           <button class="settings-opt" data-action="packages">Ukespakker</button>
           <button class="settings-opt" data-action="bestilt">Bestilt</button>
@@ -694,7 +694,7 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
           <button class="settings-opt" data-action="packages">Ukespakker</button>
           <button class="settings-opt" data-action="bestilt">Bestilt</button>
         <button class="settings-opt" data-action="snack">Ettermiddagsmat</button>
-        <button class="settings-opt" data-action="catalog">Spisbart-katalog</button>
+        <button class="settings-opt" data-action="catalog">Matpakker</button>
         <button class="settings-opt" data-action="newrecipe">Ny oppskrift</button>
         <button class="settings-opt" data-action="user">Min konto</button>
         <button class="settings-opt" data-action="children">Barn</button>
@@ -706,7 +706,7 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
   </div>
   <div class="sidebar-nav">
     <button class="sidebar-tool-btn" data-tool="calendar"><span class="sidebar-tool-dot" style="background:var(--t);"></span> Kalender</button>
-    <button class="sidebar-tool-btn" data-tool="matboksen"><span class="sidebar-tool-dot" style="background:var(--o);"></span> Matboksen</button>
+    <button class="sidebar-tool-btn" data-tool="matboksen"><span class="sidebar-tool-dot" style="background:var(--o);"></span> Matmorro</button>
     <div class="sidebar-section-lbl" style="display:flex;align-items:center;justify-content:space-between;">
       <span>Meny</span>
       <button id="sidebar-new-recipe-btn" style="background:none;border:none;color:#aaa;font-size:15px;font-weight:800;cursor:pointer;padding:0;line-height:1;">+</button>
@@ -1319,7 +1319,7 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
     return orderHistory.some(r => { const g = recordRange(r); return !!g && k >= g.from && k <= g.to; });
   }
   function conflictKey(dateKeyStr, slot) { return dateKeyStr + '#' + slot; }
-  function slotLabel(slot) { return slot === 'matboks' ? ' (matboks)' : ''; }
+  function slotLabel(slot) { return slot === 'matboks' ? ' (matmorro)' : ''; }
   // Eldre lagrede planer hadde formatet { recipeId } — flytt dem over til lunsj-sonen.
   function normalizePlan(p) {
     const out = {};
@@ -1849,12 +1849,12 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
         if (matboksRecipe) {
           const badge = matboksConflictsActive ? `<div class="allergy-badge">!</div>` : '';
           inner += `<div class="slot-zone slot-matboks" data-key="${key}" data-slot="matboks" data-dish-id="${matboksRecipe.id}"${locked ? ' data-locked="1"' : ''} style="background:${getCategorySolid(matboksRecipe.cat)};">
-            ${badge}<span class="slot-lbl">Matboks</span>
+            ${badge}<span class="slot-lbl">Matmorro</span>
             <div class="cell-name">${escapeHtml(matboksRecipe.name)}</div>
             ${locked ? '' : `<button class="remove-btn" data-key="${key}" data-slot="matboks">×</button>`}
           </div>`;
         } else {
-          inner += `<div class="slot-zone slot-matboks empty" data-key="${key}" data-slot="matboks"><span class="slot-hint">${locked ? 'bestilt' : '+ matboks'}</span></div>`;
+          inner += `<div class="slot-zone slot-matboks empty" data-key="${key}" data-slot="matboks"><span class="slot-hint">${locked ? 'bestilt' : '+ matmorro'}</span></div>`;
         }
         if (isOrderDay) {
           inner += `<div class="order-pin ${orderInfo.isToday ? 'urgent' : ''}">${orderInfo.isToday ? 'BESTILL!' : 'BESTILL'}</div>`;
@@ -1906,7 +1906,7 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
     const standard = standardBase.filter(r => r.id !== 'breadMeal');
     const tabs = `<div class="dish-tabs">
       <button class="dish-tab ${dishListTab === 'lunch' ? 'active' : ''}" data-tab="lunch">Lunsj</button>
-      <button class="dish-tab ${dishListTab === 'matboks' ? 'active' : ''}" data-tab="matboks">Matboks</button>
+      <button class="dish-tab ${dishListTab === 'matboks' ? 'active' : ''}" data-tab="matboks">Matmorro</button>
     </div>`;
     const build = (q) => {
       let html = tabs, shown = 0;
@@ -1920,7 +1920,7 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
         const rest = standard.filter(r => dishMatchesQuery(r, q));
         shown += rest.length; html += rest.map(r => renderPill(r)).join('');
       }
-      if (q && shown === 0) html += `<div class="dish-empty">Ingen ${dishListTab === 'matboks' ? 'matboks-retter' : 'retter'} matcher «${escapeHtml(q)}».<br><button class="back-link" id="dish-search-reset" style="padding:0;margin-top:4px;text-decoration:underline;">Tøm søket</button></div>`;
+      if (q && shown === 0) html += `<div class="dish-empty">Ingen ${dishListTab === 'matboks' ? 'matmorro-retter' : 'retter'} matcher «${escapeHtml(q)}».<br><button class="back-link" id="dish-search-reset" style="padding:0;margin-top:4px;text-decoration:underline;">Tøm søket</button></div>`;
       return html;
     };
     const q = dishQuery.trim().toLowerCase();
@@ -2674,7 +2674,7 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
     const current = getSlotRecipeId(plan[key], slot);
     const currentName = current ? (findRecipe(current)?.name || '') : '';
     openModalHtml(`<div class="settings-card">
-      <h2 class="with-back"><button class="back-link" id="dp-cancel">‹ Avbryt</button><span style="margin-left:auto;">${isMat ? 'Velg matboks' : 'Velg lunsj'}</span></h2>
+      <h2 class="with-back"><button class="back-link" id="dp-cancel">‹ Avbryt</button><span style="margin-left:auto;">${isMat ? 'Velg matmorro' : 'Velg lunsj'}</span></h2>
       <p class="snack-sub" style="margin:0 0 8px;">${escapeHtml(formatDateShort(parseDateKey(key)))}${currentName ? ' · erstatter «' + escapeHtml(currentName) + '»' : ''}</p>
       <input class="ed-input" id="dp-search" placeholder="Søk i retter…" style="margin-bottom:10px;">
       <div class="page-settings-list" id="dp-list"></div>
@@ -2718,7 +2718,7 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
     }
     openModalHtml(`<div class="settings-card">
       <h2 class="with-back"><button class="back-link" id="mv-back">‹ Tilbake</button><span style="margin-left:auto;">Flytt til</span></h2>
-      <p class="snack-sub" style="margin:0 0 10px;">«${escapeHtml(r.name)}» flyttes til dagen du velger${slot === 'matboks' ? ' (matboks-sonen)' : ''}. Ligger det allerede en rett der, bytter de plass.</p>
+      <p class="snack-sub" style="margin:0 0 10px;">«${escapeHtml(r.name)}» flyttes til dagen du velger${slot === 'matboks' ? ' (matmorro-sonen)' : ''}. Ligger det allerede en rett der, bytter de plass.</p>
       <div class="page-settings-list">${days.map(d => `<button class="page-settings-item" data-mv="${d.key}" ${d.locked ? 'disabled style="opacity:.5;"' : ''}><div class="si-text"><p class="si-title">${escapeHtml(d.label)}${d.locked ? ' — bestilt' : ''}</p><p class="si-desc">${d.existing ? 'Bytter plass med «' + escapeHtml(d.existing.name) + '»' : 'Ledig'}</p></div><span class="si-chev">›</span></button>`).join('')}</div>
     </div>`);
     document.getElementById('mv-back').addEventListener('click', () => openRecipe(key, slot));
@@ -2757,7 +2757,7 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
     }
     openModalHtml(`<div class="settings-card">
       <h2 class="with-back"><button class="back-link" id="back-btn">‹ Tilbake</button><span style="margin-left:auto;">Velg dag</span></h2>
-      <p style="font-size:12px;color:var(--muted);margin:0 0 12px;line-height:1.5;">«${escapeHtml(r.name)}» legges i matboks-sonen på dagen du velger — i tillegg til lunsjen.</p>
+      <p style="font-size:12px;color:var(--muted);margin:0 0 12px;line-height:1.5;">«${escapeHtml(r.name)}» legges i matmorro-sonen på dagen du velger — i tillegg til lunsjen.</p>
       <div class="page-settings-list">${days.map(d => `<button class="page-settings-item" data-day="${d.key}" ${d.locked ? 'disabled style="opacity:.5;"' : ''}><div class="si-text"><p class="si-title">${escapeHtml(d.label)}${d.locked ? ' — bestilt' : ''}</p><p class="si-desc">${d.lunch ? 'Lunsj: ' + escapeHtml(d.lunch.name) : 'Ingen lunsj planlagt'}${d.existing ? ' · erstatter «' + escapeHtml(d.existing.name) + '»' : ''}</p></div><span class="si-chev">›</span></button>`).join('')}</div>
     </div>`);
     document.getElementById('back-btn').addEventListener('click', () => openMatboksenRecipe(recipeId));
@@ -2768,7 +2768,7 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
       delete resolvedConflicts[conflictKey(key, 'matboks')];
       invalidateShoppingForCurrentMonth();
       await saveKey('plan', plan); await saveKey('resolvedConflicts', resolvedConflicts);
-      showToast('Lagt i matboks-sonen');
+      showToast('Lagt i matmorro-sonen');
       closeModal();
       renderCalendar();
     }));
@@ -3099,7 +3099,7 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
         ['Dager med planlagt mat', `${S.plannedDays} av ${S.weekdays} ukedager`],
         ['Fiskemåltider', `${S.fishMeals} (snitt ${fishPerWeek} per uke)`],
         ['Vegetarandel', pctText(S.lunchMeals ? (S.vegMeals / S.lunchMeals) * 100 : null)],
-        ['Matbokser (ekstra)', String(S.matboksMeals)],
+        ['Matmorro (ekstra)', String(S.matboksMeals)],
         ...Object.entries(S.mealsByCat).map(([c, n]) => [`Retter: ${c}`, String(n)]) ] },
       { title: 'Barn og fremmøte', rows: [
         ['Registrerte barn', `${children.length} (${S.smaabarn} småbarn, ${S.storbarn} storbarn)`],
@@ -3238,7 +3238,7 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
         ${catChips ? `<div class="stat-chips">${catChips}</div>` : ''}
         ${dishes.length ? `<p class="snack-sub"><strong>Mest brukt:</strong> ${dishes.join(' · ')}</p>` : ''}
         ${repeats.length ? `<p class="snack-sub"><strong>Gjentas ofte (3× eller mer):</strong> ${repeats.join(' · ')}</p>` : ''}
-        ${S.matboksMeals ? `<p class="snack-sub">${S.matboksMeals} matboks-retter (ekstra) planlagt.</p>` : ''}
+        ${S.matboksMeals ? `<p class="snack-sub">${S.matboksMeals} matmorro-retter (ekstra) planlagt.</p>` : ''}
       </section>
 
       <section class="stat-section">
@@ -3307,8 +3307,8 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
       </button>
     `).join('');
     openModalHtml(`<div class="settings-card">
-      <h2>Matboksen</h2>
-      <p style="font-size:12px;color:var(--muted);margin:0 0 12px;line-height:1.5;">Oppskrifter å lage sammen med barna på si. Dette er ekstra utenom det faste mattilbudet. Åpne en rett og trykk «Legg i kalenderen» for å velge dag — eller bruk fanen «Matboks» i menylisten og dra/trykk rettene dit. Pris, allergisjekk og bestilling regnes for seg, uavhengig av lunsjen.</p>
+      <h2>Matmorro</h2>
+      <p style="font-size:12px;color:var(--muted);margin:0 0 12px;line-height:1.5;">Oppskrifter å lage sammen med barna på si. Dette er ekstra utenom det faste mattilbudet. Åpne en rett og trykk «Legg i kalenderen» for å velge dag — eller bruk fanen «Matmorro» i menylisten og dra/trykk rettene dit. Pris, allergisjekk og bestilling regnes for seg, uavhengig av lunsjen.</p>
       <div class="page-settings-list">${body}</div>
     </div>`);
     document.querySelectorAll('[data-mb-id]').forEach(btn => {
@@ -3325,7 +3325,7 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
     function render() {
       document.getElementById('modal-content').innerHTML = `<div class="recipe-card">${buildRecipeCardHtml(r, att.smaabarn, att.storbarn)}
         <div class="save-bar" style="justify-content:flex-start;gap:8px;">
-          <button class="icon-btn" id="back-to-matboksen">‹ Matboksen</button>
+          <button class="icon-btn" id="back-to-matboksen">‹ Matmorro</button>
           <button class="icon-btn primary" id="place-matboks">Legg i kalenderen</button>
         </div>
       </div>`;
@@ -5387,31 +5387,35 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
   }
   async function openCatalog() {
     if (!bbCloud) {
-      openModalHtml(`<div class="settings-card"><h2>Spisbart-katalog</h2><p style="font-size:13px;color:var(--muted);line-height:1.6;">Katalogen er tilgjengelig når du er logget inn med barnehagens konto.</p></div>`);
+      openModalHtml(`<div class="settings-card"><h2>Matpakker</h2><p style="font-size:13px;color:var(--muted);line-height:1.6;">Katalogen er tilgjengelig når du er logget inn med barnehagens konto.</p></div>`);
       return;
     }
-    openModalHtml(`<div class="settings-card"><h2>Spisbart-katalog</h2><p style="font-size:13px;color:var(--muted);">Henter …</p></div>`);
+    openModalHtml(`<div class="settings-card"><h2>Matpakker</h2><p style="font-size:13px;color:var(--muted);">Henter …</p></div>`);
     const c = bbCloud.client;
     const [r, p, pi] = await Promise.all([
       c.from('catalog_recipes').select('id,name,category,tags,data,version').eq('published', true).order('name'),
       c.from('catalog_packs').select('id,name,description,tags').eq('published', true).order('name'),
       c.from('catalog_pack_items').select('pack_id,recipe_id')
     ]);
-    if (r.error || p.error) { openModalHtml(`<div class="settings-card"><h2>Spisbart-katalog</h2><p style="font-size:13px;color:var(--p);">Kunne ikke hente katalogen. Prøv igjen om litt.</p></div>`); return; }
+    if (r.error || p.error) { openModalHtml(`<div class="settings-card"><h2>Matpakker</h2><p style="font-size:13px;color:var(--p);">Kunne ikke hente katalogen. Prøv igjen om litt.</p></div>`); return; }
     const recipes = r.data || [], packs = p.data || [], items = pi.data || [];
     const byId = Object.fromEntries(recipes.map(x => [x.id, x]));
     const have = () => new Set(customRecipes.filter(x => x.catalogId).map(x => x.catalogId));
-    let q = '';
+    let q = '', tagF = '';
+    const capT = t => t ? t.charAt(0).toUpperCase() + t.slice(1) : t;
+    const allTags = [...new Set(packs.flatMap(pk => (pk.tags || []).map(t => t.toLowerCase())))].sort((a, b) => a.localeCompare(b, 'nb'));
     function render() {
       const h = have();
       const rl = recipes.filter(x => !q || (x.name || '').toLowerCase().includes(q) || (x.tags || []).some(t => t.toLowerCase().includes(q)));
-      const packHtml = packs.map(pk => {
+      const shownPacks = tagF ? packs.filter(pk => (pk.tags || []).some(t => t.toLowerCase() === tagF)) : packs;
+      const packHtml = shownPacks.map(pk => {
         const ids = items.filter(i => i.pack_id === pk.id).map(i => i.recipe_id).filter(id => byId[id]);
         const missing = ids.filter(id => !h.has(id)).length;
         return `<div class="supplier-card" style="margin-bottom:10px;">
           <div class="sup-head"><strong style="font-size:13px;">${escapeHtml(pk.name)}</strong><span class="recipe-tag diet" style="flex-shrink:0;">${ids.length} retter</span></div>
+          ${(pk.tags || []).length ? `<div style="margin:4px 0;">${pk.tags.map(t => `<span class="recipe-tag diet" style="margin-right:4px;">${escapeHtml(capT(t))}</span>`).join('')}</div>` : ''}
           ${pk.description ? `<div style="font-size:12px;color:var(--muted);margin:4px 0;">${escapeHtml(pk.description)}</div>` : ''}
-          <div class="osc-actions" style="margin-top:8px;"><button class="icon-btn primary" data-cat-pack="${pk.id}" ${missing ? '' : 'disabled'}>${missing ? `Last ned pakke (${missing} nye)` : 'Allerede lastet ned'}</button></div>
+          <div class="osc-actions" style="margin-top:8px;"><button class="icon-btn primary" data-cat-pack="${pk.id}" ${missing ? '' : 'disabled'}>${missing ? `Legg til som retter (${missing} nye)` : 'Allerede lastet ned'}</button></div>
         </div>`;
       }).join('');
       const recHtml = rl.map(x => {
@@ -5424,15 +5428,18 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
         </div>`;
       }).join('');
       document.getElementById('modal-content').innerHTML = `<div class="settings-card">
-        <h2>Spisbart-katalog</h2>
-        <p style="font-size:12px;color:var(--muted);margin:0 0 12px;line-height:1.5;">Ferdige retter og pakker fra Spisbart. Når du legger dem til, får du en egen kopi du kan endre fritt – vi overskriver aldri det du har tilpasset.</p>
-        ${packs.length ? `<h3 style="font-size:14px;margin:6px 0 8px;">Pakker</h3>${packHtml}` : ''}
-        <h3 style="font-size:14px;margin:14px 0 8px;">Retter</h3>
+        <h2>Matpakker</h2>
+        <p style="font-size:12px;color:var(--muted);margin:0 0 12px;line-height:1.5;">Ferdige matpakker fra Spisbart, for eksempel økonomi, vegetar og halal. Velger du en pakke, legges rettene inn i listen din med en egen kopi du kan endre fritt – vi overskriver aldri det du har tilpasset.</p>
+        ${packs.length ? `<h3 style="font-size:14px;margin:6px 0 8px;">Matpakker</h3>
+          ${allTags.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px;"><button class="icon-btn ${tagF ? '' : 'primary'}" data-cat-tag="">Alle</button>${allTags.map(t => `<button class="icon-btn ${tagF === t ? 'primary' : ''}" data-cat-tag="${escapeHtml(t)}">${escapeHtml(capT(t))}</button>`).join('')}</div>` : ''}
+          ${packHtml || '<p style="font-size:13px;color:var(--muted);">Ingen matpakker med dette temaet ennå.</p>'}` : ''}
+        <h3 style="font-size:14px;margin:14px 0 8px;">Enkeltretter</h3>
         <input id="cat-q" placeholder="Søk i katalogen …" value="${escapeHtml(q)}" style="width:100%;padding:9px 12px;border:1px solid var(--border);border-radius:10px;font:inherit;font-size:13px;margin-bottom:10px;">
         ${recHtml || '<p style="font-size:13px;color:var(--muted);">Ingen retter å vise ennå.</p>'}
       </div>`;
       const qi = document.getElementById('cat-q');
       qi.addEventListener('input', () => { q = qi.value.trim().toLowerCase(); const pos = qi.selectionStart; render(); const n = document.getElementById('cat-q'); n.focus(); n.setSelectionRange(pos, pos); });
+      document.querySelectorAll('[data-cat-tag]').forEach(b => b.addEventListener('click', () => { tagF = b.dataset.catTag; render(); }));
       document.querySelectorAll('[data-cat-add]').forEach(b => b.addEventListener('click', async () => { await addMany([b.dataset.catAdd]); }));
       document.querySelectorAll('[data-cat-pack]').forEach(b => b.addEventListener('click', async () => {
         await addMany(items.filter(i => i.pack_id === b.dataset.catPack).map(i => i.recipe_id));
@@ -5443,7 +5450,7 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
       for (const id of ids) { const row = byId[id]; if (row && !h.has(id)) { customRecipes.push(bbCatRecipeToLocal(row)); n++; bbTrack('catalog_add', { id }); } }
       if (!n) return;
       await saveKey('customRecipes', customRecipes);
-      showToast(n === 1 ? 'Rett lagt til' : n + ' retter lagt til');
+      showToast(n === 1 ? 'Rett lagt til' : n + ' retter lagt til i rettlisten');
       renderDishList(); renderCalendar(); render();
     }
     render();
@@ -5548,7 +5555,7 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
 
   const BB_DEMO_TXT = {
     calendar: ['Kalender', 'Her planlegger du månedens måltider. Trykk på en dag og velg en rett fra menylisten. Appen varsler når en rett ikke passer for et barn med allergi eller spesialkost.'],
-    matboksen: ['Matboksen', 'Matboksen samler det som trengs av mat til dagen eller uken, så du ser hva som skal lages og hvor mye.'],
+    matboksen: ['Matmorro', 'Matmorro er ekstra småretter du lager sammen med barna, utenom det faste mattilbudet. Dra eller trykk dem inn i kalenderen.'],
     children: ['Barn', 'Barna i demoen er fiktive. Her legger du inn gruppe, allergier, kosthold og fravær, og antall porsjoner regnes ut fra dette.'],
     suppliers: ['Leverandører', 'Legg inn leverandører med leveringsdager. Appen regner ut når du må bestille for at maten skal være på plass.'],
     pantry: ['Faste varer og priser', 'Varene du bruker, med mengde, pris og allergener. Prisene gir kostnaden per rett og per måned.'],
