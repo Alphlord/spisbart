@@ -320,6 +320,10 @@ html.drag-lock .layout { overscroll-behavior: none; }
 .recipe-meta .pill-dot { margin-right: 6px; vertical-align: middle; }
 .pill-name { font-family: 'Barlow', Arial, sans-serif; font-size: 12px; font-weight: 700; line-height: 1.2; color: var(--text); pointer-events: none; }
 .pack-tile { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; border-radius: 10px; background: var(--light); }
+.mp-pill { border: 1px solid var(--border); border-left-width: 1px; border-radius: 12px; margin: 0 0 6px; }
+.mp-pill.active { border-color: var(--t); box-shadow: inset 0 0 0 1px var(--t); }
+.mp-pill .pill-name, .mp-pill .pill-cat { pointer-events: none; }
+.mp-week { flex-shrink: 0; padding: 6px 10px; font-size: 11px; }
 .mp-h { font-size: 13px; margin: 14px 0 6px; color: var(--muted); }
 .mp-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 1px solid var(--border); background: #fff; border-radius: 12px; padding: 8px 10px; margin: 0 0 6px; font: inherit; cursor: pointer; }
 .mp-row.active { border-color: var(--t); box-shadow: inset 0 0 0 1px var(--t); }
@@ -5492,31 +5496,67 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
       .sort((a, b) => b.n - a.n || a.m.name.localeCompare(b.m.name, 'nb'));
     const favs = customRecipes.filter(x => x.fav);
     const fresh = d.packs.filter(pk => !mineIds.has(pk.id));
-    const row = (attrs, tile, title, sub, badge, active) => `<button class="mp-row${active ? ' active' : ''}" ${attrs}>${tile}<span class="mp-txt"><span class="mp-title">${escapeHtml(title)}</span><span class="mp-sub">${escapeHtml(sub)}</span></span>${badge || ''}</button>`;
+    // Hver matpakke ser ut som en rett: bilde, navn og valget «Legg inn for uka»
+    const packThumb = (pk, ids) => {
+      let img = null;
+      for (const id of ids) { const dd = (byId[id] && byId[id].data) || {}; img = dd.image || (BUILTIN_RECIPE_IMAGES[dd.id] && BUILTIN_RECIPE_IMAGES[dd.id].main) || null; if (img) break; }
+      return img ? `<img src="${escapeHtml(img)}" class="pill-thumb" style="width:44px;height:44px;" alt="">` : packTile(pk.tags, 44);
+    };
+    const row = (attrs, tile, title, sub, badge, active, weekId) => `<div class="dish-pill mp-pill${active ? ' active' : ''}" ${attrs}>${tile}<div style="min-width:0;flex:1;"><div class="pill-name">${escapeHtml(title)}</div><div class="pill-cat">${escapeHtml(sub)}</div></div>${badge || ''}${weekId ? `<button class="icon-btn primary mp-week" data-mp-week="${escapeHtml(weekId)}">Legg inn for uka</button>` : ''}</div>`;
+    const newBadge = (id) => (seenPacks || []).includes(id) ? '' : '<span class="recipe-tag diet" style="flex-shrink:0;">Ny</span>';
     const html = `<div class="settings-card">
       <h2>Matpakker</h2>
       ${row('data-mp-all="1"', '<span class="pack-tile" style="width:44px;height:44px;font-size:24px;">📋</span>', 'Alle mine retter', 'Egne og hjertede retter, pluss Brødmat', '', !activeMatpakke)}
-      ${used.length ? `<h3 class="mp-h">Mest brukt</h3>${used.map(u => row(`data-mp-use="${escapeHtml(u.m.id)}"`, packTile(u.pk.tags, 44), u.m.name.split(' — ')[0], `${u.n ? u.n + ' ganger i kalenderen' : 'Ikke brukt ennå'} · ${u.m.recipeIds.length} retter`, '', activeMatpakke === u.m.id)).join('')}` : ''}
-      <h3 class="mp-h">Likte retter</h3>
-      ${favs.length ? row('data-mp-fav="1"', '<span class="pack-tile" style="width:44px;height:44px;font-size:24px;color:#C8376A;">♥</span>', 'Mine likte retter', `${favs.length} ${favs.length === 1 ? 'rett' : 'retter'} du har hjertet`, '', activeMatpakke === '__fav') : '<p style="font-size:12px;color:var(--muted);margin:0 0 8px;">Trykk på hjertet ved en rett for å beholde den i samlingen din, også når matpakken er borte.</p>'}
-      ${fresh.length ? `<h3 class="mp-h">Nye matpakker</h3>${fresh.map(pk => row(`data-mp-new="${escapeHtml(pk.id)}"`, packTile(pk.tags, 44), pk.name.split(' — ')[0], `${recIds(pk).length} retter${pk.description ? ' · ' + pk.description : ''}`, (seenPacks || []).includes(pk.id) ? '' : '<span class="recipe-tag diet" style="flex-shrink:0;">Ny</span>', false)).join('')}` : ''}
+      ${used.length ? `<h3 class="mp-h">Mest brukt</h3>${used.map(u => row(`data-mp-use="${escapeHtml(u.m.id)}"`, packThumb(u.pk, u.m.recipeIds), u.m.name.split(' — ')[0], `${u.n ? u.n + ' ganger i kalenderen' : 'Ikke brukt ennå'} · ${u.m.recipeIds.length} retter`, '', activeMatpakke === u.m.id, u.m.id)).join('')}` : ''}
+      ${favs.length ? `<h3 class="mp-h">Likte retter</h3>${row('data-mp-fav="1"', '<span class="pack-tile" style="width:44px;height:44px;font-size:24px;color:#C8376A;">♥</span>', 'Mine likte retter', `${favs.length} ${favs.length === 1 ? 'rett' : 'retter'} du har hjertet`, '', activeMatpakke === '__fav')}` : ''}
+      ${fresh.length ? `<h3 class="mp-h">Nye matpakker</h3>${fresh.map(pk => row(`data-mp-new="${escapeHtml(pk.id)}"`, packThumb(pk, recIds(pk)), pk.name.split(' — ')[0], `${recIds(pk).length} retter${pk.description ? ' · ' + pk.description : ''}`, newBadge(pk.id), false, pk.id)).join('')}` : ''}
     </div>`;
     openModalHtml(html);
     bbMarkSeen(d.packs);
     const pick = async (id) => { activeMatpakke = id; await saveKey('activeMatpakke', activeMatpakke); closeModal(); renderDishList(); };
-    document.querySelectorAll('[data-mp-all]').forEach(b => b.addEventListener('click', () => pick('')));
-    document.querySelectorAll('[data-mp-fav]').forEach(b => b.addEventListener('click', () => pick('__fav')));
-    document.querySelectorAll('[data-mp-use]').forEach(b => b.addEventListener('click', () => pick(b.dataset.mpUse)));
-    document.querySelectorAll('[data-mp-new]').forEach(b => b.addEventListener('click', async () => {
-      const pk = d.packs.find(x => x.id === b.dataset.mpNew); if (!pk) return;
+    // Legger pakken til samlingen (egne kopier) og registrerer den som nedlastet
+    const addPack = async (pk) => {
       const ids = recIds(pk);
       const have = new Set(customRecipes.filter(x => x.catalogId).map(x => x.catalogId));
       let n = 0;
       for (const id of ids) { if (!have.has(id)) { customRecipes.push(bbCatRecipeToLocal(byId[id])); n++; bbTrack('catalog_add', { id }); } }
       matpakker = matpakker.filter(m => m.id !== pk.id).concat([{ id: pk.id, name: pk.name, recipeIds: ids }]);
       await saveKey('customRecipes', customRecipes); await saveKey('matpakker', matpakker);
+      return { ids, n };
+    };
+    document.querySelectorAll('[data-mp-all]').forEach(b => b.addEventListener('click', () => pick('')));
+    document.querySelectorAll('[data-mp-fav]').forEach(b => b.addEventListener('click', () => pick('__fav')));
+    document.querySelectorAll('[data-mp-use]').forEach(b => b.addEventListener('click', () => pick(b.dataset.mpUse)));
+    document.querySelectorAll('[data-mp-new]').forEach(b => b.addEventListener('click', async () => {
+      const pk = d.packs.find(x => x.id === b.dataset.mpNew); if (!pk) return;
+      const { n } = await addPack(pk);
       showToast(`${pk.name.split(' — ')[0]}: ${n} retter lagt til`);
       await pick(pk.id);
+    }));
+    // «Legg inn for uka»: de første fem rettene på mandag–fredag i uka som vises i kalenderen
+    document.querySelectorAll('[data-mp-week]').forEach(b => b.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const pk = d.packs.find(x => x.id === b.dataset.mpWeek); if (!pk) return;
+      const { ids } = await addPack(pk);
+      const local = ids.map(cid => customRecipes.find(x => x.catalogId === cid)).filter(Boolean).slice(0, 5);
+      const mon = new Date(currentWeekStart);
+      const dayKey = (i) => { const dd = new Date(mon); dd.setDate(dd.getDate() + i); return dateKey(dd.getFullYear(), dd.getMonth(), dd.getDate()); };
+      let existing = 0;
+      for (let i = 0; i < local.length; i++) if (getSlotRecipeId(plan[dayKey(i)], 'lunch')) existing++;
+      if (existing > 0 && !confirm(`${existing} lunsj(er) i denne uka vil bli erstattet. Fortsette?`)) return;
+      let skipped = 0;
+      local.forEach((rec, i) => {
+        const key = dayKey(i);
+        if (isDayLocked(key)) { skipped++; return; }
+        if (!plan[key]) plan[key] = {};
+        plan[key].lunch = rec.id;
+        delete resolvedConflicts[conflictKey(key, 'lunch')];
+      });
+      invalidateShoppingForCurrentMonth();
+      await saveKey('plan', plan); await saveKey('resolvedConflicts', resolvedConflicts);
+      activeMatpakke = pk.id; await saveKey('activeMatpakke', activeMatpakke);
+      showToast(skipped ? `Matpakken er lagt inn – ${skipped} bestilte dag${skipped === 1 ? '' : 'er'} ble ikke endret` : `${pk.name.split(' — ')[0]} er lagt inn for uka`);
+      closeModal(); renderDishList(); renderCalendar();
     }));
   }
   // Infoboks ved oppstart når det er kommet nye matpakker
