@@ -240,6 +240,7 @@ body{font-family:'Barlow',Arial,sans-serif;background:var(--bg);display:flex;jus
 .dish-tab.active { background: var(--t); color: #fff; }
 .pack-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; }
 .pack-chip { border: 1px solid var(--border); background: #fff; color: var(--muted); font: 600 12px Barlow, Arial, sans-serif; padding: 4px 10px; border-radius: 999px; cursor: pointer; }
+.pack-chip.pack-find { border-style: dashed; color: var(--t); font-weight: 700; }
 .pack-chip.active { background: var(--t); border-color: var(--t); color: #fff; }
 .dish-chips-mobile .dish-tabs { margin: 0; align-self: center; }
 .dish-chips-mobile .dish-tab { flex: none; }
@@ -1918,9 +1919,10 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
       <button class="dish-tab ${dishListTab === 'matboks' ? 'active' : ''}" data-tab="matboks">Matmorro</button>
     </div>`;
     const activePk = matpakker.find(m => m.id === activeMatpakke) || null;
-    const pkChips = (dishListTab === 'lunch' && matpakker.length) ? `<div class="pack-chips">
-      <button class="pack-chip ${activePk ? '' : 'active'}" data-mpk="">Alle</button>
+    const pkChips = (dishListTab === 'lunch') ? `<div class="pack-chips">
+      ${matpakker.length ? `<button class="pack-chip ${activePk ? '' : 'active'}" data-mpk="">Alle</button>` : ''}
       ${matpakker.map(m => `<button class="pack-chip ${activePk && activePk.id === m.id ? 'active' : ''}" data-mpk="${escapeHtml(m.id)}">${escapeHtml(m.name.split(' — ')[0])}</button>`).join('')}
+      <button class="pack-chip pack-find" data-mpk-find="1">＋ Finn matpakker</button>
     </div>` : '';
     const build = (q) => {
       let html = tabs + pkChips, shown = 0;
@@ -1963,6 +1965,7 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
       });
     });
     document.querySelectorAll('#dishes .pack-chip, #dishes-mobile .pack-chip').forEach(btn => {
+      if (btn.dataset.mpkFind) { btn.addEventListener('click', () => openCatalog()); return; }
       btn.addEventListener('click', async () => { activeMatpakke = btn.dataset.mpk; await saveKey('activeMatpakke', activeMatpakke); renderDishList(); });
     });
     document.querySelectorAll('#dishes .dish-tab, #dishes-mobile .dish-tab').forEach(btn => {
