@@ -2013,10 +2013,7 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
       : `<span class="pill-dot" style="background:${getCategorySolid(r.cat)};flex-shrink:0;"></span>`;
   }
   function renderPill(r, isPinned, slot) {
-    const conflicts = getRecipeConflicts(r);
-    const conflictBadge = conflicts.length > 0
-      ? `<span class="pill-allergy-badge" title="${escapeHtml(conflicts.map(c => c.label).join(', '))}">!</span>`
-      : '';
+    const conflictBadge = '';   // ingen advarsel i rettlisten – allergisjekken vises i kalenderen
     return `<div class="dish-pill${isPinned ? ' pinned' : ''}" data-id="${r.id}" data-slot="${slot || 'lunch'}">
       ${pillThumbHtml(r)}
       <div style="min-width:0;flex:1;">
