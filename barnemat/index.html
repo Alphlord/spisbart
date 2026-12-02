@@ -1949,7 +1949,7 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
       ${matpakker.map(m => `<button class="pack-chip ${activePk && activePk.id === m.id ? 'active' : ''}" data-mpk="${escapeHtml(m.id)}">${escapeHtml(m.name.split(' — ')[0])}</button>`).join('')}
     </div>` : '';
     const build = (q) => {
-      let html = tabs + pkChips, shown = 0;
+      let html = tabs, shown = 0;   // valg av matpakke gjøres i Matpakker-boksen, ikke med knapper her
       if (dishListTab === 'matboks') {
         const list = MATBOKSEN_RECIPES.map(applyRecipeOverride).filter(r => dishMatchesQuery(r, q));
         shown = list.length; html += list.map(r => renderPill(r, false, 'matboks')).join('');
