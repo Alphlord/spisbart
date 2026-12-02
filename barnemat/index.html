@@ -5449,8 +5449,16 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
     Object.values(plan).forEach(e => { if (e && e.lunch && ids.has(e.lunch)) n++; });
     return n;
   }
+  // Matpakkene er åpne for alle: uten innlogging brukes en anonym, skrivebeskyttet klient (kun publiserte pakker leses)
+  let bbPublicClient = null;
+  function bbCatalogClient() {
+    if (bbCloud) return bbCloud.client;
+    if (!bbPublicClient && window.supabase) bbPublicClient = window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+    return bbPublicClient;
+  }
   async function bbFetchPacks() {
-    const c = bbCloud.client;
+    const c = bbCatalogClient();
+    if (!c) return null;
     const [p, pi, r] = await Promise.all([
       c.from('catalog_packs').select('id,name,description,tags,created_at').eq('published', true).order('created_at', { ascending: false }),
       c.from('catalog_pack_items').select('pack_id,recipe_id'),
@@ -5464,10 +5472,6 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
     await saveKey('seenPacks', seenPacks);
   }
   async function openMatpakkerBox() {
-    if (!bbCloud) {
-      openModalHtml(`<div class="settings-card"><h2>Matpakker</h2><p style="font-size:13px;color:var(--muted);line-height:1.6;">Matpakker er tilgjengelige når du er logget inn med barnehagens konto.</p></div>`);
-      return;
-    }
     openModalHtml(`<div class="settings-card"><h2>Matpakker</h2><p style="font-size:13px;color:var(--muted);">Henter …</p></div>`);
     const d = await bbFetchPacks();
     if (!d) { openModalHtml(`<div class="settings-card"><h2>Matpakker</h2><p style="font-size:13px;color:var(--p);">Kunne ikke hente matpakkene. Prøv igjen om litt.</p></div>`); return; }
@@ -5508,9 +5512,10 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
   }
   // Infoboks ved oppstart når det er kommet nye matpakker
   async function bbNewPacksNotice() {
-    if (!bbCloud) return;
+    if (BB_DEMO) return;
     try {
-      const { data, error } = await bbCloud.client.from('catalog_packs').select('id,name,description,tags,created_at').eq('published', true).order('created_at', { ascending: false });
+      const cc = bbCatalogClient(); if (!cc) return;
+      const { data, error } = await cc.from('catalog_packs').select('id,name,description,tags,created_at').eq('published', true).order('created_at', { ascending: false });
       if (error || !data) return;
       const seen = new Set(seenPacks || []);
       const mine = new Set(matpakker.map(m => m.id));
@@ -5609,9 +5614,10 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
 
   // Når en matpakke tas ned av Spisbart: pakken forsvinner fra listen din. Retter du har hjertet (og retter som ligger i kalenderen) blir værende.
   async function bbSyncMatpakker() {
-    if (!bbCloud || !matpakker.length) return;
+    if (!matpakker.length) return;
     try {
-      const { data, error } = await bbCloud.client.from('catalog_packs').select('id').eq('published', true);
+      const cc = bbCatalogClient(); if (!cc) return;
+      const { data, error } = await cc.from('catalog_packs').select('id').eq('published', true);
       if (error || !data) return;
       const live = new Set(data.map(x => x.id));
       const gone = matpakker.filter(m => !live.has(m.id));
