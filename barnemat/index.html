@@ -319,6 +319,8 @@ html.drag-lock .layout { overscroll-behavior: none; }
 .pill-thumb { border-radius: 8px; object-fit: cover; flex-shrink: 0; display: inline-block; }
 .recipe-meta .pill-dot { margin-right: 6px; vertical-align: middle; }
 .pill-name { font-family: 'Barlow', Arial, sans-serif; font-size: 12px; font-weight: 700; line-height: 1.2; color: var(--text); pointer-events: none; }
+.fav-btn { flex-shrink: 0; border: none; background: none; color: var(--muted); font-size: 18px; line-height: 1; padding: 2px 4px; cursor: pointer; }
+.fav-btn.on { color: #C8376A; }
 .pill-cat { font-family: 'Barlow Condensed', Arial, sans-serif; font-size: 10px; font-weight: 700; color: var(--muted); margin-top: 1px; pointer-events: none; text-transform: uppercase; letter-spacing: .3px; }
 .pinned-lbl { font-family: 'Barlow Condensed', Arial, sans-serif; font-size: 9px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; color: #aaa; padding: 10px 24px 4px; }
 .add-recipe-btn { display: none; }
@@ -1927,12 +1929,14 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
         shown = list.length; html += list.map(r => renderPill(r, false, 'matboks')).join('');
       } else {
         if (pinned && dishMatchesQuery(pinned, q)) { shown++; html += renderPill(pinned, true); }
+        const favs = customRecipes.filter(r => r.fav && dishMatchesQuery(r, q));
+        if (favs.length > 0) { shown += favs.length; html += '<div class="pinned-lbl">♥ Favoritter</div>' + favs.map(r => renderPill(r)).join(''); }
         if (activePk) {
-          // Brødmat ligger alltid først, resten styres av den valgte matpakken
-          const inPack = customRecipes.filter(r => r.catalogId && activePk.recipeIds.includes(r.catalogId) && dishMatchesQuery(r, q));
-          shown += inPack.length; html += inPack.map(r => renderPill(r)).join('');
+          // Brødmat ligger alltid først, så favoritter, så resten fra den valgte matpakken
+          const inPack = customRecipes.filter(r => !r.fav && r.catalogId && activePk.recipeIds.includes(r.catalogId) && dishMatchesQuery(r, q));
+          if (inPack.length > 0) { shown += inPack.length; html += `<div class="pinned-lbl">${escapeHtml(activePk.name.split(' — ')[0])}</div>` + inPack.map(r => renderPill(r)).join(''); }
         } else {
-          const mine = customRecipes.filter(r => dishMatchesQuery(r, q));
+          const mine = customRecipes.filter(r => !r.fav && dishMatchesQuery(r, q));
           if (mine.length > 0) { shown += mine.length; html += '<div class="pinned-lbl">Mine retter</div>' + mine.map(r => renderPill(r)).join(''); }
           const rest = standard.filter(r => dishMatchesQuery(r, q));
           shown += rest.length; html += rest.map(r => renderPill(r)).join('');
@@ -1947,6 +1951,17 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
     if (desktopList) desktopList.innerHTML = build(q);
     if (mobileList) mobileList.innerHTML = build('');   // mobilens menyrad har ikke søkefelt, så den filtreres aldri
 
+    document.querySelectorAll('#dishes .fav-btn, #dishes-mobile .fav-btn').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const rec = customRecipes.find(x => x.id === btn.dataset.fav);
+        if (!rec) return;
+        rec.fav = !rec.fav;
+        await saveKey('customRecipes', customRecipes);
+        showToast(rec.fav ? 'Lagt i favoritter – blir værende i samlingen din' : 'Fjernet fra favoritter');
+        renderDishList();
+      });
+    });
     document.querySelectorAll('#dishes .pack-chip, #dishes-mobile .pack-chip').forEach(btn => {
       btn.addEventListener('click', async () => { activeMatpakke = btn.dataset.mpk; await saveKey('activeMatpakke', activeMatpakke); renderDishList(); });
     });
@@ -1995,6 +2010,7 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
         <div class="pill-cat">${escapeHtml(r.cat)}</div>
       </div>
       ${conflictBadge}
+      ${(!slot || slot === 'lunch') && customRecipes.some(x => x.id === r.id) ? `<button class="fav-btn${r.fav ? ' on' : ''}" data-fav="${escapeHtml(r.id)}" aria-label="${r.fav ? 'Fjern fra favoritter' : 'Legg til i favoritter'}" title="${r.fav ? 'Favoritt – blir værende i samlingen din' : 'Hjerte for å beholde retten i samlingen din'}">${r.fav ? '♥' : '♡'}</button>` : ''}
     </div>`;
   }
 
@@ -4963,7 +4979,7 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
     // Ikke-passiv touchmove: når draget er i gang skal fingeren aldri scrolle siden.
     el.addEventListener('touchmove', (e) => { if (started && touchLike && e.cancelable) e.preventDefault(); }, { passive: false });
     el.addEventListener('pointerdown', (e) => {
-      if (e.target.classList.contains('remove-btn')) return;
+      if (e.target.classList.contains('remove-btn') || e.target.classList.contains('fav-btn')) return;
       if (e.button !== undefined && e.button !== 0) return;
       pointerId = e.pointerId; startX = e.clientX; startY = e.clientY; started = false; cancelled = false; lastEvent = e;
       touchLike = e.pointerType === 'touch' || e.pointerType === 'pen';
@@ -5485,6 +5501,26 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
     render();
   }
 
+  // Når en matpakke tas ned av Spisbart: pakken forsvinner fra listen din. Retter du har hjertet (og retter som ligger i kalenderen) blir værende.
+  async function bbSyncMatpakker() {
+    if (!bbCloud || !matpakker.length) return;
+    try {
+      const { data, error } = await bbCloud.client.from('catalog_packs').select('id').eq('published', true);
+      if (error || !data) return;
+      const live = new Set(data.map(x => x.id));
+      const gone = matpakker.filter(m => !live.has(m.id));
+      if (!gone.length) return;
+      const keep = matpakker.filter(m => live.has(m.id));
+      const keepIds = new Set(keep.flatMap(m => m.recipeIds));
+      const planned = new Set(Object.values(plan).flatMap(e => [e && e.lunch, e && e.matboks]).filter(Boolean));
+      customRecipes = customRecipes.filter(r => !r.catalogId || r.fav || keepIds.has(r.catalogId) || planned.has(r.id));
+      matpakker = keep;
+      if (!keep.some(m => m.id === activeMatpakke)) activeMatpakke = '';
+      await saveKey('customRecipes', customRecipes); await saveKey('matpakker', matpakker); await saveKey('activeMatpakke', activeMatpakke);
+      renderDishList(); renderCalendar();
+    } catch (e) {}
+  }
+
   // Abonnementsstatus: vis tydelig melding når kontoen er satt på pause eller avsluttet (skriving er da stengt i databasen)
   async function bbCheckSubscription() {
     if (!bbCloud) return;
@@ -5615,6 +5651,7 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
     if (BB_DEMO) await bbDemoLogin();
     await bbAuthGate();
     bbCheckSubscription();
+    bbSyncMatpakker();
     try { if (bbCloud && !sessionStorage.getItem('bb_login_tracked')) { sessionStorage.setItem('bb_login_tracked', '1'); bbTrack('login'); } } catch (e) {}
     
     if (BB_DEMO) { // fiktive data i minnet: en eksempelplan for to uker og barna på «Solsiden barnehage»
