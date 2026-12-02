@@ -1941,13 +1941,14 @@ select.ed-select { appearance: none; background: url("data:image/svg+xml,%3Csvg 
         shown = list.length; html += list.map(r => renderPill(r, false, 'matboks')).join('');
       } else {
         if (pinned && dishMatchesQuery(pinned, q)) { shown++; html += renderPill(pinned, true); }
-        const favs = customRecipes.filter(r => r.fav && dishMatchesQuery(r, q));
+        // Med valgt matpakke vises bare Brødmat og rettene i den pakken. Favoritter vises under «Alle» eller «♥ Likte».
+        const favs = activePk ? [] : customRecipes.filter(r => r.fav && dishMatchesQuery(r, q));
         if (favs.length > 0) { shown += favs.length; html += '<div class="pinned-lbl">♥ Favoritter</div>' + favs.map(r => renderPill(r)).join(''); }
         if (favOnly) {
           // bare likte retter
         } else if (activePk) {
           // Brødmat ligger alltid først, så favoritter, så resten fra den valgte matpakken
-          const inPack = customRecipes.filter(r => !r.fav && r.catalogId && activePk.recipeIds.includes(r.catalogId) && dishMatchesQuery(r, q));
+          const inPack = customRecipes.filter(r => r.catalogId && activePk.recipeIds.includes(r.catalogId) && dishMatchesQuery(r, q));
           if (inPack.length > 0) { shown += inPack.length; html += `<div class="pinned-lbl">${escapeHtml(activePk.name.split(' — ')[0])}</div>` + inPack.map(r => renderPill(r)).join(''); }
         } else {
           const mine = customRecipes.filter(r => !r.fav && dishMatchesQuery(r, q));
