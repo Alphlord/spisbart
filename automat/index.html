@@ -5136,7 +5136,7 @@ function speedoHtml() {
     <div class="marg-toggle-wrap" style="padding:12px 0 0;"><div class="marg-toggle">${Object.entries(SPEEDO_PERIODS).map(([k, v]) => `<button class="marg-toggle-btn ${speedoPeriod() === k ? 'active' : ''}" onclick="setSpeedoPeriode('${k}')">${v.label}</button>`).join('')}</div></div>
     <div class="speedo-in">
       <label for="speedo-rev">Omsetning, 1 ${c.P.unit}</label>
-      <input id="speedo-rev" type="number" lang="en" inputmode="decimal" placeholder="kr" value="${bransjeOn ? '' : own}" onfocus="this.select()" onchange="setUkeOmsetning(this.valueAsNumber)">
+      <input id="speedo-rev" type="number" lang="en" inputmode="decimal" placeholder="kr" value="${bransjeOn ? (c.revenue > 0 ? Math.round(c.revenue) : '') : own}" ${bransjeOn ? 'style="color:var(--muted);"' : ''} onfocus="this.select()" onchange="setUkeOmsetning(this.valueAsNumber)">
       <button class="speedo-chip ${bransjeOn ? 'on' : ''}" onclick="setBransjeStandard()">Bransjestandard</button>
     </div>
     <div class="speedo-note">${note}</div>`;
