@@ -2030,7 +2030,8 @@ function calcRowCost(row) {
   return ppu * (r.useQty * uc.factor);
 }
 
-function formatKr(v) { return v < 0 ? '-kr ' + Math.abs(v).toFixed(2) : 'kr ' + v.toFixed(2); }
+function groupNum(str) { const [i, d] = String(str).split('.'); return i.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00A0') + (d !== undefined ? '.' + d : ''); }
+function formatKr(v) { return v < 0 ? '-kr\u00A0' + groupNum(Math.abs(v).toFixed(2)) : 'kr\u00A0' + groupNum(v.toFixed(2)); }
 function baseLabel(unit) { return TO_BASE[unit] ? TO_BASE[unit].base : unit; }
 function shortLabel(unit) {
   return UNIT_SHORT[unit] || unit;
@@ -2666,7 +2667,7 @@ function renderIngRows() {
         const ppu = pricePerBaseUnit(resolved.packPrice, resolved.packQty, resolved.packUnit);
         nameTxt = esc(resolved.name);
         const regTag = row.ingId ? '<span class="base-tag" style="background:var(--b);">Reg</span>' : '';
-        detailTxt = `${regTag}${resolved.packQty} ${resolved.packUnit} for kr ${resolved.packPrice.toFixed(2)} → ${formatKr(ppu)}/${baseLabel(resolved.packUnit)}`;
+        detailTxt = `${regTag}${resolved.packQty} ${resolved.packUnit} for kr ${groupNum(resolved.packPrice.toFixed(2))} → ${formatKr(ppu)}/${baseLabel(resolved.packUnit)}`;
       } else if (row.ingId) {
         nameTxt = '(slettet råvare)';
         detailTxt = 'Råvaren finnes ikke lenger i registeret';
@@ -2886,7 +2887,7 @@ function renderIngRegisterSelect(selectedIngId, inlineRow) {
   sorted.forEach(i => {
     const isSel = i.id === selectedIngId;
     const sup = i.supplierId ? suppliers.find(s => s.id === i.supplierId) : null;
-    const txt = `${i.name} — kr ${i.packPrice.toFixed(2)} / ${i.packQty} ${i.packUnit}${sup ? ' · ' + sup.name : ''}`;
+    const txt = `${i.name} — kr ${groupNum(i.packPrice.toFixed(2))} / ${i.packQty} ${i.packUnit}${sup ? ' · ' + sup.name : ''}`;
     html += `<option value="${i.id}"${isSel ? ' selected' : ''}>${esc(txt)}</option>`;
   });
   sel.innerHTML = html;
@@ -2909,7 +2910,7 @@ function onIngRegisterChange() {
   const sup = ing.supplierId ? suppliers.find(s => s.id === ing.supplierId) : null;
   if (preview) {
     preview.style.display = 'block';
-    preview.innerHTML = `<b>${esc(ing.name)}</b> · ${ing.packQty} ${ing.packUnit} for kr ${ing.packPrice.toFixed(2)} → ${formatKr(ppu)}/${baseLabel(ing.packUnit)}${sup ? '<br>Leverandør: ' + esc(sup.name) : ''}`;
+    preview.innerHTML = `<b>${esc(ing.name)}</b> · ${ing.packQty} ${ing.packUnit} for kr ${groupNum(ing.packPrice.toFixed(2))} → ${formatKr(ppu)}/${baseLabel(ing.packUnit)}${sup ? '<br>Leverandør: ' + esc(sup.name) : ''}`;
   }
   // Synk use-unit-velgeren til pakke-enhetens dimensjon
   selectedPackUnit = ing.packUnit;
@@ -4312,7 +4313,7 @@ function renderIngredientsList() {
     html += `<div class="ing-reg-row" onclick="editIngredientRegister('${ing.id}')">
       <div class="ing-reg-body">
         <div class="ing-reg-name">${esc(ing.name)}</div>
-        <div class="ing-reg-sub">${ing.packQty} ${ing.packUnit} · kr ${ing.packPrice.toFixed(2)} → ${formatKr(ppu)}/${baseLabel(ing.packUnit)}${sup ? ' · ' + esc(sup.name) : ''}${allgCount ? ' · ' + allgCount + ' allergen' + (allgCount !== 1 ? 'er' : '') : ''}</div>
+        <div class="ing-reg-sub">${ing.packQty} ${ing.packUnit} · kr ${groupNum(ing.packPrice.toFixed(2))} → ${formatKr(ppu)}/${baseLabel(ing.packUnit)}${sup ? ' · ' + esc(sup.name) : ''}${allgCount ? ' · ' + allgCount + ' allergen' + (allgCount !== 1 ? 'er' : '') : ''}</div>
       </div>
       <div class="prod-list-arrow">›</div>
     </div>`;
