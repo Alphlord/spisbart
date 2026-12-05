@@ -555,6 +555,20 @@ select.form-input{appearance:none;background:url("data:image/svg+xml,%3Csvg xmln
 .marg-stat{flex:1;background:var(--light);border-radius:12px;padding:12px 8px;text-align:center;}
 .marg-stat-num{font-family:'Barlow Condensed',sans-serif;font-size:22px;font-weight:900;color:var(--v);line-height:1;}
 .marg-stat-lbl{font-size:10px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-top:4px;line-height:1.2;}
+.speedo{margin:12px 16px 4px;padding:14px 14px 12px;background:var(--light);border-radius:16px;}
+.speedo svg{display:block;width:100%;max-width:340px;margin:0 auto;overflow:visible;}
+.speedo-needle{transform-origin:100px 100px;transition:transform 1.1s cubic-bezier(.2,.8,.2,1);}
+.speedo-val{text-align:center;margin-top:-4px;}
+.speedo-pct{font-family:'Barlow Condensed',sans-serif;font-size:34px;font-weight:900;line-height:1;}
+.speedo-sub{font-size:12px;color:var(--muted);margin-top:3px;line-height:1.35;}
+.speedo-in{display:flex;gap:8px;align-items:center;margin-top:12px;}
+.speedo-in label{font-size:12px;font-weight:700;color:var(--muted);flex-shrink:0;}
+.speedo-in input{flex:1;min-width:0;padding:10px 12px;border:2px solid #e6e1d6;border-radius:10px;background:#fff;font-family:'Barlow',sans-serif;font-size:15px;font-weight:600;color:var(--text);outline:none;}
+.speedo-in input:focus{border-color:var(--v);}
+.speedo-chip{flex-shrink:0;border:2px solid #e6e1d6;background:#fff;border-radius:10px;padding:9px 11px;font-family:'Barlow Condensed',sans-serif;font-size:13px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:var(--muted);cursor:pointer;}
+.speedo-chip.on{background:var(--v);border-color:var(--v);color:#fff;}
+.speedo-note{font-size:11px;color:var(--muted);line-height:1.45;margin-top:8px;}
+.speedo-note a{color:var(--v);font-weight:700;}
 .marg-toggle-wrap{padding:6px 16px 12px;display:flex;justify-content:center;}
 .marg-toggle{display:inline-flex;background:var(--light);border-radius:10px;padding:3px;gap:2px;}
 .marg-toggle-btn{padding:8px 18px;border:none;background:transparent;font-family:'Barlow Condensed',sans-serif;font-size:13px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:var(--muted);cursor:pointer;border-radius:8px;transition:all .15s;}
@@ -5048,6 +5062,97 @@ function computeMarginRows() {
   return rows;
 }
 
+// ─── SPEEDOMETER (øverst i marginrapporten) ───
+// Viser resultatmargin for en uke: venstre = rødt (underskudd), høyre = grønt (godt overskudd).
+// Kostnadene hentes fra Fortjeneste (månedstall → uke). Omsetning: egen ukeomsetning, eller bransjestandard
+// (omsetning regnet ut fra råvarekost med 30 % varekost, normalt i serveringsbransjen).
+const SPEEDO_MIN = -10, SPEEDO_MAX = 20;      // % resultatmargin ytterst til venstre / høyre
+const BRANSJE_VAREKOST = 0.30;
+function speedoCalc() {
+  const weekFactor = 12 / 52;
+  const costs = PROFIT_COST_FIELDS.reduce((sum, f) => sum + (profitData[f.key] || 0), 0) * weekFactor;
+  const raavareWeek = (profitData.raavare || 0) * weekFactor;
+  const own = profitData.ukeOmsetning || 0;
+  const mode = (profitData.omsetningModus === 'egen' && own > 0) ? 'egen' : 'bransje';
+  const revenue = mode === 'egen' ? own : (raavareWeek > 0 ? raavareWeek / BRANSJE_VAREKOST : 0);
+  const profit = revenue - costs;
+  const margin = revenue > 0 ? (profit / revenue) * 100 : null;
+  return { costs, revenue, profit, margin, mode, hasCosts: costs > 0 };
+}
+function speedoPos(c) {
+  if (c.margin === null || !c.hasCosts) return 0;
+  return Math.max(0, Math.min(1, (c.margin - SPEEDO_MIN) / (SPEEDO_MAX - SPEEDO_MIN)));
+}
+function speedoArc(a0, a1, color) {
+  // vinkler i grader: 180 = venstre, 0 = høyre, over midtpunktet (100,100), radius 80
+  const pt = (a) => [100 + 80 * Math.cos(a * Math.PI / 180), 100 - 80 * Math.sin(a * Math.PI / 180)];
+  const [x0, y0] = pt(a0), [x1, y1] = pt(a1);
+  return `<path d="M${x0.toFixed(2)} ${y0.toFixed(2)} A80 80 0 0 1 ${x1.toFixed(2)} ${y1.toFixed(2)}" fill="none" stroke="${color}" stroke-width="18"/>`;
+}
+function speedoHtml() {
+  const c = speedoCalc();
+  const colors = ['#D64545', '#E8730C', '#E8B84B', '#8BB84A', '#2E7D32'];
+  const arcs = colors.map((col, i) => speedoArc(180 - i * 36, 180 - (i + 1) * 36 + 0.4, col)).join('');
+  const zeroPos = (0 - SPEEDO_MIN) / (SPEEDO_MAX - SPEEDO_MIN);
+  const zeroAng = 180 - zeroPos * 180;
+  const zx0 = 100 + 66 * Math.cos(zeroAng * Math.PI / 180), zy0 = 100 - 66 * Math.sin(zeroAng * Math.PI / 180);
+  const zx1 = 100 + 92 * Math.cos(zeroAng * Math.PI / 180), zy1 = 100 - 92 * Math.sin(zeroAng * Math.PI / 180);
+  const svg = `<svg viewBox="0 0 200 118" role="img" aria-label="Speedometer for resultatmargin">
+    ${arcs}
+    <line x1="${zx0.toFixed(1)}" y1="${zy0.toFixed(1)}" x2="${zx1.toFixed(1)}" y2="${zy1.toFixed(1)}" stroke="#fff" stroke-width="2"/>
+    <text x="20" y="116" font-size="9" fill="#888" text-anchor="middle">${SPEEDO_MIN}%</text>
+    <text x="180" y="116" font-size="9" fill="#888" text-anchor="middle">+${SPEEDO_MAX}%</text>
+    <g class="speedo-needle" id="speedo-needle" style="transform:rotate(-90deg);" data-pos="${speedoPos(c)}">
+      <line x1="100" y1="100" x2="100" y2="34" stroke="#222" stroke-width="3" stroke-linecap="round"/>
+    </g>
+    <circle cx="100" cy="100" r="7" fill="#222"/>
+  </svg>`;
+  let valHtml;
+  if (!c.hasCosts) {
+    valHtml = `<div class="speedo-pct" style="color:var(--muted);">–</div>
+      <div class="speedo-sub">Registrer utgiftene dine under <a href="#" onclick="openProfitScreen();return false;" style="color:var(--v);font-weight:700;">Fortjeneste</a> for å se hvor du ligger.</div>`;
+  } else if (c.margin === null) {
+    valHtml = `<div class="speedo-pct" style="color:var(--muted);">–</div><div class="speedo-sub">Skriv inn omsetning for en uke under, eller legg inn råvarekost for bransjestandard.</div>`;
+  } else {
+    const col = c.margin < 0 ? '#D64545' : c.margin < 5 ? '#E8730C' : '#2E7D32';
+    valHtml = `<div class="speedo-pct" style="color:${col};">${c.margin >= 0 ? '+' : '−'}${Math.abs(Math.round(c.margin))}%</div>
+      <div class="speedo-sub">${c.profit >= 0 ? 'Overskudd' : 'Underskudd'} ${formatKr(Math.round(Math.abs(c.profit)))} pr. uke · kostnader ${formatKr(Math.round(c.costs))}</div>`;
+  }
+  const own = profitData.ukeOmsetning || '';
+  const bransjeOn = c.mode === 'bransje';
+  const note = bransjeOn
+    ? `Bransjestandard: omsetningen regnes ut fra råvarekosten din med ${Math.round(BRANSJE_VAREKOST * 100)} % varekost, normalt i serveringsbransjen${c.revenue > 0 ? ` (≈ ${formatKr(Math.round(c.revenue))} pr. uke)` : ''}.`
+    : 'Kostnadene er månedstallene fra Fortjeneste omregnet til én uke.';
+  return `${svg}
+    <div class="speedo-val">${valHtml}</div>
+    <div class="speedo-in">
+      <label for="speedo-rev">Omsetning, 1 uke</label>
+      <input id="speedo-rev" type="number" lang="en" inputmode="decimal" placeholder="kr" value="${bransjeOn ? '' : own}" onfocus="this.select()" onchange="setUkeOmsetning(this.valueAsNumber)">
+      <button class="speedo-chip ${bransjeOn ? 'on' : ''}" onclick="setBransjeStandard()">Bransjestandard</button>
+    </div>
+    <div class="speedo-note">${note}</div>`;
+}
+function updateSpeedoNeedle() {
+  const n = document.getElementById('speedo-needle');
+  if (!n) return;
+  n.style.transform = 'rotate(' + (-90 + parseFloat(n.dataset.pos || 0) * 180) + 'deg)';
+}
+function refreshSpeedo() {
+  const el = document.getElementById('speedo');
+  if (!el) return;
+  el.innerHTML = speedoHtml();
+  requestAnimationFrame(() => requestAnimationFrame(updateSpeedoNeedle));
+}
+function setUkeOmsetning(val) {
+  if (isNaN(val) || val <= 0) { profitData.ukeOmsetning = 0; profitData.omsetningModus = 'bransje'; }
+  else { profitData.ukeOmsetning = val; profitData.omsetningModus = 'egen'; }
+  saveData(); refreshSpeedo();
+}
+function setBransjeStandard() {
+  profitData.omsetningModus = 'bransje';
+  saveData(); refreshSpeedo();
+}
+
 function renderMargin(animate) {
   const el = document.getElementById('margin-content');
   const rows = computeMarginRows();
@@ -5121,20 +5226,7 @@ function renderMargin(animate) {
   });
 
   el.innerHTML = `
-    <div class="marg-top-stats">
-      <div class="marg-stat">
-        <div class="marg-stat-num">${formatKr(avgFortj)}</div>
-        <div class="marg-stat-lbl">Snittfortjeneste<br>pr. salg</div>
-      </div>
-      <div class="marg-stat">
-        <div class="marg-stat-num">${Math.round(avgMargin)}%</div>
-        <div class="marg-stat-lbl">Snitt<br>margin</div>
-      </div>
-      <div class="marg-stat">
-        <div class="marg-stat-num" style="font-size:14px;font-weight:800;line-height:1.2;display:flex;align-items:center;justify-content:center;min-height:22px;">${esc(bestName)}</div>
-        <div class="marg-stat-lbl">Beste rett</div>
-      </div>
-    </div>
+    <div class="speedo" id="speedo">${speedoHtml()}</div>
     <div class="marg-toggle-wrap">
       <div class="marg-toggle">
         <button class="marg-toggle-btn ${marginSort === 'kr' ? 'active' : ''}" onclick="setMarginSort('kr')">Kroner</button>
@@ -5145,6 +5237,7 @@ function renderMargin(animate) {
   `;
 
   // Animer barene sekvensielt etter at DOM er rendret
+  requestAnimationFrame(() => requestAnimationFrame(() => updateSpeedoNeedle()));
   if (animate) {
     requestAnimationFrame(() => animateMarginBars());
   } else {
