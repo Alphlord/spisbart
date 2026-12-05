@@ -5156,6 +5156,53 @@ function speedoHtml() {
     <button class="speedo-chip ${speedoShowBE ? 'on' : ''}" style="width:100%;margin-top:10px;" onclick="toggleSpeedoBE()">Hva må jeg omsette for å gå i null?</button>
     ${speedoShowBE ? beHtml(c) : ''}`;
 }
+// Nullpunktdiagram: omsetning mot kostnader. Rødt felt = tap, grønt felt = overskudd; krysset er nullpunktet.
+function beChart(c, b) {
+  if (!(b.be > 0)) return '';
+  const v = b.v, fixed = b.fixed, be = b.be, rev = c.revenue;
+  const xmax = Math.max(be * 2, rev * 1.2);
+  const X0 = 12, X1 = 288, YT = 16, YB = 150;
+  const sx = (x) => X0 + (X1 - X0) * x / xmax;
+  const sy = (y) => YB - (YB - YT) * y / xmax;
+  const costAt = (x) => fixed + v * x;
+  const f = (n) => n.toFixed(1);
+  const pt = (x, y) => f(sx(x)) + ',' + f(sy(y));
+  const loss = [pt(0, 0), pt(be, be), pt(0, fixed)].join(' ');
+  const gain = [pt(be, be), pt(xmax, xmax), pt(xmax, costAt(xmax))].join(' ');
+  const clamp = (x) => Math.max(34, Math.min(266, x));
+  const bx = sx(be), by = sy(be);
+  let me = '';
+  if (rev > 0 && rev <= xmax) {
+    const mx = sx(rev), my = sy(rev), ok = rev >= be;
+    const col = ok ? '#2E7D32' : '#D64545';
+    me = `<line x1="${f(mx)}" y1="${f(YB)}" x2="${f(mx)}" y2="${f(my)}" stroke="${col}" stroke-width="1.2" stroke-dasharray="3 2"/>
+      <circle cx="${f(mx)}" cy="${f(my)}" r="4" fill="${col}" stroke="#fff" stroke-width="1.5"/>
+      <text x="${f(clamp(mx))}" y="10" font-size="9" font-weight="700" fill="${col}" text-anchor="middle">Du er her</text>`;
+  }
+  const lossLbl = be > 0 ? `<text x="${f(sx(be * 0.34))}" y="${f(sy(be * 0.34) + 20)}" font-size="9" font-weight="700" fill="#D64545" text-anchor="middle">Tap</text>` : '';
+  const gainLbl = `<text x="${f(sx(be + (xmax - be) * 0.55))}" y="${f(sy(be + (xmax - be) * 0.55) + 24)}" font-size="9" font-weight="700" fill="#2E7D32" text-anchor="middle">Overskudd</text>`;
+  const svg = `<svg viewBox="0 0 300 186" role="img" aria-label="Nullpunktdiagram: omsetning mot kostnader" style="max-width:100%;">
+    <polygon points="${loss}" fill="#D64545" fill-opacity=".16"/>
+    <polygon points="${gain}" fill="#2E7D32" fill-opacity=".18"/>
+    <line x1="${X0}" y1="${YB}" x2="${X1}" y2="${YB}" stroke="#bbb" stroke-width="1"/>
+    <line x1="${X0}" y1="${YT}" x2="${X0}" y2="${YB}" stroke="#bbb" stroke-width="1"/>
+    <line x1="${f(sx(0))}" y1="${f(sy(fixed))}" x2="${f(sx(xmax))}" y2="${f(sy(fixed))}" stroke="#E8730C" stroke-width="1.3" stroke-dasharray="4 3"/>
+    <line x1="${f(sx(0))}" y1="${f(sy(0))}" x2="${f(sx(xmax))}" y2="${f(sy(xmax))}" stroke="#2E7D32" stroke-width="2.4" stroke-linecap="round"/>
+    <line x1="${f(sx(0))}" y1="${f(sy(fixed))}" x2="${f(sx(xmax))}" y2="${f(sy(costAt(xmax)))}" stroke="#D64545" stroke-width="2.4" stroke-linecap="round"/>
+    ${lossLbl}${gainLbl}
+    <line x1="${f(bx)}" y1="${f(YB)}" x2="${f(bx)}" y2="${f(by)}" stroke="#222" stroke-width="1" stroke-dasharray="2 2"/>
+    <circle cx="${f(bx)}" cy="${f(by)}" r="5" fill="#222" stroke="#fff" stroke-width="2"/>
+    ${me}
+    <text x="${f(clamp(bx))}" y="164" font-size="9" font-weight="700" fill="#222" text-anchor="middle">Nullpunkt</text>
+    <text x="${f(clamp(bx))}" y="175" font-size="9" fill="#222" text-anchor="middle">${formatKr(Math.round(be))}</text>
+    <text x="${X1}" y="184" font-size="7.5" fill="#888" text-anchor="end">omsetning ${c.P.pr} →</text>
+  </svg>`;
+  const lg = (col, t, dash) => `<span style="display:inline-flex;align-items:center;gap:5px;margin:2px 10px 2px 0;"><i style="display:inline-block;width:16px;height:0;border-top:3px ${dash ? 'dashed' : 'solid'} ${col};"></i>${t}</span>`;
+  return `<div style="margin-top:10px;">${svg}
+    <div style="font-size:11px;color:var(--muted);line-height:1.4;margin-top:2px;">${lg('#2E7D32', 'Omsetning')}${lg('#D64545', 'Alle kostnader')}${lg('#E8730C', 'Faste kostnader', true)}</div>
+    <div class="speedo-note" style="margin-top:4px;">Til venstre for krysset dekker ikke omsetningen kostnadene. Til høyre for krysset tjener du penger.</div>
+  </div>`;
+}
 function beHtml(c) {
   const b = speedoBreakEven(c);
   if (!b) return `<div class="speedo-note" style="margin-top:8px;">Registrer utgiftene dine under Fortjeneste først.</div>`;
@@ -5166,6 +5213,7 @@ function beHtml(c) {
     <div class="speedo-pct" style="color:var(--v);margin:2px 0 4px;">${formatKr(Math.round(b.be))} <span style="font-size:15px;font-weight:700;">${c.P.pr}</span></div>
     <div style="font-size:12px;color:var(--text);line-height:1.5;">${k('dag')} pr. dag · ${k('uke')} pr. uke · ${k('mnd')} pr. måned</div>
     ${diff !== null ? `<div style="font-size:12px;margin-top:6px;font-weight:700;color:${diff >= 0 ? '#2E7D32' : '#D64545'};">${diff >= 0 ? 'Du er ' + formatKr(Math.round(diff)) + ' over' : 'Du mangler ' + formatKr(Math.round(-diff))} ${c.P.pr}</div>` : ''}
+    ${beChart(c, b)}
     <div class="speedo-note">Faste kostnader ${formatKr(Math.round(b.fixed))} ${c.P.pr}. Råvarekosten regnes som ${Math.round(b.v * 100)} % av omsetningen, siden den følger salget.</div>
   </div>`;
 }
