@@ -9217,11 +9217,11 @@ async function seedDemoData() {
 };
 
   account = {
-    company: 'Arkadia',
-    domain:  'arkadia',
+    company: 'Kafedemo',
+    domain:  'kafedemo',
     name:    'Leder',
     phone:   '+47 900 00 000',
-    email:   'bestilling@arkadia.no',
+    email:   'bestilling@kafedemo.no',
     address: 'Eidsvoll stasjon\n2080 Eidsvoll'
   };
 
@@ -9249,6 +9249,11 @@ async function seedDemoData() {
 // ─── INIT ───
 (async () => {
   await loadData();
+  // Demokontoen het tidligere «Arkadia»: gi allerede lagret demodata nytt navn
+  if (account && account.company === 'Arkadia' && account.domain === 'arkadia') {
+    account.company = 'Kafedemo'; account.domain = 'kafedemo'; account.email = 'bestilling@kafedemo.no';
+    await saveData();
+  }
   // Behold demodata i tom app for nå (onboarding-runden er klar, men ikke aktivert).
   // Når demodata skal fjernes senere: bytt seedDemoData()-kallet med startOnboarding()
   // og hopp over showScreen('screen-home') når appen er tom.
