@@ -5068,16 +5068,24 @@ function computeMarginRows() {
 // (omsetning regnet ut fra råvarekost med 30 % varekost, normalt i serveringsbransjen).
 const SPEEDO_MIN = -10, SPEEDO_MAX = 20;      // % resultatmargin ytterst til venstre / høyre
 const BRANSJE_VAREKOST = 0.30;
+// Periode: kostnadene i Fortjeneste er månedstall. costF = månedstall → periode, revF = ukeomsetning (lagret) → periode.
+const SPEEDO_PERIODS = {
+  dag: { label: 'Dag', unit: 'dag', pr: 'pr. dag', costF: 12 / 365, revF: 1 / 7 },
+  uke: { label: 'Uke', unit: 'uke', pr: 'pr. uke', costF: 12 / 52, revF: 1 },
+  mnd: { label: 'Måned', unit: 'måned', pr: 'pr. måned', costF: 1, revF: 52 / 12 }
+};
+function speedoPeriod() { return SPEEDO_PERIODS[profitData.speedoPeriode] ? profitData.speedoPeriode : 'uke'; }
 function speedoCalc() {
-  const weekFactor = 12 / 52;
+  const P = SPEEDO_PERIODS[speedoPeriod()];
+  const weekFactor = P.costF;
   const costs = PROFIT_COST_FIELDS.reduce((sum, f) => sum + (profitData[f.key] || 0), 0) * weekFactor;
   const raavareWeek = (profitData.raavare || 0) * weekFactor;
-  const own = profitData.ukeOmsetning || 0;
+  const own = (profitData.ukeOmsetning || 0) * P.revF;
   const mode = (profitData.omsetningModus === 'egen' && own > 0) ? 'egen' : 'bransje';
   const revenue = mode === 'egen' ? own : (raavareWeek > 0 ? raavareWeek / BRANSJE_VAREKOST : 0);
   const profit = revenue - costs;
   const margin = revenue > 0 ? (profit / revenue) * 100 : null;
-  return { costs, revenue, profit, margin, mode, hasCosts: costs > 0 };
+  return { costs, revenue, profit, margin, mode, own, P, hasCosts: costs > 0 };
 }
 function speedoPos(c) {
   if (c.margin === null || !c.hasCosts) return 0;
@@ -5112,21 +5120,22 @@ function speedoHtml() {
     valHtml = `<div class="speedo-pct" style="color:var(--muted);">–</div>
       <div class="speedo-sub">Registrer utgiftene dine under <a href="#" onclick="openProfitScreen();return false;" style="color:var(--v);font-weight:700;">Fortjeneste</a> for å se hvor du ligger.</div>`;
   } else if (c.margin === null) {
-    valHtml = `<div class="speedo-pct" style="color:var(--muted);">–</div><div class="speedo-sub">Skriv inn omsetning for en uke under, eller legg inn råvarekost for bransjestandard.</div>`;
+    valHtml = `<div class="speedo-pct" style="color:var(--muted);">–</div><div class="speedo-sub">Skriv inn omsetning under, eller legg inn råvarekost for bransjestandard.</div>`;
   } else {
     const col = c.margin < 0 ? '#D64545' : c.margin < 5 ? '#E8730C' : '#2E7D32';
     valHtml = `<div class="speedo-pct" style="color:${col};">${c.margin >= 0 ? '+' : '−'}${Math.abs(Math.round(c.margin))}%</div>
-      <div class="speedo-sub">${c.profit >= 0 ? 'Overskudd' : 'Underskudd'} ${formatKr(Math.round(Math.abs(c.profit)))} pr. uke · kostnader ${formatKr(Math.round(c.costs))}</div>`;
+      <div class="speedo-sub">${c.profit >= 0 ? 'Overskudd' : 'Underskudd'} ${formatKr(Math.round(Math.abs(c.profit)))} ${c.P.pr} · kostnader ${formatKr(Math.round(c.costs))}</div>`;
   }
-  const own = profitData.ukeOmsetning || '';
+  const own = c.own > 0 ? Math.round(c.own) : '';
   const bransjeOn = c.mode === 'bransje';
   const note = bransjeOn
-    ? `Bransjestandard: omsetningen regnes ut fra råvarekosten din med ${Math.round(BRANSJE_VAREKOST * 100)} % varekost, normalt i serveringsbransjen${c.revenue > 0 ? ` (≈ ${formatKr(Math.round(c.revenue))} pr. uke)` : ''}.`
-    : 'Kostnadene er månedstallene fra Fortjeneste omregnet til én uke.';
+    ? `Bransjestandard: omsetningen regnes ut fra råvarekosten din med ${Math.round(BRANSJE_VAREKOST * 100)} % varekost, normalt i serveringsbransjen${c.revenue > 0 ? ` (≈ ${formatKr(Math.round(c.revenue))} ${c.P.pr})` : ''}.`
+    : `Kostnadene er månedstallene fra Fortjeneste${c.P.unit === 'måned' ? '' : ' omregnet til én ' + c.P.unit}.`;
   return `${svg}
     <div class="speedo-val">${valHtml}</div>
+    <div class="marg-toggle-wrap" style="padding:12px 0 0;"><div class="marg-toggle">${Object.entries(SPEEDO_PERIODS).map(([k, v]) => `<button class="marg-toggle-btn ${speedoPeriod() === k ? 'active' : ''}" onclick="setSpeedoPeriode('${k}')">${v.label}</button>`).join('')}</div></div>
     <div class="speedo-in">
-      <label for="speedo-rev">Omsetning, 1 uke</label>
+      <label for="speedo-rev">Omsetning, 1 ${c.P.unit}</label>
       <input id="speedo-rev" type="number" lang="en" inputmode="decimal" placeholder="kr" value="${bransjeOn ? '' : own}" onfocus="this.select()" onchange="setUkeOmsetning(this.valueAsNumber)">
       <button class="speedo-chip ${bransjeOn ? 'on' : ''}" onclick="setBransjeStandard()">Bransjestandard</button>
     </div>
@@ -5143,9 +5152,14 @@ function refreshSpeedo() {
   el.innerHTML = speedoHtml();
   requestAnimationFrame(() => requestAnimationFrame(updateSpeedoNeedle));
 }
+function setSpeedoPeriode(k) {
+  if (!SPEEDO_PERIODS[k]) return;
+  profitData.speedoPeriode = k;
+  saveData(); refreshSpeedo();
+}
 function setUkeOmsetning(val) {
   if (isNaN(val) || val <= 0) { profitData.ukeOmsetning = 0; profitData.omsetningModus = 'bransje'; }
-  else { profitData.ukeOmsetning = val; profitData.omsetningModus = 'egen'; }
+  else { profitData.ukeOmsetning = val / SPEEDO_PERIODS[speedoPeriod()].revF; profitData.omsetningModus = 'egen'; }
   saveData(); refreshSpeedo();
 }
 function setBransjeStandard() {
