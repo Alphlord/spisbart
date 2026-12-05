@@ -5087,6 +5087,19 @@ function speedoCalc() {
   const margin = revenue > 0 ? (profit / revenue) * 100 : null;
   return { costs, revenue, profit, margin, mode, own, P, hasCosts: costs > 0 };
 }
+// Omsetning som skal til for å gå i null: faste kostnader / (1 − andel råvarekost av omsetning).
+// Råvarekosten følger salget, så den regnes som en andel (bransjestandard 30 %, eller din egen andel hvis du har lagt inn omsetning).
+let speedoShowBE = false;
+function speedoBreakEven(c) {
+  if (!c.hasCosts) return null;
+  const P = c.P;
+  const raav = (profitData.raavare || 0) * P.costF;
+  const fixed = c.costs - raav;
+  let v = BRANSJE_VAREKOST;
+  if (c.mode === 'egen' && c.revenue > 0 && raav > 0) v = Math.min(0.9, raav / c.revenue);
+  const be = fixed / (1 - v);
+  return { be, v, fixed };
+}
 function speedoPos(c) {
   if (c.margin === null || !c.hasCosts) return 0;
   return Math.max(0, Math.min(1, (c.margin - SPEEDO_MIN) / (SPEEDO_MAX - SPEEDO_MIN)));
@@ -5139,8 +5152,24 @@ function speedoHtml() {
       <input id="speedo-rev" type="number" lang="en" inputmode="decimal" placeholder="kr" value="${bransjeOn ? (c.revenue > 0 ? Math.round(c.revenue) : '') : own}" ${bransjeOn ? 'style="color:var(--muted);"' : ''} onfocus="this.select()" onchange="setUkeOmsetning(this.valueAsNumber)">
       <button class="speedo-chip ${bransjeOn ? 'on' : ''}" onclick="setBransjeStandard()">Bransjestandard</button>
     </div>
-    <div class="speedo-note">${note}</div>`;
+    <div class="speedo-note">${note}</div>
+    <button class="speedo-chip ${speedoShowBE ? 'on' : ''}" style="width:100%;margin-top:10px;" onclick="toggleSpeedoBE()">Hva må jeg omsette for å gå i null?</button>
+    ${speedoShowBE ? beHtml(c) : ''}`;
 }
+function beHtml(c) {
+  const b = speedoBreakEven(c);
+  if (!b) return `<div class="speedo-note" style="margin-top:8px;">Registrer utgiftene dine under Fortjeneste først.</div>`;
+  const k = (key) => formatKr(Math.round(b.be * SPEEDO_PERIODS[key].costF / c.P.costF));
+  const diff = c.revenue > 0 ? c.revenue - b.be : null;
+  return `<div style="margin-top:8px;background:#fff;border-radius:12px;padding:12px;">
+    <div style="font-size:12px;color:var(--muted);">For å gå i null må du omsette</div>
+    <div class="speedo-pct" style="color:var(--v);margin:2px 0 4px;">${formatKr(Math.round(b.be))} <span style="font-size:15px;font-weight:700;">${c.P.pr}</span></div>
+    <div style="font-size:12px;color:var(--text);line-height:1.5;">${k('dag')} pr. dag · ${k('uke')} pr. uke · ${k('mnd')} pr. måned</div>
+    ${diff !== null ? `<div style="font-size:12px;margin-top:6px;font-weight:700;color:${diff >= 0 ? '#2E7D32' : '#D64545'};">${diff >= 0 ? 'Du er ' + formatKr(Math.round(diff)) + ' over' : 'Du mangler ' + formatKr(Math.round(-diff))} ${c.P.pr}</div>` : ''}
+    <div class="speedo-note">Faste kostnader ${formatKr(Math.round(b.fixed))} ${c.P.pr}. Råvarekosten regnes som ${Math.round(b.v * 100)} % av omsetningen, siden den følger salget.</div>
+  </div>`;
+}
+function toggleSpeedoBE() { speedoShowBE = !speedoShowBE; refreshSpeedo(); }
 function updateSpeedoNeedle() {
   const n = document.getElementById('speedo-needle');
   if (!n) return;
