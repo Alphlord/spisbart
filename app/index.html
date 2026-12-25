@@ -471,11 +471,12 @@ function frameFor(k) {
   if (!S.frames[k]) { var mo = modByKey(k), f = h('iframe', { class: 'mod', title: mo.name, src: S.mode === 'demo' ? mo.demo + (k === 'vakt' ? '&som=' + ({ skiftleder: 'skift', ansatt: 'ansatt' }[S.me.role] || 'leder') : '') : mo.live, hidden: true }); $('#mods').appendChild(f); S.frames[k] = f; }
   return S.frames[k];
 }
-function frameForBar() {
-  if (!S.frames['automat:bar']) { var f = h('iframe', { class: 'mod', title: 'Bar', src: S.mode === 'demo' ? '../automat/bar.html?demo=1&embed=1' : '../automat/bar.html?embed=1', hidden: true }); $('#mods').appendChild(f); S.frames['automat:bar'] = f; }
-  return S.frames['automat:bar'];
+function frameForAvd(a) {
+  var key = 'automat:' + a, file = a === 'bar' ? 'bar.html' : 'kafe.html';
+  if (!S.frames[key]) { var f = h('iframe', { class: 'mod', title: a === 'bar' ? 'Bar' : 'Kafé', src: '../automat/' + file + (S.mode === 'demo' ? '?demo=1&embed=1' : '?embed=1'), hidden: true }); $('#mods').appendChild(f); S.frames[key] = f; }
+  return S.frames[key];
 }
-function frameShown(k) { if (k === 'automat') return S.tab === 'automat' && visible('automat') && S.avdTab === 'kjokken'; if (k === 'automat:bar') return S.tab === 'automat' && visible('automat') && S.avdTab === 'bar'; return S.tab === k && visible(k); }
+function frameShown(k) { if (k === 'automat') return S.tab === 'automat' && visible('automat') && S.avdTab === 'kjokken'; if (k.indexOf('automat:') === 0) return S.tab === 'automat' && visible('automat') && S.avdTab === k.slice(8); return S.tab === k && visible(k); }
 function layoutFrames() {
   var hh = $('#top').getBoundingClientRect().height + ($('#demoBar').hidden ? 0 : $('#demoBar').getBoundingClientRect().height);
   Object.keys(S.frames).forEach(function (k) { var f = S.frames[k]; var tp = Math.max(0, Math.round($('#top').getBoundingClientRect().bottom)); f.style.top = tp + 'px'; f.style.height = Math.max(200, window.innerHeight - tp) + 'px'; f.hidden = !frameShown(k); });
@@ -492,7 +493,7 @@ function render() {
   right.appendChild(h('span', { class: 'small muted', style: 'align-self:center' }, S.me ? roleName(S.me.role) : ''));
   if (S.mode === 'live') right.appendChild(h('button', { class: 'btn alt small', type: 'button', onclick: logout }, 'Logg ut'));
   if (S.tab === 'styr' || !visible(S.tab)) { S.tab = 'styr'; $('#app').hidden = false; if (seesDrift()) viewStyr(root); else add(root, h('p', { class: 'muted', style: 'margin:24px' }, 'Ingen moduler er slått på for deg ennå. Be lederen slå på Husk.')); }
-  else if (S.tab === 'automat') { automatBar(); if (S.avdTab === 'kjokken') { $('#app').hidden = true; frameFor('automat'); } else if (S.avdTab === 'bar') { $('#app').hidden = true; frameForBar(); } else { $('#app').hidden = false; viewAvd(root); } }
+  else if (S.tab === 'automat') { automatBar(); if (S.avdTab === 'kjokken') { $('#app').hidden = true; frameFor('automat'); } else if (S.avdTab === 'bar' || S.avdTab === 'kafe') { $('#app').hidden = true; frameForAvd(S.avdTab); } else { $('#app').hidden = false; viewAvd(root); } }
   else { $('#app').hidden = true; frameFor(S.tab); }
   if (S.tab !== 'automat') { $('#subnav').hidden = true; clear($('#subnav')); }
   layoutFrames();
