@@ -798,6 +798,9 @@ html.spis .logo-sqs{display:none}
 html.spis .logo-text{color:var(--sx-fg)!important}html.spis .logo-sub{color:var(--sx-muted)!important}
 html.spis .hdr-btn,html.spis .home2-btn{background:var(--sx-band)!important;border:1px solid var(--sx-line)!important;color:var(--sx-fg)!important}
 @media (min-width:1000px){html.spis .app-header,html.spis .home2-logobar{display:none!important}}
+/* ingen logo/«Beregnemaskin»-felt i Spisbart-appen: bare knappene blir igjen på smal skjerm */
+html.spis .app-header .logo-area,html.spis .home2-logobar .logo-row,html.spis .home2-logobar .logo-area{display:none}
+html.spis .app-header,html.spis .home2-logobar{justify-content:flex-end;padding-top:8px;padding-bottom:8px}
 html.spis .list-bar,html.spis .detail-bar{background:var(--sx-bg)!important;border-bottom:1px solid var(--sx-line);border-left:6px solid var(--sx-c)}
 html.spis .list-title{color:var(--sx-fg)!important;font-size:22px;letter-spacing:.02em}
 html.spis .list-bar *,html.spis .detail-bar *{color:inherit}
