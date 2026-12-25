@@ -102,6 +102,7 @@ function go(name) {
   if (name === 'more') renderMore();
 }
 $$('#tabs button[data-go]').forEach(function (b) { b.addEventListener('click', function () { go(b.dataset.go); }); });
+window.addEventListener('message', function (ev) { var d = ev.data; if (ev.origin !== location.origin || !d || d.spisbart !== 'goto' || !S.org) return; if (d.to === 'frister') { S.mod = 'frister'; go('mod'); } else if (TABS.indexOf(d.to) >= 0) go(d.to); });
 if ($('#fristNav')) $('#fristNav').addEventListener('click', function () { S.mod = 'frister'; go('mod'); });
 
 /* ---------- dialog ---------- */
