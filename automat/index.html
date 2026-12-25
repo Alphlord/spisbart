@@ -885,7 +885,7 @@ html.spis .dash-list,html.spis .dash-card,html.spis .dash-list-box{background:va
       <span class="sidebar-dot" style="background:#5C7A39;"></span> Meny
     </button>
     <button class="sidebar-item satt-el" id="nav-satt" onclick="openSattMeny()">
-      <span class="sidebar-dot" style="background:#6B3FA0;"></span> Selskapspakker
+      <span class="sidebar-dot" style="background:#6B3FA0;"></span> Event
     </button>
     <div class="sidebar-section-lbl">Mer</div>
     <button class="sidebar-item" id="nav-konto" onclick="openAccountScreen()">
@@ -996,8 +996,8 @@ html.spis .dash-list,html.spis .dash-card,html.spis .dash-list-box{background:va
         </button>
         <button class="home2-band b-satt satt-el" onclick="openSattMeny()">
           <div class="home2-band-txt">
-            <div class="home2-band-title">Selskapspakker</div>
-            <div class="home2-band-sub">Forhåndspakker med pris per person</div>
+            <div class="home2-band-title">Event</div>
+            <div class="home2-band-sub">Planlegg og kalkuler arrangement</div>
           </div>
           <div class="home2-band-arrow">›</div>
         </button>
@@ -2057,7 +2057,8 @@ window.pubSummary = async function(){
   try {
     if (!window.__summarySink) return;
     var out = products.filter(function(p){ return !isBase(p); }).map(function(p){ var c = computePricing(p); var r2 = function(x){ return Math.round(x * 100) / 100; };
-      return { id: p.id, navn: p.name, kost: r2(c.adjusted), pris: r2(c.ink), eks: r2(c.eks), alg: p.allergens || [] }; });
+      var raa = {}; try { expandProductRaws(p, 1).forEach(function(x){ var k = x.name + '|' + x.useUnit; var o = raa[k] || (raa[k] = { n: x.name, q: 0, u: x.useUnit, pq: x.packQty, pu: x.packUnit }); o.q += x.qty; }); } catch(e) {}
+      return { id: p.id, navn: p.name, kost: r2(c.adjusted), pris: r2(c.ink), eks: r2(c.eks), alg: p.allergens || [], raa: Object.keys(raa).map(function(k){ var o = raa[k]; o.q = Math.round(o.q * 1000) / 1000; return o; }) }; });
     await window.__summarySink(JSON.stringify(out));
   } catch(e) {}
 };
