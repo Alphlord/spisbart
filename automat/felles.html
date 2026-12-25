@@ -76,18 +76,28 @@ var q=new URLSearchParams(location.search),sb=window.supabase?window.supabase.cr
 var TOOLS=['margin','svinn','bestilling','allergener'];
 var AVDN={kjokken:'Kjøkken',bar:'Bar',kafe:'Kafé',restaurant:'Restaurant'};
 var ALG=['gluten','skalldyr','egg','fisk','peanøtter','soya','melk','nøtter','selleri','sennep','sesamfrø','svoveldioksid/sulfitt','lupin','bløtdyr'];
-var S={org:null,err:null,loaded:false,vare:[],lev:[],bar:{drinker:[],tell:[],set:{}},kafe:{prod:[],kombo:[],svinn:[],set:{}},tool:TOOLS.indexOf(q.get('verktoy'))>=0?q.get('verktoy'):'margin',avd:q.get('avd')||'alle',orderQty:{},demo:q.get('demo')==='1',view:'hjem',svTab:'oversikt'};
-var APP=!q.get('verktoy')&&['bar','kafe','restaurant','alle'].indexOf(q.get('avd'))>=0;
-S.avds=(q.get('avds')||'').split(',').filter(Boolean);
-function resetData(){S.rest={meny:[],set:{}};S.kj=[];S.vare=[];S.lev=[];S.bar={drinker:[],tell:[],set:{}};S.kafe={prod:[],kombo:[],svinn:[],set:{}}}
+var S={org:null,err:null,loaded:false,vare:[],lev:[],tool:TOOLS.indexOf(q.get('verktoy'))>=0?q.get('verktoy'):'margin',avd:q.get('avd')||'alle',orderQty:{},demo:q.get('demo')==='1',view:'hjem',svTab:'oversikt'};
+S.types={};(q.get('inst')||'kjokken:kjokken,bar:bar,kafe:kafe,restaurant:restaurant').split(',').forEach(function(x){var p=x.split(':');if(p[0]&&p[1])S.types[p[0]]=p[1]});
+S.names={};try{S.names=JSON.parse(q.get('navn')||'{}')||{}}catch(e){}
+S.avds=Object.keys(S.types);S.type=S.avd==='alle'?'alle':S.types[S.avd];
+function NAME(id){return S.names[id]||AVDN[S.types[id]]||id}
+var APP=!q.get('verktoy')&&!!S.type&&S.type!=='kjokken';
+function resetData(){S.vare=[];S.lev=[];S.bar={drinker:[],tell:[],sets:{}};S.kafe={prod:[],kombo:[],svinn:[],sets:{}};S.rest={meny:[],sets:{}};S.kj=[]}
+function tag(arr,id){return (arr||[]).map(function(x){return Object.assign({},x,{_i:id})})}
+function idsOf(t){return S.avds.filter(function(i){return S.types[i]===t})}
+function demoKey(id,t){return id===t?t+'-demo-v1':id+'-demo-v1'}
 async function load(){
   resetData();S.err=null;
   if(S.demo){
-    if(!lsGet('bar-demo-v1',null)||!lsGet('kafe-demo-v1',null)){await new Promise(function(res){var n=0;['bar','kafe'].forEach(function(x){var f=document.createElement('iframe');f.style.cssText='position:absolute;width:0;height:0;border:0';f.src=x+'.html?demo=1&embed=1';f.onload=function(){if(++n===2)setTimeout(res,300)};document.body.appendChild(f)});setTimeout(res,4000)})}
-    var b=lsGet('bar-demo-v1',null),k=lsGet('kafe-demo-v1',null),seen={};
-    [b,k].forEach(function(d){if(!d)return;(d.vare||[]).concat(d.felles||[]).forEach(function(r){if(!seen[r.id]){seen[r.id]=1;S.vare.push({id:r.id,navn:r.data.name,leverandor_id:null,avdelinger:r.avdelinger||[],data:r.data})}})});
-    if(b){S.bar.drinker=b.drinker||[];S.bar.tell=b.tell||[];S.bar.set=b.set||{}}if(k){S.kafe.prod=k.prod||[];S.kafe.kombo=k.kombo||[];S.kafe.svinn=k.svinn||[];S.kafe.set=k.set||{}}
-    S.rest=lsGet('restaurant-demo-v1',null)||{meny:[],set:{}};S.kj=lsGet('kjokken-sammendrag-v1',[])||[];
+    var need=idsOf('bar').concat(idsOf('kafe')).filter(function(id){return !lsGet(demoKey(id,S.types[id]),null)});
+    if(need.length){await new Promise(function(res){var n=0;need.forEach(function(id){var f=document.createElement('iframe');f.style.cssText='position:absolute;width:0;height:0;border:0';f.src=S.types[id]+'.html?demo=1&embed=1&avd='+id;f.onload=function(){if(++n===need.length)setTimeout(res,300)};document.body.appendChild(f)});setTimeout(res,4000)})}
+    var seen={};
+    idsOf('bar').concat(idsOf('kafe')).forEach(function(id){var d=lsGet(demoKey(id,S.types[id]),null);if(!d)return;
+      (d.vare||[]).concat(d.felles||[]).forEach(function(r){if(!seen[r.id]){seen[r.id]=1;S.vare.push({id:r.id,navn:r.data.name,leverandor_id:null,avdelinger:r.avdelinger||[],data:r.data})}});
+      if(S.types[id]==='bar'){S.bar.drinker=S.bar.drinker.concat(tag(d.drinker,id));S.bar.tell=S.bar.tell.concat(tag(d.tell,id));S.bar.sets[id]=d.set||{}}
+      else{S.kafe.prod=S.kafe.prod.concat(tag(d.prod,id));S.kafe.kombo=S.kafe.kombo.concat(tag(d.kombo,id));S.kafe.svinn=S.kafe.svinn.concat(tag(d.svinn,id));S.kafe.sets[id]=d.set||{}}});
+    idsOf('restaurant').forEach(function(id){var d=lsGet(demoKey(id,'restaurant'),null)||{meny:[],set:{}};S.rest.meny=S.rest.meny.concat(tag(d.meny,id));S.rest.sets[id]=d.set||{}});
+    S.kj=tag(lsGet('kjokken-sammendrag-v1',[])||[],idsOf('kjokken')[0]||'kjokken');
     S.loaded=true;return}
   try{
     if(!sb)throw new Error('Fikk ikke kontakt med tjenesten.');
@@ -95,10 +105,14 @@ async function load(){
     var uid=ss.data.session.user.id,mm=await sb.from('members').select('org_id,role').eq('user_id',uid).in('role',['eier','leder']);
     if(mm.error||!mm.data||!mm.data.length)throw new Error('Bare eier og leder har tilgang.');
     var pick=lsGet('ikmat-org',null),m=mm.data.filter(function(x){return x.org_id===pick})[0]||mm.data[0];S.org=m.org_id;
-    var r=await Promise.all([sb.from('am_vare').select('id,navn,leverandor_id,avdelinger,data,sort').eq('org_id',S.org).order('sort'),sb.from('am_leverandor').select('id,navn,data').eq('org_id',S.org).order('sort'),sb.from('am_store').select('key,value').eq('org_id',S.org).or('key.like.bar/%,key.like.kafe/%,key.like.restaurant/%,key.eq.kjokken/sammendrag')]);
+    var r=await Promise.all([sb.from('am_vare').select('id,navn,leverandor_id,avdelinger,data,sort').eq('org_id',S.org).order('sort'),sb.from('am_leverandor').select('id,navn,data').eq('org_id',S.org).order('sort'),sb.from('am_store').select('key,value').eq('org_id',S.org).or(S.avds.map(function(id){return S.types[id]==='kjokken'?'key.eq.'+id+'/sammendrag':'key.like.'+id+'/%'}).join(','))]);
     for(var i=0;i<3;i++)if(r[i].error)throw r[i].error;
     S.vare=r[0].data;S.lev=r[1].data;
-    r[2].data.forEach(function(x){try{var v=JSON.parse(x.value);if(x.key==='bar/drinker')S.bar.drinker=v;else if(x.key==='bar/tellinger')S.bar.tell=v;else if(x.key==='bar/innstillinger')S.bar.set=v;else if(x.key==='kafe/produkter')S.kafe.prod=v;else if(x.key==='kafe/kombinasjoner')S.kafe.kombo=v;else if(x.key==='kafe/svinn')S.kafe.svinn=v;else if(x.key==='kafe/innstillinger')S.kafe.set=v;else if(x.key==='restaurant/meny')S.rest.meny=v;else if(x.key==='restaurant/innstillinger')S.rest.set=v;else if(x.key==='kjokken/sammendrag')S.kj=v}catch(e){}});
+    r[2].data.forEach(function(x){try{var v=JSON.parse(x.value),sl=x.key.indexOf('/'),id=x.key.slice(0,sl),k=x.key.slice(sl+1),t=S.types[id];
+      if(t==='bar'){if(k==='drinker')S.bar.drinker=S.bar.drinker.concat(tag(v,id));else if(k==='tellinger')S.bar.tell=S.bar.tell.concat(tag(v,id));else if(k==='innstillinger')S.bar.sets[id]=v}
+      else if(t==='kafe'){if(k==='produkter')S.kafe.prod=S.kafe.prod.concat(tag(v,id));else if(k==='kombinasjoner')S.kafe.kombo=S.kafe.kombo.concat(tag(v,id));else if(k==='svinn')S.kafe.svinn=S.kafe.svinn.concat(tag(v,id));else if(k==='innstillinger')S.kafe.sets[id]=v}
+      else if(t==='restaurant'){if(k==='meny')S.rest.meny=S.rest.meny.concat(tag(v,id));else if(k==='innstillinger')S.rest.sets[id]=v}
+      else if(t==='kjokken'&&k==='sammendrag')S.kj=S.kj.concat(tag(v,id))}catch(e){}});
     S.loaded=true;
   }catch(e){S.err=e.message||String(e)}
 }
@@ -112,25 +126,25 @@ function baseOf(v){var x=+v.packQty,u=v.packUnit;if(!(x>0))return null;
 function lineCost(l){var v=vareOf(l.vareId);if(!v||!(v.packPrice>0))return null;var b=baseOf(v);if(!b)return null;var qty=+l.qty||0,u=l.unit;if(u==='cl'){u='ml';qty*=10}if(b.u!==u)return null;return v.packPrice/b.q*qty}
 function costOf(lines){var s=0;for(var i=0;i<lines.length;i++){var c=lineCost(lines[i]);if(c==null)return null;s+=c}return s}
 function items(){var out=[];
-  S.bar.drinker.forEach(function(d){if(d.off)return;out.push({avd:'bar',id:d.id,navn:d.name,type:d.type,pris:d.price,mva:d.mva==null?25:d.mva,lines:d.lines,mal:S.bar.set.mal||22})});
-  S.kafe.prod.forEach(function(p){out.push({avd:'kafe',id:p.id,navn:p.name,type:p.type,pris:p.price,mva:p.mva==null?25:p.mva,lines:p.lines,mal:S.kafe.set.mal||28})});
-  S.kafe.kombo.forEach(function(k){var s=0,miss=false;k.items.forEach(function(i){var p=S.kafe.prod.filter(function(x){return x.id===i.prodId})[0];var c=p?costOf(p.lines):null;if(c==null)miss=true;else s+=c*i.qty});out.push({avd:'kafe',id:k.id,navn:k.name,type:'kombo',pris:k.price,mva:k.mva==null?25:k.mva,lines:null,kost:miss?null:s,mal:S.kafe.set.mal||28})});
+  S.bar.drinker.forEach(function(d){if(d.off)return;out.push({avd:d._i,id:d.id,navn:d.name,type:d.type,pris:d.price,mva:d.mva==null?25:d.mva,lines:d.lines,mal:(S.bar.sets[d._i]||{}).mal||22})});
+  S.kafe.prod.forEach(function(p){out.push({avd:p._i,id:p.id,navn:p.name,type:p.type,pris:p.price,mva:p.mva==null?25:p.mva,lines:p.lines,mal:(S.kafe.sets[p._i]||{}).mal||28})});
+  S.kafe.kombo.forEach(function(k){var s=0,miss=false;k.items.forEach(function(i){var p=S.kafe.prod.filter(function(x){return x.id===i.prodId&&x._i===k._i})[0];var c=p?costOf(p.lines):null;if(c==null)miss=true;else s+=c*i.qty});out.push({avd:k._i,id:k.id,navn:k.name,type:'kombo',pris:k.price,mva:k.mva==null?25:k.mva,lines:null,kost:miss?null:s,mal:(S.kafe.sets[k._i]||{}).mal||28})});
   (S.rest.meny||[]).forEach(function(m){var kind=m.id.charAt(0),rid=m.id.slice(2),o=null;
     if(kind==='k'){var k=S.kj.filter(function(y){return y.id===rid})[0];if(k)o={navn:k.navn,kost:k.kost>0?k.kost:null,pris:m.pris>0?m.pris:k.pris,mva:k.eks>0?(k.pris/k.eks-1)*100:25,alg:k.alg||[],lines:null}}
     else{var d=S.bar.drinker.filter(function(y){return y.id===rid})[0];if(d)o={navn:d.name,kost:costOf(d.lines),pris:m.pris>0?m.pris:d.price,mva:d.mva==null?25:d.mva,lines:d.lines}}
-    if(o)out.push({avd:'restaurant',id:m.id,navn:o.navn,type:m.kat,pris:o.pris,mva:o.mva,lines:o.lines,kost:o.kost,alg:o.alg,src:kind,mal:S.rest.set.mal||30})});
+    if(o)out.push({avd:m._i,id:m.id,navn:o.navn,type:m.kat,pris:o.pris,mva:o.mva,lines:o.lines,kost:o.kost,alg:o.alg,src:kind,mal:(S.rest.sets[m._i]||{}).mal||30})});
   out.forEach(function(x){if(x.kost===undefined)x.kost=costOf(x.lines||[]);x.net=x.pris/(1+x.mva/100);x.vk=x.kost!=null&&x.net>0?x.kost/x.net*100:null;x.db=x.kost!=null?x.net-x.kost:null});
   return out}
 function vis(x){return inAvd(x.avd)&&!(S.avd==='alle'&&x.src==='b')}
-function inAvd(a){return S.avd==='alle'?(!S.avds.length||S.avds.indexOf(a)>=0):S.avd===a}
+function inAvd(a){return S.avd==='alle'?S.avds.indexOf(a)>=0:S.avd===a}
 /* ---------- visning ---------- */
 function render(){if(APP)renderApp();else renderTool()}
 function renderTool(){
   var root=clear($('#app'));
   if(S.err){add(root,h('div',{class:'err'},S.err));return}
-  if(S.demo&&!S.vare.length&&!S.bar.drinker.length&&!S.kafe.prod.length){add(root,h('div',{class:'note'},'Arbeidsversjon: åpne Kalkyle i Bar eller Kafé først, så vises eksempeldataene her.'));return}
+  if(S.demo&&!S.vare.length&&!S.bar.drinker.length&&!S.kafe.prod.length&&!S.rest.meny.length){add(root,h('div',{class:'note'},'Arbeidsversjon: åpne Kalkyle i Bar eller Kafé først, så vises eksempeldataene her.'));return}
   if(!S.loaded){add(root,h('p',{class:'muted'},'Laster …'));return}
-  var chips=h('div',{class:'row'},[['alle','Alle avdelinger'],['kjokken','Kjøkken'],['bar','Bar'],['kafe','Kafé'],['restaurant','Restaurant']].map(function(a){return h('button',{type:'button',class:'btn small '+(S.avd===a[0]?'':'alt'),'aria-pressed':S.avd===a[0]?'true':'false',onclick:function(){S.avd=a[0];render()}},a[1])}));
+  var chips=h('div',{class:'row'},[['alle','Alle avdelinger']].concat(S.avds.map(function(i){return [i,NAME(i)]})).map(function(a){return h('button',{type:'button',class:'btn small '+(S.avd===a[0]?'':'alt'),'aria-pressed':S.avd===a[0]?'true':'false',onclick:function(){S.avd=a[0];render()}},a[1])}));
   var head=({margin:'Marginrapport',svinn:'Svinn',bestilling:'Bestilling',allergener:'Allergener og meny'})[S.tool];
   add(root,h('div',{class:'stack'},h('h1',null,head),chips));
   var body=h('div',{class:'stack',style:'margin-top:14px'});add(root,body);
@@ -138,30 +152,31 @@ function renderTool(){
 }
 function stat(k,v,s){return h('div',{class:'stat'},h('div',{class:'k'},k),h('div',{class:'v'},v),s?h('div',{class:'s'},s):null)}
 function chipVk(x){if(x.vk==null)return h('span',{class:'chipx'},'–');return h('span',{class:'chipx '+(x.vk<=x.mal?'g':x.vk<=x.mal+4?'a':'r')},pct(x.vk))}
-function noteRest(root){if(S.avd==='kjokken')add(root,h('div',{class:'note'},'Kjøkkenets egne tall ligger i Kjøkken, under Marginrapport og Fortjeneste. Her vises bar og kafé.'));else if(S.avd==='restaurant')add(root,h('div',{class:'note'},'Svinn på rettene er regnet inn i prisen i Kjøkken (svinn-prosent per rett). Drikke telles opp i Bar.'))}
+function noteRest(root){if(S.avd==='kjokken')add(root,h('div',{class:'note'},'Kjøkkenets egne tall ligger i Kjøkken, under Marginrapport og Fortjeneste. Her vises bar og kafé.'));else if(S.type==='restaurant')add(root,h('div',{class:'note'},'Svinn på rettene er regnet inn i prisen i Kjøkken (svinn-prosent per rett). Drikke telles opp i Bar.'))}
 function vMargin(root){
   var list=items().filter(vis).sort(function(a,b){return (b.vk==null?-1:b.vk)-(a.vk==null?-1:a.vk)});
   var ok=list.filter(function(x){return x.vk!=null}),avg=ok.length?ok.reduce(function(a,x){return a+x.vk},0)/ok.length:null,over=ok.filter(function(x){return x.vk>x.mal}).length;
   add(root,h('div',{class:'stats'},stat('Snitt varekost',pct(avg),ok.length+' regnet'),stat('Over målet',String(over),'av '+ok.length),stat('Svakest margin',ok[0]?ok[0].navn:'–',ok[0]?pct(ok[0].vk):''),stat('Best margin',ok.length?ok[ok.length-1].navn:'–',ok.length?pct(ok[ok.length-1].vk):'')));
   noteRest(root);
-  add(root,list.length?h('div',{class:'card tw'},h('table',{class:'t'},h('thead',null,h('tr',null,h('th',null,'Produkt'),h('th',null,'Avdeling'),h('th',{class:'r'},'Pris'),h('th',{class:'r'},'Kost'),h('th',{class:'r'},'Dekningsbidrag'),h('th',{class:'r'},'Varekost'))),h('tbody',null,list.map(function(x){return h('tr',null,h('td',null,h('b',null,x.navn)),h('td',null,AVDN[x.avd]),h('td',{class:'r'},kr(x.pris)),h('td',{class:'r'},x.kost==null?'mangler pris':kr(x.kost,2)),h('td',{class:'r'},x.db==null?'–':kr(x.db)),h('td',{class:'r'},chipVk(x)))})))):h('div',{class:'note'},'Ingen produkter å vise ennå. Legg inn drinker i Bar og produkter i Kafé.'),
+  add(root,list.length?h('div',{class:'card tw'},h('table',{class:'t'},h('thead',null,h('tr',null,h('th',null,'Produkt'),h('th',null,'Avdeling'),h('th',{class:'r'},'Pris'),h('th',{class:'r'},'Kost'),h('th',{class:'r'},'Dekningsbidrag'),h('th',{class:'r'},'Varekost'))),h('tbody',null,list.map(function(x){return h('tr',null,h('td',null,h('b',null,x.navn)),h('td',null,NAME(x.avd)),h('td',{class:'r'},kr(x.pris)),h('td',{class:'r'},x.kost==null?'mangler pris':kr(x.kost,2)),h('td',{class:'r'},x.db==null?'–':kr(x.db)),h('td',{class:'r'},chipVk(x)))})))):h('div',{class:'note'},'Ingen produkter å vise ennå. Legg inn drinker i Bar og produkter i Kafé.'),
     h('div',{class:'note'},'Innkjøp uten mva, salgspris med mva. Fargen følger målet for varekost i hver avdeling.'));
 }
-function kafeSvinnKr(e){var s=0,n=0,l=0;S.kafe.prod.forEach(function(p){var r=e.rows[p.id];if(!r||!(+r.laget>0))return;var k=Math.max(0,(+r.laget||0)-(+r.solgt||0)),c=costOf(p.lines);l+=+r.laget;n+=k;if(c!=null)s+=k*c});return{kr:s,kast:n,laget:l}}
+function kafeSvinnKr(e){var s=0,n=0,l=0;S.kafe.prod.forEach(function(p){if(p._i!==e._i)return;var r=e.rows[p.id];if(!r||!(+r.laget>0))return;var k=Math.max(0,(+r.laget||0)-(+r.solgt||0)),c=costOf(p.lines);l+=+r.laget;n+=k;if(c!=null)s+=k*c});return{kr:s,kast:n,laget:l}}
 function vSvinn(root){
   var rows=[];
-  if(inAvd('kafe'))S.kafe.svinn.forEach(function(e){var c=kafeSvinnKr(e);rows.push({dato:e.dato,avd:'kafe',tekst:n1(c.kast,0)+' av '+n1(c.laget,0)+' stk kastet',kr:c.kr,pct:c.laget?c.kast/c.laget*100:0})});
-  if(inAvd('bar'))S.bar.tell.forEach(function(t){rows.push({dato:t.til,avd:'bar',tekst:'Telling '+t.fra+' til '+t.til+', avvik mot salg',kr:t.sum.avvikKr,pct:Math.abs(t.sum.avvikPct)})});
+  S.kafe.svinn.forEach(function(e){if(!inAvd(e._i))return;var c=kafeSvinnKr(e);rows.push({dato:e.dato,avd:e._i,tekst:n1(c.kast,0)+' av '+n1(c.laget,0)+' stk kastet',kr:c.kr,pct:c.laget?c.kast/c.laget*100:0})});
+  S.bar.tell.forEach(function(t){if(!inAvd(t._i))return;rows.push({dato:t.til,avd:t._i,tekst:'Telling '+t.fra+' til '+t.til+', avvik mot salg',kr:t.sum.avvikKr,pct:Math.abs(t.sum.avvikPct)})});
   rows.sort(function(a,b){return a.dato<b.dato?1:-1});
-  var lim=new Date(Date.now()-29*864e5).toISOString().slice(0,10),sum={};rows.filter(function(r){return r.dato>=lim}).forEach(function(r){sum[r.avd]=(sum[r.avd]||0)+r.kr});
-  add(root,h('div',{class:'stats'},inAvd('kafe')?stat('Siste 30 dager, kafé',sum.kafe!=null?kr(sum.kafe):'–','Kastet dagsferskt'):null,inAvd('bar')?stat('Siste 30 dager, bar',sum.bar!=null?kr(sum.bar):'–','Avvik i tellinger'):null,S.avd==='alle'?stat('Til sammen',kr((sum.kafe||0)+(sum.bar||0)),'siste 30 dager'):null));
+  var lim=new Date(Date.now()-29*864e5).toISOString().slice(0,10),sum={};rows.filter(function(r){return r.dato>=lim}).forEach(function(r){var t=S.types[r.avd];sum[t]=(sum[t]||0)+r.kr});var hasT=function(t){return S.avds.some(function(i){return S.types[i]===t&&inAvd(i)})};
+  add(root,h('div',{class:'stats'},hasT('kafe')?stat('Siste 30 dager, kafé',sum.kafe!=null?kr(sum.kafe):'–','Kastet dagsferskt'):null,hasT('bar')?stat('Siste 30 dager, bar',sum.bar!=null?kr(sum.bar):'–','Avvik i tellinger'):null,S.avd==='alle'?stat('Til sammen',kr((sum.kafe||0)+(sum.bar||0)),'siste 30 dager'):null));
   noteRest(root);
-  add(root,rows.length?h('div',{class:'card'},h('div',{class:'list'},rows.map(function(r){return h('div',{class:'it'},h('div',null,h('b',null,r.dato+' · '+AVDN[r.avd]),h('div',{class:'small muted'},r.tekst)),h('div',{class:'row'},h('b',null,kr(r.kr)),h('span',{class:'chipx '+(r.pct<=(r.avd==='bar'?5:5)?'g':r.pct<=12?'a':'r')},pct(r.pct))))}))):h('div',{class:'note'},'Ingen svinn eller tellinger ført ennå. Før dagsferskt under Kafé → Svinn, og tell opp lageret under Bar → Telling.'),
+  add(root,rows.length?h('div',{class:'card'},h('div',{class:'list'},rows.map(function(r){return h('div',{class:'it'},h('div',null,h('b',null,r.dato+' · '+NAME(r.avd)),h('div',{class:'small muted'},r.tekst)),h('div',{class:'row'},h('b',null,kr(r.kr)),h('span',{class:'chipx '+(r.pct<=5?'g':r.pct<=12?'a':'r')},pct(r.pct))))}))):h('div',{class:'note'},'Ingen svinn eller tellinger ført ennå. Før dagsferskt under Kafé → Svinn, og tell opp lageret under Bar → Telling.'),
     h('div',{class:'note'},'Kafé: det som er laget og ikke solgt, til varekost. Bar: forskjellen mellom faktisk forbruk og salg. Pluss betyr at det gikk mer enn salget tilsier.'));
 }
+function varIn(r){var a=r.avdelinger||[];return a.indexOf(S.avd)>=0||a.indexOf(S.type)>=0}
 function levName(id){var l=S.lev.filter(function(x){return x.id===id})[0];return l?l.navn:null}
 function vBestilling(root){
-  var vs=S.vare.filter(function(r){return !r.data.off&&(S.avd==='alle'||(r.avdelinger||[]).indexOf(S.avd)>=0)});
+  var vs=S.vare.filter(function(r){return !r.data.off&&(S.avd==='alle'||varIn(r))});
   var groups={};vs.forEach(function(r){var k=r.leverandor_id||'';(groups[k]=groups[k]||[]).push(r)});
   var keys=Object.keys(groups).sort(function(a,b){return (levName(a)||'zzz').localeCompare(levName(b)||'zzz','nb')});
   add(root,h('div',{class:'note'},'Skriv antall enheter du vil bestille. Varene er sortert etter leverandør. Trykk «Lag bestilling» for en ferdig liste per leverandør du kan kopiere.'));
@@ -181,12 +196,12 @@ function bestillDlg(){
   openDlg([h('h2',null,'Bestilling')].concat(ks.length?ks.map(function(k){var txt=(k?levName(k):'Uten leverandør')+'\n'+g[k].join('\n');var ta=h('textarea',{rows:Math.min(12,g[k].length+2),readonly:true,'aria-label':'Bestilling'},txt);return h('div',{class:'stack',style:'gap:6px'},ta,h('button',{class:'btn soft small',type:'button',onclick:function(){try{navigator.clipboard.writeText(txt).then(function(){toast('Kopiert')},function(){ta.select();toast('Marker og kopier')})}catch(e){ta.select();toast('Marker og kopier')}}},'Kopier'))}):[h('div',{class:'note'},'Du har ikke skrevet antall på noen varer ennå.')],[h('div',{class:'row'},h('button',{class:'btn alt',type:'button',onclick:closeDlg},'Lukk'),ks.length?h('button',{class:'btn danger small',type:'button',onclick:function(){S.orderQty={};closeDlg();render()}},'Nullstill'):null)]));
 }
 function algOfLines(lines){var s={};(lines||[]).forEach(function(l){var v=vareOf(l.vareId);(v&&v.allergens||[]).forEach(function(a){s[a]=1})});return Object.keys(s).sort()}
-function algOfItem(x){if(x.alg)return x.alg.slice().sort();if(x.type==='kombo'){var k=S.kafe.kombo.filter(function(y){return y.id===x.id})[0],s={};(k?k.items:[]).forEach(function(i){var p=S.kafe.prod.filter(function(y){return y.id===i.prodId})[0];if(p)algOfLines(p.lines).forEach(function(a){s[a]=1})});return Object.keys(s).sort()}return algOfLines(x.lines)}
+function algOfItem(x){if(x.alg)return x.alg.slice().sort();if(x.type==='kombo'){var k=S.kafe.kombo.filter(function(y){return y.id===x.id&&y._i===x.avd})[0],s={};(k?k.items:[]).forEach(function(i){var p=S.kafe.prod.filter(function(y){return y.id===i.prodId&&y._i===x.avd})[0];if(p)algOfLines(p.lines).forEach(function(a){s[a]=1})});return Object.keys(s).sort()}return algOfLines(x.lines)}
 function vAlg(root){
-  var vs=S.vare.filter(function(r){return S.avd==='alle'||(r.avdelinger||[]).indexOf(S.avd)>=0});
+  var vs=S.vare.filter(function(r){return S.avd==='alle'||varIn(r)});
   var its=items().filter(vis);
   add(root,h('div',{class:'card stack'},h('h3',null,'Produkter og allergener'),h('p',{class:'small muted'},'Allergenene hentes fra varene i hver drink og hvert produkt. Sett dem på varene under.'),
-    its.length?h('div',{class:'list'},its.map(function(x){var a=algOfItem(x);return h('div',{class:'it'},h('div',null,h('b',null,x.navn),h('div',{class:'small muted'},AVDN[x.avd]+(a.length?' · Inneholder: '+a.join(', '):' · Ingen allergener registrert'))),h('b',null,kr(x.pris)))})):h('div',{class:'note'},'Ingen produkter ennå.'),
+    its.length?h('div',{class:'list'},its.map(function(x){var a=algOfItem(x);return h('div',{class:'it'},h('div',null,h('b',null,x.navn),h('div',{class:'small muted'},NAME(x.avd)+(a.length?' · Inneholder: '+a.join(', '):' · Ingen allergener registrert'))),h('b',null,kr(x.pris)))})):h('div',{class:'note'},'Ingen produkter ennå.'),
     its.length?h('button',{class:'btn soft small',type:'button',onclick:function(){window.print()}},'Skriv ut'):null));
   noteRest(root);
   add(root,h('div',{class:'card stack'},h('h3',null,'Allergener på varene'),vs.length?h('div',{class:'list'},vs.map(function(r){var d=r.data,cur=d.allergens||[];return h('div',{class:'stack',style:'padding:10px 0;border-bottom:1px solid var(--line);gap:6px'},h('b',null,d.name),h('div',{class:'row',style:'gap:6px'},ALG.concat(cur.filter(function(a){return ALG.indexOf(a)<0})).map(function(a){var on=cur.indexOf(a)>=0;return h('button',{type:'button',class:'btn small '+(on?'':'alt'),'aria-pressed':on?'true':'false',style:'min-height:32px;padding:3px 10px;font-size:14px',onclick:async function(){var nv=on?cur.filter(function(x){return x!==a}):cur.concat([a]),nd=Object.assign({},d,{allergens:nv});if(S.demo){r.data=nd;render();return}var e=await sb.from('am_vare').update({data:nd}).eq('org_id',S.org).eq('id',r.id);if(e.error){toast('Kunne ikke lagre: '+e.error.message);return}r.data=nd;render()}},a)})))})):h('div',{class:'note'},'Ingen varer ennå.')));
@@ -194,21 +209,21 @@ function vAlg(root){
 
 /* ---------- avdelingsapp (samme oppsett som Kjøkken) ---------- */
 var COL={vare:'#C8376A',bestilling:'#E8B84B',svinn:'#1A7A6E',margin:'#722F37',allergener:'#E8730C',meny:'#5C7A39'};
-function toolsFor(){var b=S.avd==='bar',k=S.avd==='kafe',al=S.avd==='alle';return [
+function toolsFor(){var b=S.type==='bar',k=S.type==='kafe',al=S.type==='alle';return [
   al?null:{k:'vare',n:'Varekost',c:COL.vare,d:b?'Påslag og varekost pr. drink':k?'Kopp-kalkyle og varekost pr. produkt':al?'':'Sett sammen menyen av retter og drikke'},
   {k:'bestilling',n:'Bestilling',c:COL.bestilling,d:'Velg varer og lag handleliste'},
   {k:'svinn',n:'Svinn',c:COL.svinn,d:al?'Svinn og avvik fra alle avdelinger':b?'Tell opp og se avvik mot salg':k?'Registrer det som ikke ble solgt':'Registrer og avstem svinn'},
   {k:'margin',n:'Marginrapport',c:COL.margin,d:al?'Alle produkter på tvers av avdelinger':'Hvem tjener du mest på?'},
   {k:'allergener',n:'Allergener',c:COL.allergener,d:'Kort med pris og allergener til disken'},
   {k:'meny',n:'Meny',c:COL.meny,d:al?'Hele menyen samlet, per avdeling':b?'Lag drinkskort med priser':k?'Lag menyen med produkter og priser':'Lag plakat med retter og priser'}].filter(Boolean)}
-function moreFor(){if(S.avd==='alle'||S.avd==='restaurant')return [{k:'lev',n:'Leverandører'}];var a=[{k:'varer',n:'Varer'},{k:'lev',n:'Leverandører'}];if(S.avd==='bar')a.push({k:'telling',n:'Telling'});if(S.avd==='kafe')a.push({k:'kombo',n:'Kombinasjoner'});return a}
-function isFrame(){var v=S.view;if(S.avd==='restaurant'||S.avd==='alle')return false;return v==='vare'||v==='varer'||v==='telling'||v==='kombo'||(v==='svinn'&&S.svTab==='registrer')}
+function moreFor(){if(S.type==='alle'||S.type==='restaurant')return [{k:'lev',n:'Leverandører'}];var a=[{k:'varer',n:'Varer'},{k:'lev',n:'Leverandører'}];if(S.type==='bar')a.push({k:'telling',n:'Telling'});if(S.type==='kafe')a.push({k:'kombo',n:'Kombinasjoner'});return a}
+function isFrame(){var v=S.view;if(S.type==='restaurant'||S.type==='alle')return false;return v==='vare'||v==='varer'||v==='telling'||v==='kombo'||(v==='svinn'&&S.svTab==='registrer')}
 function go(v){var was=isFrame();S.view=v;S.svTab='oversikt';render();if(was)load().then(render)}
-function frame(main,tab){var file=S.avd==='bar'?'bar.html':'kafe.html';main.classList.add('flush');add(main,h('iframe',{class:'inner',title:'Beregn '+AVDN[S.avd],src:file+'?embed=1&inner=1&tab='+tab+(S.demo?'&demo=1':'')}))}
+function frame(main,tab){var file=S.type==='bar'?'bar.html':'kafe.html';main.classList.add('flush');add(main,h('iframe',{class:'inner',title:'Beregn '+NAME(S.avd),src:file+'?embed=1&inner=1&avd='+S.avd+'&tab='+tab+(S.demo?'&demo=1':'')}))}
 function p0(x){return x==null||isNaN(x)?'–':n1(x,0)+' %'}
 function renderApp(){
   document.body.classList.add('app');
-  var root=clear($('#app')),shell=h('div',{class:'shell'}),side=h('nav',{class:'side','aria-label':AVDN[S.avd]}),main=h('div',{class:'content'});
+  var root=clear($('#app')),shell=h('div',{class:'shell'}),side=h('nav',{class:'side','aria-label':S.avd==='alle'?'Alle avdelinger':NAME(S.avd)}),main=h('div',{class:'content'});
   function item(k,n,c){return h('button',{type:'button','aria-current':S.view===k?'page':null,onclick:function(){go(k)}},h('span',{class:'dot',style:'background:'+c}),n)}
   add(side,item('hjem','Hjem','var(--c)'),h('div',{class:'lbl'},'Verktøy'),toolsFor().map(function(t){return item(t.k,t.n,t.c)}),h('div',{class:'lbl'},'Mer'),moreFor().map(function(t){return item(t.k,t.n,'var(--line)')}));
   add(shell,side,main);add(root,shell);
@@ -217,53 +232,55 @@ function renderApp(){
   var v=S.view;
   if(v==='hjem'){vHome(main);return}
   var tool=toolsFor().filter(function(t){return t.k===v})[0],more=moreFor().filter(function(t){return t.k===v})[0],title=(tool||more||{}).n||'';
-  if(isFrame()){frame(main,v==='vare'?(S.avd==='bar'?'drinker':'produkter'):v==='svinn'?(S.avd==='bar'?'telling':'svinn'):v);return}
+  if(isFrame()){frame(main,v==='vare'?(S.type==='bar'?'drinker':'produkter'):v==='svinn'?(S.type==='bar'?'telling':'svinn'):v);return}
   var body=h('div',{class:'stack'});add(main,h('div',{class:'stack'},h('h1',null,title),body));
-  if(S.avd==='restaurant'&&v==='vare'){vRestVare(body);return}
-  if(S.avd==='restaurant'&&v==='bestilling'){add(body,h('div',{class:'note'},'Retter bestilles i Kjøkken, og drikke i Bar. Restaurant har ingen egne varer.'));return}
-  if(v==='svinn'){var b=S.avd==='bar';if(S.avd==='bar'||S.avd==='kafe')add(body,h('div',{class:'seg'},h('button',{type:'button',class:'btn small'+(S.svTab==='oversikt'?'':' alt'),onclick:function(){S.svTab='oversikt';render()}},'Oversikt'),h('button',{type:'button',class:'btn small'+(S.svTab==='registrer'?'':' alt'),onclick:function(){S.svTab='registrer';render()}},b?'Ny telling':'Registrer svinn')));vSvinn(body);return}
+  if(S.type==='restaurant'&&v==='vare'){vRestVare(body);return}
+  if(S.type==='restaurant'&&v==='bestilling'){add(body,h('div',{class:'note'},'Retter bestilles i Kjøkken, og drikke i Bar. Restaurant har ingen egne varer.'));return}
+  if(v==='svinn'){var b=S.type==='bar';if(S.type==='bar'||S.type==='kafe')add(body,h('div',{class:'seg'},h('button',{type:'button',class:'btn small'+(S.svTab==='oversikt'?'':' alt'),onclick:function(){S.svTab='oversikt';render()}},'Oversikt'),h('button',{type:'button',class:'btn small'+(S.svTab==='registrer'?'':' alt'),onclick:function(){S.svTab='registrer';render()}},b?'Ny telling':'Registrer svinn')));vSvinn(body);return}
   if(v==='bestilling')vBestilling(body);
   else if(v==='margin')vMargin(body);
   else if(v==='allergener')vAlg(body);
   else if(v==='meny')vMeny(body);
   else if(v==='lev')vLev(body);
 }
-function svinnPct(){var rows=[];if(inAvd('kafe'))S.kafe.svinn.forEach(function(e){var c=kafeSvinnKr(e);rows.push({d:e.dato,p:c.laget?c.kast/c.laget*100:0})});if(inAvd('bar'))S.bar.tell.forEach(function(t){rows.push({d:t.til,p:Math.abs(t.sum.avvikPct)})});
+function svinnPct(){var rows=[];S.kafe.svinn.forEach(function(e){if(!inAvd(e._i))return;var c=kafeSvinnKr(e);rows.push({d:e.dato,p:c.laget?c.kast/c.laget*100:0})});S.bar.tell.forEach(function(t){if(!inAvd(t._i))return;rows.push({d:t.til,p:Math.abs(t.sum.avvikPct)})});
   var lim=new Date(Date.now()-29*864e5).toISOString().slice(0,10);rows=rows.filter(function(r){return r.d>=lim});return rows.length?rows.reduce(function(a,r){return a+r.p},0)/rows.length:null}
 function vHome(main){
   var its=items().filter(function(x){return vis(x)&&x.vk!=null}),avg=its.length?its.reduce(function(a,x){return a+x.vk},0)/its.length:null,srt=its.slice().sort(function(a,b){return a.vk-b.vk}),best=srt[0],worst=srt[srt.length-1];
   function hs(k,v,s,g){return h('div',{class:'hstat'},h('div',{class:'k'},k),h('div',{class:'v'+(g?' g':'')},v),s?h('div',{class:'s'},s):null)}
-  function lst(t,arr){return h('div',{class:'lst'},h('div',{class:'hd'},t),arr.length?arr.map(function(x){return h('div',{class:'rw'},h('span',null,x.navn+(S.avd==='alle'?' · '+AVDN[x.avd]:'')),h('b',null,p0(100-x.vk)))}):h('div',{class:'rw muted'},'Ingen tall ennå'))}
+  function lst(t,arr){return h('div',{class:'lst'},h('div',{class:'hd'},t),arr.length?arr.map(function(x){return h('div',{class:'rw'},h('span',null,x.navn+(S.avd==='alle'?' · '+NAME(x.avd):'')),h('b',null,p0(100-x.vk)))}):h('div',{class:'rw muted'},'Ingen tall ennå'))}
   add(main,h('div',{class:'stack',style:'gap:14px'},
     h('div',{class:'today'},new Date().toLocaleDateString('nb-NO',{weekday:'long',day:'numeric',month:'long'})),
-    h('div',{class:'hstats'},hs('Snitt varekost',p0(avg)),hs('Snitt svinn',p0(svinnPct()),'siste 30 dager'),hs('Best margin',best?p0(100-best.vk):'–',best?best.navn+(S.avd==='alle'?' · '+AVDN[best.avd]:''):'',true),hs('Lavest margin',worst?p0(100-worst.vk):'–',worst?worst.navn+(S.avd==='alle'?' · '+AVDN[worst.avd]:''):'')),
-    (!its.length?h('div',{class:'note'},S.avd==='restaurant'?'Menyen er tom. Sett den sammen under Varekost, av retter fra Kjøkken og drikke fra Bar.':S.avd==='alle'?'Ingen produkter med komplett kalkyle ennå. Legg dem inn under Varekost i Bar eller Kafé.':S.avd==='bar'?'Ingen drinker med komplett kalkyle ennå. Legg dem inn under Varekost.':'Ingen produkter med komplett kalkyle ennå. Legg dem inn under Varekost.'):null),
+    h('div',{class:'hstats'},hs('Snitt varekost',p0(avg)),hs('Snitt svinn',p0(svinnPct()),'siste 30 dager'),hs('Best margin',best?p0(100-best.vk):'–',best?best.navn+(S.avd==='alle'?' · '+NAME(best.avd):''):'',true),hs('Lavest margin',worst?p0(100-worst.vk):'–',worst?worst.navn+(S.avd==='alle'?' · '+NAME(worst.avd):''):'')),
+    (!its.length?h('div',{class:'note'},S.type==='restaurant'?'Menyen er tom. Sett den sammen under Varekost, av retter fra Kjøkken og drikke fra Bar.':S.avd==='alle'?'Ingen produkter med komplett kalkyle ennå. Legg dem inn under Varekost i Bar eller Kafé.':S.type==='bar'?'Ingen drinker med komplett kalkyle ennå. Legg dem inn under Varekost.':'Ingen produkter med komplett kalkyle ennå. Legg dem inn under Varekost.'):null),
     h('div',{class:'two'},lst('Topp 4 · best margin',srt.slice(0,4)),lst('Bunn 4 · lavest margin',srt.slice(-4).reverse())),
     h('div',{class:'sec'},'Verktøy'),
     h('div',{class:'tools'},toolsFor().map(function(t){return h('button',{type:'button',class:'tool',style:'--tc:'+t.c,onclick:function(){go(t.k)}},h('span',{class:'tx'},h('b',null,t.n),h('span',{class:'d'},t.d)),h('span',{class:'ar'},'›'))}))));
 }
 var KAT=[['forrett','Forrett'],['hoved','Hovedrett'],['dessert','Dessert'],['drikke','Drikke'],['annet','Annet']];
 function vMeny(root){
-  var all=items().filter(vis),avs=S.avd==='alle'?['bar','kafe','restaurant'].filter(inAvd):[S.avd],any=false;
+  var all=items().filter(vis),avs=S.avd==='alle'?S.avds.filter(function(i){return S.types[i]!=='kjokken'}):[S.avd],any=false;
   var card=h('div',{class:'card stack'});
-  avs.forEach(function(a){var its=all.filter(function(x){return x.avd===a});if(!its.length)return;any=true;add(card,h('h2',null,AVDN[a]));
-    if(a==='restaurant')KAT.forEach(function(kt){var g=its.filter(function(x){return x.type===kt[0]});if(g.length)add(card,h('h3',null,kt[1]),h('div',{class:'list'},g.map(function(x){return h('div',{class:'it'},h('b',null,x.navn),h('b',null,kr(x.pris)))})))});
+  avs.forEach(function(a){var its=all.filter(function(x){return x.avd===a});if(!its.length)return;any=true;add(card,h('h2',null,NAME(a)));
+    if(S.types[a]==='restaurant')KAT.forEach(function(kt){var g=its.filter(function(x){return x.type===kt[0]});if(g.length)add(card,h('h3',null,kt[1]),h('div',{class:'list'},g.map(function(x){return h('div',{class:'it'},h('b',null,x.navn),h('b',null,kr(x.pris)))})))});
     else add(card,h('div',{class:'list'},its.map(function(x){return h('div',{class:'it'},h('b',null,x.navn),h('b',null,kr(x.pris)))})))});
   if(any)add(card,h('button',{class:'btn soft small',type:'button',onclick:function(){window.print()}},'Skriv ut'));
-  add(root,any?card:h('div',{class:'note'},S.avd==='restaurant'?'Menyen er tom. Sett den sammen under Varekost.':'Ingen produkter ennå. Legg dem inn under Varekost.'));
+  add(root,any?card:h('div',{class:'note'},S.type==='restaurant'?'Menyen er tom. Sett den sammen under Varekost.':'Ingen produkter ennå. Legg dem inn under Varekost.'));
 }
-async function saveRest(){if(S.demo){lsSet('restaurant-demo-v1',S.rest);return true}var e=await sb.from('am_store').upsert({org_id:S.org,key:'restaurant/meny',value:JSON.stringify(S.rest.meny)});if(e.error){toast('Kunne ikke lagre: '+e.error.message);return false}return true}
+async function saveRest(){var mine=S.rest.meny.filter(function(m){return m._i===S.avd}).map(function(m){var o=Object.assign({},m);delete o._i;return o});
+  if(S.demo){lsSet(demoKey(S.avd,'restaurant'),{meny:mine,set:S.rest.sets[S.avd]||{}});return true}
+  var e=await sb.from('am_store').upsert({org_id:S.org,key:S.avd+'/meny',value:JSON.stringify(mine)});if(e.error){toast('Kunne ikke lagre: '+e.error.message);return false}return true}
 function vRestVare(root){
-  var its=items().filter(function(x){return x.avd==='restaurant'}),have={};S.rest.meny.forEach(function(m){have[m.id]=1});
-  var kj=S.kj.filter(function(k){return !have['k:'+k.id]}),dr=S.bar.drinker.filter(function(d){return !d.off&&!have['b:'+d.id]});
-  add(root,h('div',{class:'note'},'Menyen settes sammen av retter fra Kjøkken og drikke fra Bar. Kost hentes derfra. Du kan sette en egen menypris (med mva); er feltet tomt brukes prisen fra Kjøkken eller Bar. Mål for varekost: '+(S.rest.set.mal||30)+' %.'));
-  var rows=S.rest.meny.map(function(m){var x=its.filter(function(y){return y.id===m.id})[0];if(!x)return null;
+  var its=items().filter(function(x){return x.avd===S.avd}),mine=S.rest.meny.filter(function(m){return m._i===S.avd}),have={};mine.forEach(function(m){have[m.id]=1});
+  var kj=S.kj.filter(function(k){return !have['k:'+k.id]}),dr=S.bar.drinker.filter(function(d){return !d.off&&!have['b:'+d.id]}),mal=(S.rest.sets[S.avd]||{}).mal||30;
+  add(root,h('div',{class:'note'},'Menyen settes sammen av retter fra Kjøkken og drikke fra Bar. Kost hentes derfra. Du kan sette en egen menypris (med mva); er feltet tomt brukes prisen fra Kjøkken eller Bar. Mål for varekost: '+mal+' %.'));
+  var rows=mine.map(function(m){var x=its.filter(function(y){return y.id===m.id})[0];if(!x)return null;
     var kat=h('select',{'aria-label':'Kategori for '+x.navn,style:'max-width:150px',onchange:async function(){m.kat=this.value;await saveRest();render()}},KAT.map(function(k){return h('option',{value:k[0],selected:m.kat===k[0]?true:null},k[1])}));
     var pr=h('input',{type:'number',min:0,step:'any',value:m.pris>0?m.pris:'',placeholder:String(Math.round(x.pris)),'aria-label':'Menypris for '+x.navn,style:'width:100px',onchange:async function(){m.pris=num(this.value)||0;await saveRest();render()}});
     return h('div',{class:'it'},h('div',null,h('b',null,x.navn),h('div',{class:'small muted'},(x.src==='k'?'Kjøkken':'Bar')+' · kost '+(x.kost!=null?kr(x.kost,2):'ikke regnet')+' · pris '+kr(x.pris))),h('div',{class:'row'},chipVk(x),kat,pr,h('button',{class:'btn alt small',type:'button',onclick:async function(){S.rest.meny=S.rest.meny.filter(function(y){return y!==m});await saveRest();render()}},'Fjern')))}).filter(Boolean);
   add(root,h('div',{class:'card stack'},h('h3',null,'På menyen'),rows.length?h('div',{class:'list'},rows):h('div',{class:'note'},'Ingen retter eller drikke på menyen ennå. Legg til under.')));
-  function addList(title,arr,kind,empty,kat){add(root,h('div',{class:'card stack'},h('h3',null,title),arr.length?h('div',{class:'list'},arr.map(function(a){var nm=a.navn||a.name,c=kind==='k'?(a.kost>0?kr(a.kost,2):'ikke regnet'):(costOf(a.lines)!=null?kr(costOf(a.lines),2):'ikke regnet'),pr=kind==='k'?a.pris:a.price;
-    return h('div',{class:'it'},h('div',null,h('b',null,nm),h('div',{class:'small muted'},'kost '+c+' · pris '+kr(pr))),h('button',{class:'btn soft small',type:'button',onclick:async function(){S.rest.meny.push({id:kind+':'+a.id,kat:kat,pris:0});await saveRest();render()}},'Legg til'))})):h('div',{class:'note'},empty)))}
+  function addList(title,arr,kind,empty,kat){add(root,h('div',{class:'card stack'},h('h3',null,title),arr.length?h('div',{class:'list'},arr.map(function(a){var nm=a.navn||a.name,c=kind==='k'?(a.kost>0?kr(a.kost,2):'ikke regnet'):(costOf(a.lines)!=null?kr(costOf(a.lines),2):'ikke regnet'),pr=kind==='k'?a.pris:a.price,src=S.names[a._i]&&S.avds.filter(function(i){return S.types[i]===S.types[a._i]}).length>1?' · '+NAME(a._i):'';
+    return h('div',{class:'it'},h('div',null,h('b',null,nm),h('div',{class:'small muted'},'kost '+c+' · pris '+kr(pr)+src)),h('button',{class:'btn soft small',type:'button',onclick:async function(){S.rest.meny.push({id:kind+':'+a.id,kat:kat,pris:0,_i:S.avd});await saveRest();render()}},'Legg til'))})):h('div',{class:'note'},empty)))}
   addList('Retter fra Kjøkken',kj,'k',S.kj.length?'Alle rettene fra Kjøkken ligger allerede på menyen.':'Ingen retter ennå. Rettene vises her når de er lagt inn og lagret i Kjøkken.','hoved');
   addList('Drikke fra Bar',dr,'b',S.bar.drinker.length?'Alle drinkene ligger allerede på menyen.':'Ingen drinker ennå. Legg dem inn i Bar.','drikke');
 }

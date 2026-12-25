@@ -209,7 +209,7 @@ var COMBOS = [
   { need: ['husk', 'automat'], text: 'Avvik i temperatur og mottak føres som svinn i Beregn' },
   { need: ['husk', 'vakt', 'automat'], text: 'Drift får hele bildet, med varsler når tall går feil vei' }
 ];
-var S = { avd: { kjokken: true, bar: false, kafe: false, restaurant: false }, avdTab: 'kjokken', mode: null, org: null, me: null, mods: { husk: true, vakt: false, automat: false }, tab: 'styr', day: null, notes: [], data: {}, frames: {} };
+var S = { avd: { kjokken: true, bar: false, kafe: false, restaurant: false, _ekstra: [], _navn: {} }, avdTab: 'kjokken', mode: null, org: null, me: null, mods: { husk: true, vakt: false, automat: false }, tab: 'styr', day: null, notes: [], data: {}, frames: {} };
 function modOn(k) { return !!S.mods[k]; }
 function isLeder() { return !!S.me && (S.me.role === 'leder' || S.me.role === 'eier'); }
 function isEier() { return !!S.me && S.me.role === 'eier'; }
@@ -224,8 +224,14 @@ var AVD = [
   ['bar', 'Bar', 'Drinkoppskrifter i cl, pris per cl fra flaske og fat, vin per glass mot flaske, og varetelling mot salg som viser hvor det lekker.'],
   ['kafe', 'Kafé', 'Kopp-kalkyle med størrelser og melkealternativ, dagsfersk bakst med svinn og nedpris, og lunsjkombinasjoner.'],
   ['restaurant', 'Restaurant', 'Meny som setter sammen retter fra kjøkken og drikke fra bar, med menyanalyse, omsetning per kuvert og gruppemeny.']];
-function storedAvd(v) { var o = {}; try { o = typeof v === 'string' ? JSON.parse(v) : (v || {}); } catch (e) { o = {}; } var r = {}; AVD.forEach(function (a) { r[a[0]] = o[a[0]] === undefined ? a[0] === 'kjokken' : o[a[0]] === true; }); return r; }
-function activeAvd() { return AVD.filter(function (a) { return S.avd && S.avd[a[0]]; }); }
+function storedAvd(v) { var o = {}; try { o = typeof v === 'string' ? JSON.parse(v) : (v || {}); } catch (e) { o = {}; } var r = {}; AVD.forEach(function (a) { r[a[0]] = o[a[0]] === undefined ? a[0] === 'kjokken' : o[a[0]] === true; });
+  r._ekstra = Array.isArray(o._ekstra) ? o._ekstra.filter(function (e) { return e && /^[a-z]{2,20}$/.test(e.id) && AVD.some(function (a) { return a[0] === e.type; }); }).map(function (e) { return { id: e.id, type: e.type, navn: String(e.navn || '').slice(0, 40) }; }) : [];
+  r._navn = {}; if (o._navn && typeof o._navn === 'object') Object.keys(o._navn).forEach(function (k) { if (typeof o._navn[k] === 'string') r._navn[k] = o._navn[k].slice(0, 40); });
+  return r; }
+function activeAvd() { var out = [], ext = (S.avd && S.avd._ekstra) || [], nm = (S.avd && S.avd._navn) || {};
+  AVD.forEach(function (a) { if (S.avd && S.avd[a[0]]) out.push([a[0], nm[a[0]] || a[1], a[2], a[0]]); ext.forEach(function (e) { if (e.type === a[0]) out.push([e.id, e.navn || a[1], a[2], a[0]]); }); });
+  return out; }
+function avdInst(id) { return activeAvd().filter(function (a) { return a[0] === id; })[0] || null; }
 function storedMods(m) { m = m || {}; return { husk: m.husk !== false, vakt: m.vakt === true, automat: m.automat === true }; }
 
 /* ---------- demo-data (Styr) ---------- */
@@ -443,17 +449,29 @@ function viewAvd(root) {
   add(root, h('div', { class: 'card stack', style: 'max-width:620px;margin:24px auto' }, h('h2', null, a[1]), h('p', null, a[2]), h('p', { class: 'muted' }, 'Dette verktøyet er under bygging. Det bruker samme vareregister, leverandører og svinnlogg som Kjøkken, så varene legges inn én gang.')));
 }
 function avdDlg() {
-  var draft = Object.assign({}, S.avd), list = h('div', { class: 'stack', style: 'gap:10px' });
+  var draft = Object.assign({}, S.avd, { _ekstra: (S.avd._ekstra || []).map(function (e) { return Object.assign({}, e); }), _navn: Object.assign({}, S.avd._navn || {}) }), list = h('div', { class: 'stack', style: 'gap:14px' });
+  function nameInput(val, ph, on) { return h('input', { type: 'text', maxlength: 40, value: val || '', placeholder: ph, 'aria-label': 'Navn', style: 'width:100%;min-height:42px;border:2px solid var(--line);border-radius:10px;padding:6px 10px;background:var(--card)', oninput: function () { on(this.value); } }); }
   function draw() {
     clear(list);
     AVD.forEach(function (a) {
       var sw = h('button', { class: 'sw', type: 'button', role: 'switch', 'aria-checked': draft[a[0]] ? 'true' : 'false', 'aria-label': a[1], onclick: function () { draft[a[0]] = !draft[a[0]]; draw(); } });
-      list.appendChild(h('div', { class: 'mrow', 'data-on': draft[a[0]] ? 'true' : 'false' }, h('div', { class: 'grow' }, h('div', { style: 'font-family:var(--display);font-weight:800;font-size:22px;text-transform:uppercase;line-height:1.1' }, a[1]), h('div', { class: 'small muted' }, a[2])), sw));
+      var grp = h('div', { class: 'stack', style: 'gap:8px' });
+      grp.appendChild(h('div', { class: 'mrow', 'data-on': draft[a[0]] ? 'true' : 'false' }, h('div', { class: 'grow' }, h('div', { style: 'font-family:var(--display);font-weight:800;font-size:22px;text-transform:uppercase;line-height:1.1' }, a[1]), h('div', { class: 'muted', style: 'font-size:14px' }, a[2])), sw));
+      if (draft[a[0]]) grp.appendChild(nameInput(draft._navn[a[0]], 'Navn, f.eks. ' + a[1], function (v) { if (v.trim()) draft._navn[a[0]] = v.trim(); else delete draft._navn[a[0]]; }));
+      draft._ekstra.filter(function (e) { return e.type === a[0]; }).forEach(function (e) {
+        grp.appendChild(h('div', { class: 'row', style: 'gap:8px;flex-wrap:nowrap' }, h('div', { class: 'grow' }, nameInput(e.navn, 'Navn', function (v) { e.navn = v.trim(); })), h('button', { class: 'btn alt small', type: 'button', onclick: function () { draft._ekstra = draft._ekstra.filter(function (x) { return x !== e; }); draw(); } }, 'Fjern')));
+      });
+      grp.appendChild(h('button', { class: 'btn soft small', type: 'button', style: 'align-self:flex-start', onclick: function () {
+        var id; do { id = a[0].slice(0, 12) + Math.random().toString(36).replace(/[^a-z]/g, '').slice(0, 5).padEnd(4, 'x'); } while (draft._ekstra.some(function (x) { return x.id === id; }) || AVD.some(function (x) { return x[0] === id; }));
+        var n = 2 + draft._ekstra.filter(function (x) { return x.type === a[0]; }).length; draft._ekstra.push({ id: id, type: a[0], navn: a[1] + ' ' + n }); draw();
+      } }, 'Legg til en ' + a[1].toLowerCase() + ' til'));
+      list.appendChild(grp);
     });
   }
   draw();
-  openDlg([h('h2', null, 'Velg avdelinger'), h('p', { class: 'muted' }, 'Slå på de avdelingene dere bruker. Alle deler ett vareregister, så en vare legges inn én gang.'), list,
+  openDlg([h('h2', null, 'Velg avdelinger'), h('p', { class: 'muted' }, 'Slå på avdelingene dere bruker, og legg til flere av samme type, for eksempel to barer eller flere kaféer. Gi dem navn. Alle deler ett vareregister, så en vare legges inn én gang. Fjerner du en avdeling, blir dataene liggende.'), list,
     h('div', { class: 'row' }, h('button', { class: 'btn alt', type: 'button', onclick: closeDlg }, 'Avbryt'), h('button', { class: 'btn grow', type: 'button', onclick: async function () {
+      draft._ekstra.forEach(function (e) { if (!e.navn) e.navn = ({ kjokken: 'Kjøkken', bar: 'Bar', kafe: 'Kafé', restaurant: 'Restaurant' })[e.type]; });
       if (S.mode === 'live') { var r = await sb.from('am_store').upsert({ org_id: S.org.id, key: 'felles/avdelinger', value: JSON.stringify(draft) }); if (r.error) { toast('Kunne ikke lagre: ' + r.error.message); return; } }
       S.avd = draft; saveDemo(); closeDlg(); render(); toast('Avdelingene er oppdatert');
     } }, 'Lagre'))]);
@@ -517,10 +535,16 @@ function frameFor(k) {
   if (!S.frames[k]) { var mo = modByKey(k), f = h('iframe', { class: 'mod', title: mo.name, src: S.mode === 'demo' ? mo.demo + (k === 'vakt' ? '&som=' + ({ skiftleder: 'skift', ansatt: 'ansatt' }[S.me.role] || 'leder') : '') : mo.live, hidden: true }); $('#mods').appendChild(f); S.frames[k] = f; }
   return S.frames[k];
 }
+function instSig() { var act = activeAvd(); return act.map(function (x) { return x[0] + ':' + x[3]; }).join(',') + '|' + JSON.stringify(act.reduce(function (o, x) { o[x[0]] = x[1]; return o; }, {})); }
 function frameForAvd(a) {
-  var key = 'automat:' + a, nm = { alle: 'Alle avdelinger', bar: 'Bar', kafe: 'Kafé', restaurant: 'Restaurant' }[a] || a, avs = activeAvd().map(function (x) { return x[0]; }).join(',');
-  if (a === 'alle' && S.frames[key] && S.frames[key].getAttribute('data-avds') !== avs) { S.frames[key].remove(); delete S.frames[key]; }
-  if (!S.frames[key]) { var f = h('iframe', { class: 'mod', title: nm, src: '../automat/felles.html?embed=1&avd=' + a + (a === 'alle' ? '&avds=' + avs : '') + (S.mode === 'demo' ? '&demo=1' : ''), hidden: true }); $('#mods').appendChild(f); f.setAttribute('data-avds', avs); S.frames[key] = f; }
+  var key = 'automat:' + a, inst = avdInst(a), nm = a === 'alle' ? 'Alle avdelinger' : (inst ? inst[1] : a), sig = instSig(), demo = S.mode === 'demo';
+  if (S.frames[key] && S.frames[key].getAttribute('data-sig') !== sig) { S.frames[key].remove(); delete S.frames[key]; }
+  if (!S.frames[key]) {
+    var act = activeAvd(), names = act.reduce(function (o, x) { o[x[0]] = x[1]; return o; }, {}), src;
+    if (inst && inst[3] === 'kjokken') src = '../automat/?embed=1&avd=' + a + (demo ? '&spis=1' : '');
+    else src = '../automat/felles.html?embed=1&avd=' + a + '&inst=' + encodeURIComponent(act.map(function (x) { return x[0] + ':' + x[3]; }).join(',')) + '&navn=' + encodeURIComponent(JSON.stringify(names)) + (demo ? '&demo=1' : '');
+    var f = h('iframe', { class: 'mod', title: nm, src: src, hidden: true }); $('#mods').appendChild(f); f.setAttribute('data-sig', sig); S.frames[key] = f;
+  }
   return S.frames[key];
 }
 function frameShown(k) { if (k === 'automat') return S.tab === 'automat' && visible('automat') && S.avdTab === 'kjokken'; if (k.indexOf('automat:') === 0) return S.tab === 'automat' && visible('automat') && S.avdTab === k.slice(8); return S.tab === k && visible(k); }
@@ -540,7 +564,7 @@ function render() {
   right.appendChild(h('span', { class: 'small muted', style: 'align-self:center' }, S.me ? roleName(S.me.role) : ''));
   if (S.mode === 'live') right.appendChild(h('button', { class: 'btn alt small', type: 'button', onclick: logout }, 'Logg ut'));
   if (S.tab === 'styr' || !visible(S.tab)) { S.tab = 'styr'; $('#app').hidden = false; if (seesDrift()) viewStyr(root); else add(root, h('p', { class: 'muted', style: 'margin:24px' }, 'Ingen moduler er slått på for deg ennå. Be lederen slå på Husk.')); }
-  else if (S.tab === 'automat') { automatBar(); if (S.avdTab === 'kjokken') { $('#app').hidden = true; frameFor('automat'); } else if (S.avdTab === 'alle' || S.avdTab === 'bar' || S.avdTab === 'kafe' || S.avdTab === 'restaurant') { $('#app').hidden = true; frameForAvd(S.avdTab); } else { $('#app').hidden = false; viewAvd(root); } }
+  else if (S.tab === 'automat') { automatBar(); if (S.avdTab === 'kjokken') { $('#app').hidden = true; frameFor('automat'); } else if (S.avdTab === 'alle' || avdInst(S.avdTab)) { $('#app').hidden = true; frameForAvd(S.avdTab); } else { $('#app').hidden = false; viewAvd(root); } }
   else { $('#app').hidden = true; frameFor(S.tab); }
   if (S.tab !== 'automat') { $('#subnav').hidden = true; clear($('#subnav')); }
   layoutFrames();
