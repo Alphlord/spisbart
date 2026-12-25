@@ -263,10 +263,21 @@ function viewStyr(root) {
       h('span', { class: 'w' }, WD[isoDow(d) - 1]), h('span', { class: 'd' }, String(parseYmd(d).getDate())), h('span', { class: 'bar', style: 'background:' + col }), h('span', { class: 'dots' }, nn ? h('b', null) : null));
   }));
   var dayNotes = S.notes.filter(function (x) { return x.date === sel; });
-  var ta = h('textarea', { maxlength: 1000, placeholder: 'Skriv et notat til ' + fmtDate(sel) + '…', 'aria-label': 'Nytt notat' });
-  var notesCard = h('div', { class: 'card stack' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('h3', null, 'Notater ' + fmtDate(sel)), modOn('husk') ? h('button', { class: 'btn alt small', type: 'button', onclick: function () { go('husk'); } }, 'Åpne i kalenderen (Husk)') : null),
-    h('div', { class: 'list' }, dayNotes.length ? dayNotes.map(function (x) { return h('div', { class: 'it' }, h('div', null, h('div', null, x.text), h('div', { class: 'small muted' }, x.author_name || 'Ukjent')), (leder || (S.me && x.author === S.me.id) || S.mode === 'demo') ? h('button', { class: 'btn alt small', type: 'button', 'aria-label': 'Slett notat', onclick: function () { delNote(x); } }, 'Slett') : null); }) : h('p', { class: 'muted' }, 'Ingen notater denne dagen.')),
-    ta, h('button', { class: 'btn', type: 'button', onclick: function () { addNote(sel, ta.value); } }, 'Lagre notat'));
+  var upcoming = S.notes.filter(function (x) { return x.date > t; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+  var ta = h('textarea', { maxlength: 1000, placeholder: 'Skriv et notat…', 'aria-label': 'Nytt notat' });
+  var dateInp = h('input', { type: 'date', value: sel, 'aria-label': 'Dato for notatet', style: 'width:auto;min-width:170px' });
+  function quick(label, n) { return h('button', { class: 'btn soft small', type: 'button', onclick: function () { dateInp.value = addDays(t, n); } }, label); }
+  function noteRow(x, showDate) {
+    var mine = leder || (S.me && x.author === S.me.id) || S.mode === 'demo';
+    return h('div', { class: 'it' }, h('div', null, showDate ? h('div', { class: 'small', style: 'font-weight:700' }, fmtDate(x.date)) : null, h('div', null, x.text), h('div', { class: 'small muted' }, x.author_name || 'Ukjent')),
+      mine ? h('div', { class: 'row', style: 'gap:6px;flex-wrap:nowrap' }, h('button', { class: 'btn alt small', type: 'button', 'aria-label': 'Endre dato på notatet', onclick: function () { noteDateDlg(x); } }, 'Dato'), h('button', { class: 'btn alt small', type: 'button', 'aria-label': 'Slett notat', onclick: function () { delNote(x); } }, 'Slett')) : null);
+  }
+  var notesCard = h('div', { class: 'card stack' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('h3', null, 'Notater ' + fmtDate(sel)), modOn('husk') ? h('button', { class: 'btn alt small', type: 'button', onclick: function () { go('husk'); } }, 'Åpne kalenderen (Husk)') : null),
+    h('div', { class: 'list' }, dayNotes.length ? dayNotes.map(function (x) { return noteRow(x, false); }) : h('p', { class: 'muted' }, 'Ingen notater denne dagen.')),
+    h('div', { class: 'stack', style: 'gap:8px;border-top:1px solid var(--line);padding-top:12px' }, h('b', null, 'Nytt notat'), ta,
+      h('div', { class: 'row', style: 'gap:6px' }, h('label', { class: 'small muted', style: 'font-weight:600' }, 'Dato:'), dateInp, quick('I dag', 0), quick('I morgen', 1), quick('Neste uke', 7)),
+      h('button', { class: 'btn', type: 'button', onclick: function () { addNote(dateInp.value, ta.value); } }, 'Lagre notat')),
+    upcoming.length ? h('div', { class: 'stack', style: 'gap:4px;border-top:1px solid var(--line);padding-top:12px' }, h('b', null, 'Kommende notater'), h('div', { class: 'list' }, upcoming.map(function (x) { return noteRow(x, true); }))) : null);
   add(root, h('div', { class: 'stack' },
     h('div', { class: 'row', style: 'justify-content:space-between' }, h('div', null, h('h1', null, 'Styr'), h('div', { class: 'muted' }, S.org.name + ' · ' + fmtDate(sel)))),
     S.dataError ? h('div', { class: 'err' }, 'Fant ikke driftstall ennå. ' + S.dataError) : null,
@@ -283,9 +294,19 @@ function combosCard() {
 }
 async function addNote(date, text) {
   text = (text || '').trim(); if (!text) { toast('Skriv noe først'); return; }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) { toast('Velg en dato'); return; }
   var n = { id: uuid(), date: date, text: text, author: S.me.id, author_name: (S.me.name || '').split(' ')[0], created_at: new Date().toISOString() };
   if (S.mode === 'live') { var r = await sb.from('drift_notat').insert({ id: n.id, org_id: S.org.id, date: date, text: text, author_name: n.author_name }); if (r.error) { toast('Kunne ikke lagre: ' + r.error.message); return; } }
-  S.notes.push(n); saveDemo(); render(); toast('Notatet er lagret');
+  S.notes.push(n); var t = ymd(new Date()); if (date <= t && date >= addDays(t, -13)) S.day = date; saveDemo(); render(); toast('Notatet er lagret til ' + fmtDate(date));
+}
+function noteDateDlg(n) {
+  var inp = h('input', { type: 'date', value: n.date, 'aria-label': 'Ny dato' });
+  openDlg([h('h2', null, 'Endre dato'), h('p', { class: 'muted' }, n.text), h('label', { class: 'f' }, 'Dato', inp),
+    h('div', { class: 'row' }, h('button', { class: 'btn alt', type: 'button', onclick: closeDlg }, 'Avbryt'), h('button', { class: 'btn grow', type: 'button', onclick: async function () {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(inp.value)) { toast('Velg en dato'); return; }
+      if (S.mode === 'live') { var r = await sb.from('drift_notat').update({ date: inp.value }).eq('id', n.id); if (r.error) { toast('Kunne ikke endre: ' + r.error.message); return; } }
+      n.date = inp.value; saveDemo(); closeDlg(); render(); toast('Notatet er flyttet til ' + fmtDate(n.date));
+    } }, 'Lagre'))]);
 }
 async function delNote(n) {
   if (S.mode === 'live') { var r = await sb.from('drift_notat').delete().eq('id', n.id); if (r.error) { toast('Kunne ikke slette: ' + r.error.message); return; } }
