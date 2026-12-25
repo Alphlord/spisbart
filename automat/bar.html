@@ -95,14 +95,26 @@ async function delVare(row){ if(S.mode==='demo'){lsSet(DEMO,{vare:S.vare,felles:
   if(r.error){toast('Kunne ikke slette: '+r.error.message);return false}return true}
 /* ---------- regning ---------- */
 function mlOf(v){var u=v.packUnit,x=+v.packQty;if(!(x>0))return null;return u==='ml'?x:u==='l'?x*1000:u==='dl'?x*100:u==='cl'?x*10:null}
-function perCl(v){var ml=mlOf(v);return ml&&v.packPrice>=0?v.packPrice/(ml/10):null}
-function perStk(v){return (v.packUnit==='stk'||v.packUnit==='pk')&&+v.packQty>0?v.packPrice/v.packQty:null}
+function perCl(v){var ml=mlOf(v);return ml&&v.packPrice>0?v.packPrice/(ml/10):null}
+function perStk(v){return (v.packUnit==='stk'||v.packUnit==='pk')&&+v.packQty>0&&v.packPrice>0?v.packPrice/v.packQty:null}
 function allV(){return S.vare.concat(S.felles)}function vById(id){var r=allV().filter(function(x){return x.id===id})[0];return r?r.data:null}
 function unitPrice(v,u){return u==='cl'?perCl(v):perStk(v)}
 function calc(d){var s=0,miss=false;d.lines.forEach(function(l){var v=vById(l.vareId),c=v?unitPrice(v,l.unit):null;if(c==null)miss=true;else s+=c*l.qty});
   var net=d.price/(1+d.mva/100);return {kost:s,miss:miss,net:net,vk:net>0?s/net*100:null,db:net-s}}
 function chip(vk){if(vk==null)return h('span',{class:'chipx'},'–');var m=S.set.mal||22;return h('span',{class:'chipx '+(vk<=m?'g':vk<=m+4?'a':'r')},pct(vk))}
 function sugg(d){var c=calc(d);if(c.miss||!c.kost)return null;var net=c.kost/((S.set.mal||22)/100),p=net*(1+d.mva/100);return Math.ceil(p/5)*5}
+
+/* ---------- vanlige drinker (standard) ---------- */
+var STDV=[['gin','Gin','sprit',700],['vodka','Vodka','sprit',700],['romlys','Rom, lys','sprit',700],['bourbon','Whisky/bourbon','sprit',700],['tequila','Tequila','sprit',700],['aperol','Aperol','sprit',700],['campari','Campari','sprit',700],['vermut','Søt vermut','vin',750],['triplesec','Triple sec','sprit',700],['kaffelikor','Kaffelikør','sprit',700],['prosecco','Prosecco','vin',750],['hvitvin','Hvitvin, hus','vin',750],['rodvin','Rødvin, hus','vin',750],['pils','Pils fat 30 l','ol',30000],
+  ['tonic','Tonic','mixer',24,'stk'],['gingerbeer','Ginger beer','mixer',24,'stk'],['soda','Soda','mixer',24,'stk'],['espresso','Espresso, shot','mixer',100,'stk'],['limejuice','Limejuice','saft',1000],['sitronjuice','Sitronjuice','saft',1000],['sirup','Sukkersirup','saft',1000],['tranebaer','Tranebærjuice','saft',1000],['angostura','Angostura bitter','saft',200],['lime','Lime','frukt',10,'stk'],['appelsin','Appelsin','frukt',10,'stk']];
+var STDD=[['Gin og tonic','cocktail',[['gin',4,'cl'],['tonic',1,'stk'],['lime',0.2,'stk']]],['Moscow mule','cocktail',[['vodka',4,'cl'],['gingerbeer',1,'stk'],['limejuice',2,'cl']]],['Mojito','cocktail',[['romlys',5,'cl'],['limejuice',2.5,'cl'],['sirup',2,'cl'],['soda',1,'stk']]],['Daiquiri','cocktail',[['romlys',5,'cl'],['limejuice',2.5,'cl'],['sirup',2,'cl']]],['Margarita','cocktail',[['tequila',5,'cl'],['triplesec',2,'cl'],['limejuice',2.5,'cl']]],['Cosmopolitan','cocktail',[['vodka',4,'cl'],['triplesec',1.5,'cl'],['tranebaer',3,'cl'],['limejuice',1.5,'cl']]],['Old fashioned','cocktail',[['bourbon',6,'cl'],['sirup',1,'cl'],['angostura',0.2,'cl']]],['Whisky sour','cocktail',[['bourbon',5,'cl'],['sitronjuice',2.5,'cl'],['sirup',2,'cl']]],['Negroni','cocktail',[['gin',3,'cl'],['campari',3,'cl'],['vermut',3,'cl']]],['Aperol spritz','cocktail',[['aperol',6,'cl'],['prosecco',9,'cl'],['appelsin',0.1,'stk']]],['Espresso martini','cocktail',[['vodka',4,'cl'],['kaffelikor',2,'cl'],['espresso',1,'stk']]],
+  ['Gin, 4 cl','sprit',[['gin',4,'cl']]],['Vodka, 4 cl','sprit',[['vodka',4,'cl']]],['Whisky, 4 cl','sprit',[['bourbon',4,'cl']]],['Tequila, 4 cl','sprit',[['tequila',4,'cl']]],['Rom, 4 cl','sprit',[['romlys',4,'cl']]],['Hvitvin, glass','vin',[['hvitvin',12,'cl']]],['Rødvin, glass','vin',[['rodvin',12,'cl']]],['Prosecco, glass','vin',[['prosecco',12,'cl']]],['Pils 0,4 l','ol',[['pils',40,'cl']]],['Pils 0,5 l','ol',[['pils',50,'cl']]]];
+function stdMissing(){var have={};allV().forEach(function(v){have[v.id]=1});var hd={};S.drinker.forEach(function(d){hd[d.id]=1});return {vare:STDV.filter(function(x){return !have['std-'+x[0]]}),drinker:STDD.filter(function(x){return !hd['std-'+x[0].toLowerCase().replace(/[^a-zæøå0-9]+/g,'-')]})}}
+function stdId(n){return 'std-'+n.toLowerCase().replace(/[^a-zæøå0-9]+/g,'-')}
+async function addStd(){var m=stdMissing(),base=S.vare.length+S.felles.length,i=0;
+  for(var k=0;k<m.vare.length;k++){var x=m.vare[k],u=x[4]||'ml',id='std-'+x[0],row={id:id,avdelinger:['bar'],sort:base+i++,data:{id:id,name:x[1],packPrice:0,packQty:x[3],packUnit:u,allergens:[],bar:{type:x[2]}}};if(!(await saveVare(row)))return;S.vare.push(row)}
+  var nd=S.drinker.slice();m.drinker.forEach(function(x){nd.push({id:stdId(x[0]),name:x[0],type:x[1],price:0,mva:25,lines:x[2].map(function(l){return {vareId:'std-'+l[0],qty:l[1],unit:l[2]}})})});
+  if(await saveStore('drinker',nd)){S.drinker=nd;render();toast('Lagt inn '+m.drinker.length+' drinker og '+m.vare.length+' varer. Skriv inn priser.')}}
 /* ---------- visning ---------- */
 var TABS=[['oversikt','Oversikt'],['drinker','Drinker'],['varer','Varer'],['telling','Telling']];
 function render(){
@@ -127,8 +139,9 @@ function malDlg(){var i=h('input',{type:'number',min:5,max:60,step:1,value:S.set
   h('div',{class:'row'},h('button',{class:'btn alt',type:'button',onclick:closeDlg},'Avbryt'),h('button',{class:'btn grow',type:'button',onclick:async function(){var v=num(i.value);if(!v||v<5||v>60){toast('Skriv et tall mellom 5 og 60');return}S.set={mal:v};if(await saveStore('innstillinger',S.set)){closeDlg();render()}}},'Lagre'))])}
 /* drinker */
 function vDrinker(root){
-  add(root,h('div',{class:'stack'},h('div',{class:'row',style:'justify-content:space-between'},h('h1',null,'Drinker'),h('button',{class:'btn',type:'button',onclick:function(){drinkDlg(null)}},'Ny drink')),
-    S.drinker.length?h('div',{class:'card'},h('div',{class:'list'},S.drinker.map(function(d){var c=calc(d);return h('div',{class:'it'},h('div',null,h('b',null,d.name),h('div',{class:'small muted'},(TYPES.filter(function(t){return t[0]===d.type})[0]||['','Annet'])[1]+' · kost '+(c.miss?'mangler pris':kr(c.kost,2))+' · pris '+kr(d.price)+' · dekningsbidrag '+(c.miss?'–':kr(c.db)))),h('div',{class:'row'},chip(c.miss?null:c.vk),h('button',{class:'btn alt small',type:'button',onclick:function(){drinkDlg(d)}},'Endre')))}))):h('div',{class:'note'},'Ingen drinker ennå. Legg først inn varene under «Varer».')));
+  add(root,h('div',{class:'stack'},h('div',{class:'row',style:'justify-content:space-between'},h('h1',null,'Drinker'),h('div',{class:'row'},stdMissing().drinker.length?h('button',{class:'btn soft',type:'button',onclick:addStd},S.drinker.length?'Legg til flere vanlige drinker':'Legg inn de vanligste drinkene'):null,h('button',{class:'btn',type:'button',onclick:function(){drinkDlg(null)}},'Ny drink'))),
+    S.drinker.some(function(d){return !d.price})||S.vare.some(function(v){return !(v.data.packPrice>0)})?h('div',{class:'note'},'Noen drinker og varer mangler pris. Fyll inn innkjøpspris under Varer og salgspris på drinkene, så regnes varekost ut.'):null,
+    S.drinker.length?h('div',{class:'card'},h('div',{class:'list'},S.drinker.map(function(d){var c=calc(d);return h('div',{class:'it'},h('div',null,h('b',null,d.name),h('div',{class:'small muted'},(TYPES.filter(function(t){return t[0]===d.type})[0]||['','Annet'])[1]+' · kost '+(c.miss?'mangler pris':kr(c.kost,2))+' · pris '+(d.price?kr(d.price):'mangler')+' · dekningsbidrag '+(c.miss?'–':kr(c.db)))),h('div',{class:'row'},chip(c.miss?null:c.vk),h('button',{class:'btn alt small',type:'button',onclick:function(){drinkDlg(d)}},'Endre')))}))):h('div',{class:'note'},'Ingen drinker ennå. Trykk «Legg inn de vanligste drinkene» for å starte med en ferdig liste, eller lag dine egne.')));
 }
 function drinkDlg(d0){
   var isNew=!d0,d=d0?JSON.parse(JSON.stringify(d0)):{id:rid(),name:'',type:'cocktail',price:0,mva:25,lines:[]};
@@ -149,7 +162,7 @@ function drinkDlg(d0){
 }
 /* varer */
 function vVarer(root){
-  function row(v,own){var d=v.data,vt=(d.bar&&d.bar.type)||'';var p=perCl(d),s=perStk(d);return h('div',{class:'it'},h('div',null,h('b',null,d.name),h('div',{class:'small muted'},kr(d.packPrice,2)+' per '+(mlOf(d)?n1(mlOf(d)/10,1)+' cl':n1(d.packQty,0)+' stk')+(p!=null?' · '+kr(p,2)+' per cl':s!=null?' · '+kr(s,2)+' per stk':'')+(vt?' · '+(VTYPES.filter(function(t){return t[0]===vt})[0]||['',''])[1]:''))),
+  function row(v,own){var d=v.data,vt=(d.bar&&d.bar.type)||'';var p=perCl(d),s=perStk(d);return h('div',{class:'it'},h('div',null,h('b',null,d.name),h('div',{class:'small muted'},(d.packPrice>0?kr(d.packPrice,2):'Mangler pris')+' per '+(mlOf(d)?n1(mlOf(d)/10,1)+' cl':n1(d.packQty,0)+' stk')+(p!=null?' · '+kr(p,2)+' per cl':s!=null?' · '+kr(s,2)+' per stk':'')+(vt?' · '+(VTYPES.filter(function(t){return t[0]===vt})[0]||['',''])[1]:''))),
     own?h('button',{class:'btn alt small',type:'button',onclick:function(){vareDlg(v)}},'Endre'):h('button',{class:'btn soft small',type:'button',onclick:async function(){v.avdelinger=(v.avdelinger||[]).concat(['bar']);if(await saveVare(v)){S.felles=S.felles.filter(function(x){return x!==v});S.vare.push(v);render();toast('Lagt til i bar')}else v.avdelinger=v.avdelinger.filter(function(a){return a!=='bar'})}},'Bruk i bar'))}
   add(root,h('div',{class:'stack'},h('div',{class:'row',style:'justify-content:space-between'},h('h1',null,'Varer'),h('button',{class:'btn',type:'button',onclick:function(){vareDlg(null)}},'Ny vare')),
     S.vare.length?h('div',{class:'card'},h('div',{class:'list'},S.vare.map(function(v){return row(v,true)}))):h('div',{class:'note'},'Ingen barvarer ennå. Legg inn flasker, fat og mixere med innkjøpspris uten mva.'),
