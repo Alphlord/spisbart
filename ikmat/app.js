@@ -502,7 +502,7 @@ async function renderAhead(list) {
 function coverKey() { return 'fg-cover-' + (S.org ? S.org.id : ''); }
 function loadCover() { var v = lsGet(coverKey(), null); return v && v.day === ymd(new Date()) && Array.isArray(v.ids) ? v.ids : []; }
 function saveCover() { lsSet(coverKey(), { day: ymd(new Date()), ids: S.cover }); }
-function inCover(r) { return !S.cover.length || !r.area_id || S.cover.indexOf(r.area_id) >= 0; }
+function inCover(r) { return true; } /* «Jeg dekker i dag» er fjernet */
 
 function chip(text, on, fn) { return h('button', { class: 'chip', type: 'button', 'aria-pressed': on ? 'true' : 'false', onclick: fn }, text); }
 
