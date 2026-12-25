@@ -475,7 +475,7 @@ async function renderAhead(list) {
   var N = S.aheadDays || 14, to = addDays(today, N), by = {};
   function put(date, o) { (by[date] = by[date] || []).push(o); }
   (S.tasks || []).forEach(function (t) { var rc = t.recurrence || {}; if (t.active && rc.freq === 'once' && rc.date >= today && rc.date <= to) put(rc.date, { tk: t, task_id: t.id, date: rc.date, ttl: t.title, tag: rc.event ? 'Event' : 'Oppgave', time: rc.time ? rc.time.slice(0, 5) : '', slutt: rc.slutt ? rc.slutt.slice(0, 5) : '', text: rc.event ? t.title.replace(/^Event\s*/, '') : t.title, cls: rc.event ? 'ev' : 'op' }); });
-  (S.devDue || []).forEach(function (d) { if (d.due_date >= today && d.due_date <= to) put(d.due_date, { dev: d, tag: 'Avvik', time: '', text: 'Skal være utbedret: ' + d.title, cls: 'av' }); });
+  (S.devDue || []).forEach(function (d) { if (d.due_date <= to) put(d.due_date < today ? today : d.due_date, { dev: d, tag: 'Avvik', time: '', text: (d.due_date < today ? 'Forfalt ' + fmtShort(d.due_date) + ' · ' : '') + 'Skal være utbedret: ' + d.title, cls: 'av' }); });
   try { var nr = await sb.from('drift_notat').select('id,date,text,author_name,task_id').eq('org_id', S.org.id).gte('date', today).lte('date', to).order('date').limit(500);
     if (!nr.error) nr.data.forEach(function (n) { if (!n.task_id) put(n.date, { note: n, tag: 'Notat', time: '', text: n.text + (n.author_name ? ' (' + n.author_name + ')' : ''), cls: 'no' }); }); } catch (e) {}
   if (hasMod('frister')) { try { await loadDl(false); dlItems().forEach(function (x) { if (x.done || !x.due || x.due > to) return; var late = x.due < today; put(late ? today : x.due, { fr: x, tag: 'Frist', time: '', text: (late ? 'Forfalt ' + fmtShort(x.due) + ': ' : '') + x.title + ' (' + x.kat + ')', cls: 'fr' }); }); } catch (e) {} }
@@ -925,11 +925,11 @@ async function loadDevDue() {
 }
 function drawDevDue() {
   var box = $('#devDue'); if (!box) return; clear(box);
-  var today = ymd(new Date()), list = (S.devDue || []).filter(function (d) { return d.due_date === S.day || (S.day === today && d.due_date < today); });
+  var today = ymd(new Date()), list = (S.devDue || []).filter(function (d) { return d.due_date === S.day || (S.day >= today && d.due_date < S.day); }); /* ikke utbedret = følger med til neste dag */
   if (!list.length) return;
   var g = h('div', { class: 'group evrows' });
   list.forEach(function (d) {
-    var late = d.due_date < today;
+    var late = d.due_date < (S.day > today ? S.day : today);
     g.appendChild(h('div', { class: 'task' }, h('button', { class: 'tick', type: 'button', 'aria-label': 'Merk gjennomført: ' + d.title, onclick: async function () {
       var r = await sb.from('deviations').update({ status: 'lukket', closed_at: new Date().toISOString() }).eq('id', d.id);
       if (r.error) { toast(errText(r.error)); return; }
