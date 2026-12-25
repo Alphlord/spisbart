@@ -37,7 +37,8 @@ button{cursor:pointer}
 .top{position:sticky;top:0;z-index:30;background:var(--bg);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top,0px)}
 .top .wrap{display:flex;align-items:center;gap:12px;min-height:56px;flex-wrap:wrap}
 .brandbox{display:flex;align-items:center;gap:8px}
-.logo svg{width:26px;height:26px;display:block}
+.logobar{display:block;width:34px;height:10px;border-radius:5px;background:var(--c-styr);transition:background-color .35s ease}
+@media (prefers-reduced-motion:reduce){.logobar{transition:none}}
 .wordmark{font-family:var(--display);font-weight:800;font-size:25px;letter-spacing:.04em;text-transform:uppercase;border:0;background:none;padding:6px 0;line-height:1}
 .nav{display:flex;gap:2px;flex:1 1 auto;overflow-x:auto}
 .nav button{border:0;background:transparent;display:flex;align-items:center;gap:7px;font-family:var(--display);font-weight:800;font-size:20px;text-transform:uppercase;color:var(--muted);padding:14px 12px 10px;border-bottom:4px solid transparent;white-space:nowrap}
@@ -102,7 +103,7 @@ iframe.mod{position:fixed;left:0;right:0;bottom:0;width:100%;border:0;background
 </style></head>
 <body>
 <header class="top" id="top"><div class="wrap">
-  <div class="brandbox"><span class="logo"><svg viewBox="0 0 120 120" aria-hidden="true"><rect x="0" y="0" width="36" height="36" rx="4" fill="#F2B544"/><rect x="42" y="0" width="36" height="36" rx="4" fill="#C25A2E"/><rect x="84" y="0" width="36" height="36" rx="4" fill="#C25A2E"/><rect x="0" y="42" width="36" height="36" rx="4" fill="#66794D"/><rect x="42" y="42" width="36" height="36" rx="4" fill="#F2B544"/><rect x="84" y="42" width="36" height="36" rx="4" fill="#C25A2E"/><rect x="0" y="84" width="36" height="36" rx="4" fill="#66794D"/><rect x="42" y="84" width="36" height="36" rx="4" fill="#66794D"/><rect x="84" y="84" width="36" height="36" rx="4" fill="#F2B544"/></svg></span><button class="wordmark" type="button" id="home" aria-label="Spisbart, gå til Drift">Spisbart</button></div>
+  <div class="brandbox"><span class="logo" aria-hidden="true"><span class="logobar" id="logobar"></span></span><button class="wordmark" type="button" id="home" aria-label="Spisbart, gå til Drift">Spisbart</button></div>
   <nav class="nav" id="nav" aria-label="Moduler"></nav>
   <div class="right" id="right"></div>
 </div><div class="wrap" id="subnav" hidden style="padding-top:0;padding-bottom:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"></div></header>
@@ -454,7 +455,7 @@ function layoutFrames() {
 }
 function render() {
   var nav = clear($('#nav')), right = clear($('#right')), root = clear($('#app'));
-  if (!S.mode) { nav.hidden = true; viewWelcome(root); layoutFrames(); return; }
+  if (!S.mode) { nav.hidden = true; viewWelcome(root); paintLogo(); layoutFrames(); return; }
   nav.hidden = false;
   var items = (seesDrift() ? [{ k: 'styr', name: 'Drift', color: 'var(--c-styr)' }] : []).concat(MODS.filter(function (m) { return visible(m.k); }));
   if (!seesDrift() && S.tab === 'styr') { var fm = MODS.filter(function (m) { return visible(m.k); })[0]; if (fm) S.tab = fm.k; }
@@ -467,8 +468,10 @@ function render() {
   else if (S.tab === 'automat') { automatBar(); if (S.avdTab === 'kjokken') { $('#app').hidden = true; frameFor('automat'); } else if (S.avdTab === 'bar' || S.avdTab === 'kafe') { $('#app').hidden = true; frameForAvd(S.avdTab); } else { $('#app').hidden = false; viewAvd(root); } }
   else { $('#app').hidden = true; frameFor(S.tab); }
   if (S.tab !== 'automat') { $('#subnav').hidden = true; clear($('#subnav')); }
+  paintLogo();
   layoutFrames();
 }
+function paintLogo() { var m = modByKey(S.tab); $('#logobar').style.background = m ? m.color : 'var(--c-styr)'; }
 async function logout() { lsSet('fg-pinsess', 0); AUTH.noOrg = false; try { await sb.auth.signOut(); } catch (e) { /* ingenting */ } S.mode = null; S.org = null; S.me = null; S.frames = {}; clear($('#mods')); render(); }
 var AUTH = { tab: 'epost', noOrg: false, authed: null };
 var PAIR_RE = /[0-9A-Fa-f]{14}/, PIN_IDLE_MS = 5 * 60 * 1000;
