@@ -151,7 +151,7 @@ function renderSatt(){
   if(S.err){add(main,h('div',{class:'err'},S.err));return}
   if(!S.loaded){add(main,h('p',{class:'muted'},'Laster …'));return}
   var body=h('div',{class:'stack'});
-  add(main,h('div',{class:'stack intern'},h('button',{class:'btn alt small',type:'button',style:'align-self:flex-start',onclick:function(){try{window.parent.postMessage({spisbart:'nav',to:'kjokken'},location.origin)}catch(e){}}},'Tilbake til '+NAME(S.avd)),h('h1',null,'Satt meny')),body);vGruppe(body)
+  add(main,h('div',{class:'stack intern'},h('button',{class:'btn alt small',type:'button',style:'align-self:flex-start',onclick:function(){try{window.parent.postMessage({spisbart:'nav',to:'kjokken'},location.origin)}catch(e){}}},'Tilbake til '+NAME(S.avd)),h('h1',null,'Selskapspakker')),body);vGruppe(body)
 }
 function renderTool(){
   var root=clear($('#app'));
@@ -229,7 +229,7 @@ function toolsFor(){var b=S.type==='bar',k=S.type==='kafe',al=S.type==='alle';re
   {k:'svinn',n:'Svinn',c:COL.svinn,d:al?'Svinn og avvik fra alle avdelinger':b?'Tell opp og se avvik mot salg':k?'Registrer det som ikke ble solgt':'Registrer og avstem svinn'},
   {k:'margin',n:'Marginrapport',c:COL.margin,d:al?'Alle produkter på tvers av avdelinger':'Hvem tjener du mest på?'},
   {k:'allergener',n:'Allergener',c:COL.allergener,d:'Kort med pris og allergener til disken'},
-  {k:'meny',n:'Meny',c:COL.meny,d:al?'Hele menyen samlet, per avdeling':b?'Lag drinkskort med priser':k?'Lag menyen med produkter og priser':'Lag plakat med retter og priser'}].concat([{k:'gruppe',n:'Satt meny',c:'#6B3FA0',d:'Selskapsmeny med pris per person'}]).filter(Boolean)}
+  {k:'meny',n:'Meny',c:COL.meny,d:al?'Hele menyen samlet, per avdeling':b?'Lag drinkskort med priser':k?'Lag menyen med produkter og priser':'Lag plakat med retter og priser'}].concat([{k:'gruppe',n:'Selskapspakker',c:'#6B3FA0',d:'Forhåndspakker med pris per person'}]).filter(Boolean)}
 function moreFor(){if(S.type==='alle'||S.type==='restaurant')return [{k:'lev',n:'Leverandører'}];var a=[{k:'varer',n:'Varer'},{k:'lev',n:'Leverandører'}];if(S.type==='bar')a.push({k:'telling',n:'Telling'});if(S.type==='kafe')a.push({k:'kombo',n:'Kombinasjoner'});return a}
 function isFrame(){var v=S.view;if(S.type==='restaurant'||S.type==='alle')return false;return v==='vare'||v==='varer'||v==='telling'||v==='kombo'||(v==='svinn'&&S.svTab==='registrer')}
 function go(v){var was=isFrame();S.view=v;S.svTab='oversikt';render();if(was)load().then(render)}
@@ -307,7 +307,7 @@ async function saveGm(){if(S.demo){lsSet('gm-demo-'+S.avd,gmStrip(gmMine()));ret
 var KALW={};
 window.addEventListener('message',function(ev){var d=ev.data;if(ev.origin!==location.origin||!d||d.spisbart!=='kal-svar')return;var f=KALW[d.ref];if(f){delete KALW[d.ref];f(d)}});
 function kalSend(msg){return new Promise(function(res){if(window.parent===window){res(null);return}var ref=rid();msg.spisbart='kal';msg.ref=ref;KALW[ref]=res;window.parent.postMessage(msg,location.origin);setTimeout(function(){if(KALW[ref]){delete KALW[ref];res(null)}},8000)})}
-function gmTekst(g){return 'Satt meny «'+g.navn+'»'+(+g.gjester>0?', '+g.gjester+' gjester':'')+(g.tid?' kl. '+g.tid:'')}
+function gmTekst(g){return 'Pakke «'+g.navn+'»'+(+g.gjester>0?', '+g.gjester+' gjester':'')+(g.tid?' kl. '+g.tid:'')}
 async function gmKal(g){
   if(g.dato&&g.navn){var r=await kalSend({op:g.kal?'endre':'ny',date:g.dato,text:gmTekst(g),title:gmTekst(g),id:g.kal&&g.kal.id});if(r&&r.id){g.kal={id:r.id,task_id:r.task_id};await saveGm()}}
   else if(g.kal){await kalSend({op:'slett',id:g.kal.id});g.kal=null;await saveGm()}
@@ -328,11 +328,11 @@ function gmCalc(g){
 function vGruppe(root){
   var mine=gmMine(),g=mine.filter(function(x){return x.id===S.gmSel})[0];
   if(g){gmEditor(root,g);return}
-  add(root,h('div',{class:'note'},'Satt meny er en fast meny til selskap, med pris per person. Retter og drikke hentes fra avdelingen din. Har menyen en dato, legges den i kalenderen.'));
-  add(root,h('div',null,h('button',{class:'btn',type:'button',onclick:async function(){var g={id:'gm-'+rid(),_i:S.avd,navn:'',dato:'',tid:'',gjester:20,pris:0,gangs:[{navn:'Forrett',valg:[]},{navn:'Hovedrett',valg:[]},{navn:'Dessert',valg:[]}],drikke:[]};S.rest.gm.push(g);S.gmSel=g.id;await saveGm();render()}},'Ny satt meny')));
+  add(root,h('div',{class:'note'},'Selskapspakker er faste forhåndspakker du kan selge på forhånd, med pris per person: for eksempel en festmeny, en drikkepakke eller en brunsj. Retter og drikke hentes fra avdelingen din. Har menyen en dato, legges den i kalenderen.'));
+  add(root,h('div',null,h('button',{class:'btn',type:'button',onclick:async function(){var g={id:'gm-'+rid(),_i:S.avd,navn:'',dato:'',tid:'',gjester:20,pris:0,gangs:[{navn:'Forrett',valg:[]},{navn:'Hovedrett',valg:[]},{navn:'Dessert',valg:[]}],drikke:[]};S.rest.gm.push(g);S.gmSel=g.id;await saveGm();render()}},'Ny pakke')));
   add(root,mine.length?h('div',{class:'stack',style:'gap:8px'},mine.map(function(x){var c=gmCalc(x);return h('button',{type:'button',class:'gm-row',onclick:function(){S.gmSel=x.id;render()}},
     h('span',null,h('b',{style:'font-size:18px'},x.navn||'Uten navn'),h('span',{class:'small muted',style:'display:block'},(x.dato?x.dato+(x.tid?' kl. '+x.tid:'')+' · ':'')+(+x.gjester||0)+' gjester'+(x.kal?' · i kalenderen':''))),
-    h('span',{class:'row'},h('b',null,+x.pris>0?kr(x.pris)+' pr. pers.':'Ingen pris'),c.vk!=null?h('span',{class:'chipx '+(c.vk<=c.mal?'g':c.vk<=c.mal+4?'a':'r')},pct(c.vk)):null))})):h('div',{class:'note'},'Ingen satte menyer ennå.'));
+    h('span',{class:'row'},h('b',null,+x.pris>0?kr(x.pris)+' pr. pers.':'Ingen pris'),c.vk!=null?h('span',{class:'chipx '+(c.vk<=c.mal?'g':c.vk<=c.mal+4?'a':'r')},pct(c.vk)):null))})):h('div',{class:'note'},'Ingen pakker ennå.'));
 }
 function gmEditor(root,g){
   var c=gmCalc(g),its=Object.keys(c.by).map(function(k){return c.by[k]});
@@ -343,7 +343,7 @@ function gmEditor(root,g){
   var tid=h('input',{type:'time',value:g.tid||'',onchange:function(){g.tid=this.value;chg()}});
   var gj=h('input',{type:'number',min:1,step:1,value:g.gjester||'',onchange:function(){g.gjester=Math.max(0,Math.round(num(this.value)||0));chg()}});
   var pr=h('input',{type:'number',min:0,step:'any',value:g.pris>0?g.pris:'',placeholder:'kr per person',onchange:function(){g.pris=num(this.value)||0;chg()}});
-  add(root,h('button',{class:'btn alt small',type:'button',style:'align-self:flex-start',onclick:function(){S.gmSel=null;render()}},'Til alle satte menyer'));
+  add(root,h('button',{class:'btn alt small',type:'button',style:'align-self:flex-start',onclick:function(){S.gmSel=null;render()}},'Til alle pakker'));
   add(root,h('div',{class:'card stack intern'},h('div',{class:'row'},h('div',{class:'grow'},fld('Navn',navn)),h('div',null,fld('Dato',dato)),h('div',null,fld('Tid',tid))),h('div',{class:'row'},h('div',null,fld('Antall gjester',gj)),h('div',null,fld('Pris per person, med mva',pr))),
     h('div',{class:'small muted'},g.kal?'I kalenderen: '+gmTekst(g)+'.':g.dato?'Legges i kalenderen når den lagres.':'Velg en dato for å legge den i kalenderen.')));
   if(!its.length){add(root,h('div',{class:'note'},'Ingen retter eller drikke å velge mellom ennå. Legg dem inn under Varekost først.'));return}
@@ -361,8 +361,8 @@ function gmEditor(root,g){
     h('tr',null,h('td',null,'Omsetning, uten mva'),h('td',{class:'r'},kr(c.net*n))),h('tr',null,h('td',null,'Varekost'),h('td',{class:'r'},kr(c.kost*n))),h('tr',null,h('td',null,h('b',null,'Dekningsbidrag for selskapet')),h('td',{class:'r'},h('b',null,kr(c.db*n))))))));
   add(root,h('div',{class:'small muted intern'},c.alg.length?'Inneholder: '+c.alg.join(', '):'Ingen allergener registrert.'));
   add(root,h('div',{class:'row intern'},h('button',{class:'btn',type:'button',onclick:function(){document.body.classList.add('pt');window.print();setTimeout(function(){document.body.classList.remove('pt')},500)}},'Skriv ut tilbud'),
-    h('button',{class:'btn danger small',type:'button',onclick:async function(){if(g.kal)await kalSend({op:'slett',id:g.kal.id});S.rest.gm=S.rest.gm.filter(function(x){return x!==g});S.gmSel=null;await saveGm();render()}},'Slett satt meny')));
-  var t=h('div',{class:'only-print'},h('h1',null,g.navn||'Satt meny'),h('p',null,(g.dato?g.dato+(g.tid?' kl. '+g.tid:'')+' · ':'')+n+' gjester'));
+    h('button',{class:'btn danger small',type:'button',onclick:async function(){if(g.kal)await kalSend({op:'slett',id:g.kal.id});S.rest.gm=S.rest.gm.filter(function(x){return x!==g});S.gmSel=null;await saveGm();render()}},'Slett pakke')));
+  var t=h('div',{class:'only-print'},h('h1',null,g.navn||'Selskapspakker'),h('p',null,(g.dato?g.dato+(g.tid?' kl. '+g.tid:'')+' · ':'')+n+' gjester'));
   (g.gangs||[]).forEach(function(gg){if(gg.valg.length)add(t,h('h3',{style:'margin-top:14px'},gg.navn),h('p',null,gg.valg.map(function(id){var x=c.by[id];return x?x.navn:''}).filter(Boolean).join('  eller  ')))});
   if((g.drikke||[]).length)add(t,h('h3',{style:'margin-top:14px'},'Drikke'),h('p',null,g.drikke.map(function(d){var x=c.by[d.id];return x?(+d.antall||0)+' × '+x.navn:''}).filter(Boolean).join(', ')));
   if(+g.pris>0)add(t,h('h2',{style:'margin-top:18px'},kr(g.pris)+' per person'),h('p',null,'Inkludert mva.'));
