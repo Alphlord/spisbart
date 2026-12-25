@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="no"><head><meta charset="utf-8"><script>if(/[?&]embed=1/.test(location.search))document.documentElement.className+=" embed"</script>
+<html lang="no"><head><meta charset="utf-8"><script>if(/[?&]embed=1/.test(location.search))document.documentElement.className+=" embed";else if(!/[?&](demo|standalone)=1/.test(location.search))location.replace("../app/"+location.search+location.hash)</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>VAKTPLAN – vaktlister og turnus</title>
 <meta name="description" content="VAKTPLAN: vaktlister, turnus, timeliste og regelsjekk for kjøkken, bar og kafé. Henger sammen med FORTGJORT og Auto·Mat.">
@@ -700,6 +700,7 @@ $('#asLeder').addEventListener('click', function () { if (S.mode === 'demo') { S
 $('#asAnsatt').addEventListener('click', function () { if (S.mode === 'demo') { S.me = staffBy('u4'); if (S.tab === 'turnus') S.tab = 'plan'; saveDemo(); render(); } });
 $('#home').addEventListener('click', function () { S.tab = 'plan'; render(); });
 
+['pointerdown', 'keydown', 'touchstart'].forEach(function (ev) { window.addEventListener(ev, function () { try { if (JSON.parse(localStorage.getItem('fg-pinsess') || '0')) localStorage.setItem('fg-last', JSON.stringify(Date.now())); } catch (e) { /* ingenting */ } }, { passive: true }); });
 if (sb) sb.auth.onAuthStateChange(function (ev) { if (ev === 'SIGNED_OUT' && S.mode === 'live') { S.mode = null; render(); } });
 (async function init() {
   var q = new URLSearchParams(location.search);

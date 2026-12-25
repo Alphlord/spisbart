@@ -46,6 +46,7 @@ button{cursor:pointer}
 .top .right{display:flex;gap:8px;align-items:center;margin-left:auto}
 .btn{border:2px solid var(--fg);background:var(--fg);color:var(--bg);border-radius:10px;padding:11px 18px;font-weight:600;min-height:46px}
 .btn.alt{background:transparent;color:var(--fg)}
+.ok{color:#3E6B2A;font-weight:600}
 .btn.soft{background:var(--band);border-color:var(--line);color:var(--fg)}
 .btn.small{min-height:38px;padding:6px 12px;font-size:15px}
 .btn:disabled{opacity:.4;cursor:default}
@@ -117,7 +118,7 @@ iframe.mod{position:fixed;left:0;right:0;bottom:0;width:100%;border:0;background
 'use strict';
 var SB_URL = 'https://bcdcmjsewvztnnamwrfh.supabase.co';
 var SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJjZGNtanNld3Z6dG5uYW13cmZoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2MjQ5NzYsImV4cCI6MjExMTIwMDk3Nn0.FWrro76-j56Cm3BKkv6AtY1WHP4z8OGH1AVCTSJqdJU';
-var sb = window.supabase ? window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } }) : null;
+var sb = window.supabase ? window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } }) : null;
 
 function $(s, r) { return (r || document).querySelector(s); }
 function h(tag, attrs) {
@@ -404,35 +405,131 @@ function render() {
   var nav = clear($('#nav')), right = clear($('#right')), root = clear($('#app'));
   if (!S.mode) { nav.hidden = true; viewWelcome(root); layoutFrames(); return; }
   nav.hidden = false;
-  var items = [{ k: 'styr', name: 'Styr', color: 'var(--c-styr)' }].concat(MODS.filter(function (m) { return modOn(m.k); }));
+  var items = (isLeder() ? [{ k: 'styr', name: 'Styr', color: 'var(--c-styr)' }] : []).concat(MODS.filter(function (m) { return modOn(m.k); }));
+  if (!isLeder() && S.tab === 'styr') { var fm = MODS.filter(function (m) { return modOn(m.k); })[0]; if (fm) S.tab = fm.k; }
   items.forEach(function (it) { nav.appendChild(h('button', { type: 'button', 'aria-current': S.tab === it.k ? 'page' : null, style: S.tab === it.k ? 'border-bottom-color:' + it.color : '', onclick: function () { go(it.k); } }, h('i', { class: 'sq', style: 'background:' + it.color }), it.name)); });
   if (isLeder()) right.appendChild(h('button', { class: 'btn soft small', type: 'button', onclick: modulesDlg }, 'Moduler'));
   if (S.mode === 'live') right.appendChild(h('button', { class: 'btn alt small', type: 'button', onclick: logout }, 'Logg ut'));
-  if (S.tab === 'styr' || !modOn(S.tab)) { S.tab = 'styr'; $('#app').hidden = false; viewStyr(root); }
+  if (S.tab === 'styr' || !modOn(S.tab)) { S.tab = 'styr'; $('#app').hidden = false; if (isLeder()) viewStyr(root); else add(root, h('p', { class: 'muted', style: 'margin:24px' }, 'Ingen moduler er slått på for deg ennå. Be lederen slå på Husk.')); }
   else { $('#app').hidden = true; frameFor(S.tab); }
   layoutFrames();
 }
-async function logout() { try { await sb.auth.signOut(); } catch (e) { /* ingenting */ } S.mode = null; S.org = null; S.me = null; S.frames = {}; clear($('#mods')); render(); }
+async function logout() { lsSet('fg-pinsess', 0); AUTH.noOrg = false; try { await sb.auth.signOut(); } catch (e) { /* ingenting */ } S.mode = null; S.org = null; S.me = null; S.frames = {}; clear($('#mods')); render(); }
+var AUTH = { tab: 'epost', noOrg: false, authed: null };
+var PAIR_RE = /[0-9A-Fa-f]{14}/, PIN_IDLE_MS = 5 * 60 * 1000;
+function pairCode() { return lsGet('fg-pair', null); }
+async function staffCall(body) {
+  var r;
+  try { r = await fetch(SB_URL + '/functions/v1/staff-auth', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY }, body: JSON.stringify(body) }); }
+  catch (e) { var ne = new Error('net'); ne.code = 'net'; throw ne; }
+  var j = {}; try { j = await r.json(); } catch (e) { /* tomt svar */ }
+  if (!r.ok) { var er = new Error(j.error || 'server'); er.code = j.error || 'server'; throw er; }
+  return j;
+}
+function authErrText(e) {
+  var m = { net: 'Ingen nett. Prøv igjen.', wrong: 'Feil navn eller pinkode.', locked: 'For mange forsøk. Vent 15 minutter, eller be lederen om ny pinkode.', bad_code: 'Stedskoden er ugyldig. Be lederen om en ny.' };
+  if (e && e.code && m[e.code]) return m[e.code];
+  var t = (e && e.message) || '';
+  if (/invalid login/i.test(t)) return 'Feil e-post eller passord.';
+  if (/already registered/i.test(t)) return 'Den e-postadressen har allerede en bruker. Logg inn i stedet.';
+  if (/password.*(short|least|characters)/i.test(t)) return 'Passordet må ha minst 8 tegn.';
+  return t || 'Noe gikk galt. Prøv igjen.';
+}
+async function afterAuth(say) {
+  var ok = await startLive();
+  if (!ok) { AUTH.noOrg = true; }
+  render();
+}
+function recoveryDlg() {
+  var pw = h('input', { type: 'password', minlength: 8, autocomplete: 'new-password', 'aria-label': 'Nytt passord' }), out = h('div', { role: 'status' });
+  openDlg([h('h2', null, 'Nytt passord'), h('label', { class: 'f' }, 'Nytt passord (minst 8 tegn)', pw), out,
+    h('button', { class: 'btn', type: 'button', onclick: async function () {
+      var r = await sb.auth.updateUser({ password: pw.value });
+      if (r.error) { out.className = 'err'; out.textContent = authErrText(r.error); } else { closeDlg(); toast('Passordet er endret'); }
+    } }, 'Lagre')]);
+}
 function viewWelcome(root) {
   $('#app').hidden = false;
-  var email = h('input', { type: 'email', autocomplete: 'username', required: true, placeholder: 'din@epost.no' }), pw = h('input', { type: 'password', autocomplete: 'current-password', required: true }), out = h('div'), btn = h('button', { class: 'btn', type: 'submit' }, 'Logg inn');
-  function say(t) { out.className = t ? 'err' : ''; out.textContent = t || ''; }
-  var form = h('form', { class: 'stack', style: 'gap:12px', onsubmit: async function (e) {
-    e.preventDefault(); btn.disabled = true; say('');
-    var r = await sb.auth.signInWithPassword({ email: email.value.trim(), password: pw.value }); btn.disabled = false;
-    if (r.error) { say(/invalid/i.test(r.error.message) ? 'Feil e-post eller passord.' : r.error.message); return; }
-    if (!(await startLive())) { say('Du er logget inn, men har ingen virksomhet ennå. Opprett en i Husk først.'); return; }
-    render();
-  } }, h('label', { class: 'f' }, 'E-post', email), h('label', { class: 'f' }, 'Passord', pw), out, btn);
+  if (AUTH.noOrg) return viewNoOrg(root);
+  var out = h('div', { role: 'status' });
+  function say(t, ok) { out.className = t ? (ok ? 'ok' : 'err') : ''; out.textContent = t || ''; }
+  function tabBtn(k, label) { return h('button', { type: 'button', class: 'btn small ' + (AUTH.tab === k ? '' : 'alt'), 'aria-pressed': AUTH.tab === k ? 'true' : 'false', onclick: function () { AUTH.tab = k; render(); } }, label); }
+  var body;
+  if (!sb) body = h('p', { class: 'muted' }, 'Fikk ikke kontakt med innloggingstjenesten.');
+  else if (AUTH.tab === 'ansatt') body = staffForm(say);
+  else {
+    var up = AUTH.tab === 'ny', email = h('input', { type: 'email', autocomplete: 'username', required: true, placeholder: 'din@epost.no' }), pw = h('input', { type: 'password', autocomplete: up ? 'new-password' : 'current-password', required: true, minlength: up ? 8 : null }), btn = h('button', { class: 'btn', type: 'submit' }, up ? 'Opprett bruker' : 'Logg inn');
+    body = h('form', { class: 'stack', style: 'gap:12px', onsubmit: async function (e) {
+      e.preventDefault(); btn.disabled = true; say('');
+      var r = up ? await sb.auth.signUp({ email: email.value.trim(), password: pw.value, options: { emailRedirectTo: location.origin + '/app/' } }) : await sb.auth.signInWithPassword({ email: email.value.trim(), password: pw.value });
+      btn.disabled = false;
+      if (r.error) { say(authErrText(r.error)); return; }
+      if (up && !r.data.session) { say('Sjekk e-posten din og bekreft adressen. Deretter kan du logge inn.', true); return; }
+      lsSet('fg-pinsess', 0); afterAuth();
+    } }, h('label', { class: 'f' }, 'E-post', email), h('label', { class: 'f' }, up ? 'Passord (minst 8 tegn)' : 'Passord', pw), out, btn,
+      up ? null : h('button', { class: 'btn alt small', type: 'button', onclick: async function () {
+        if (!email.value.trim()) { say('Skriv inn e-postadressen din først.'); return; }
+        var r = await sb.auth.resetPasswordForEmail(email.value.trim(), { redirectTo: location.origin + '/app/' });
+        say(r.error ? authErrText(r.error) : 'Hvis adressen finnes, har vi sendt en lenke for nytt passord.', !r.error);
+      } }, 'Glemt passord'));
+  }
   add(root, h('div', { class: 'stack', style: 'max-width:520px;margin:24px auto' }, h('h1', null, 'Spisbart'), h('p', { class: 'muted' }, 'Husk, Beregn og Vakt i én app, med Styr som dashbord for driften. Én innlogging, og modulene snakker sammen.'),
-    h('div', { class: 'card stack' }, h('b', null, 'Logg inn'), sb ? form : h('p', { class: 'muted' }, 'Fikk ikke kontakt med innloggingstjenesten.')),
+    h('div', { class: 'card stack' }, h('div', { class: 'row', style: 'gap:6px' }, tabBtn('epost', 'Logg inn'), tabBtn('ansatt', 'Ansatt med pinkode'), tabBtn('ny', 'Ny bruker')), body),
     h('button', { class: 'btn alt', type: 'button', onclick: startDemo }, 'Se demo med alle modulene')));
+  if (AUTH.tab === 'ansatt' && out.parentNode == null) { /* feilmelding vises i skjemaet */ }
 }
-$('#home').addEventListener('click', function () { if (S.mode) go('styr'); });
+function staffForm(say) {
+  var code = pairCode();
+  if (!code) {
+    var inp = h('input', { type: 'text', placeholder: 'Stedskode eller lenke', autocomplete: 'off', 'aria-label': 'Stedskode' }), out = h('div', { role: 'status' });
+    return h('div', { class: 'stack', style: 'gap:12px' }, h('p', { class: 'muted' }, 'Lederen finner stedskoden under «Ansatte» i Husk. Du kan også åpne lenken lederen sender deg.'), h('label', { class: 'f' }, 'Stedskode', inp), out,
+      h('button', { class: 'btn', type: 'button', onclick: async function () {
+        var m = inp.value.match(PAIR_RE); if (!m) { out.className = 'err'; out.textContent = 'Koden er 14 tegn.'; return; }
+        try { await staffCall({ action: 'roster', code: m[0].toUpperCase() }); lsSet('fg-pair', m[0].toUpperCase()); render(); } catch (e) { out.className = 'err'; out.textContent = authErrText(e); }
+      } }, 'Koble til'));
+  }
+  var sel = h('select', { 'aria-label': 'Velg navn' }, h('option', { value: '' }, 'Laster navn…')), pin = h('input', { type: 'password', inputmode: 'numeric', pattern: '[0-9]*', maxlength: 4, autocomplete: 'off', 'aria-label': 'Pinkode, fire siffer' }), out2 = h('div', { role: 'status' }), orgName = h('p', { class: 'muted' });
+  function e2(t) { out2.className = t ? 'err' : ''; out2.textContent = t || ''; }
+  (async function () {
+    var ro = null;
+    try { ro = await staffCall({ action: 'roster', code: code }); lsSet('fg-roster', ro); }
+    catch (e) { if (e.code === 'bad_code') { lsSet('fg-pair', null); lsSet('fg-roster', null); render(); return; } ro = lsGet('fg-roster', null); if (!ro) { clear(sel); sel.appendChild(h('option', { value: '' }, 'Ingen nett')); e2(authErrText(e)); return; } }
+    orgName.textContent = ro.org_name || ''; clear(sel); sel.appendChild(h('option', { value: '' }, 'Velg navn'));
+    ro.names.slice().sort(function (x, y) { return x.name.localeCompare(y.name, 'nb'); }).forEach(function (n) { sel.appendChild(h('option', { value: n.id }, n.name)); });
+    if (!ro.names.length) e2('Ingen ansatte er lagt inn ennå. Lederen oppretter dem under «Ansatte».');
+  })();
+  async function go2() {
+    if (!sel.value) { e2('Velg navnet ditt.'); return; }
+    if (!/^[0-9]{4}$/.test(pin.value.trim())) { e2('Pinkoden er fire siffer.'); return; }
+    e2('');
+    try {
+      var r = await staffCall({ action: 'login', code: code, user_id: sel.value, pin: pin.value.trim() });
+      var v = await sb.auth.verifyOtp({ token_hash: r.token_hash, type: 'magiclink' }); if (v.error) throw v.error;
+      lsSet('fg-pinsess', 1); lsSet('fg-last', Date.now()); afterAuth();
+    } catch (e) { pin.value = ''; e2(authErrText(e)); }
+  }
+  pin.addEventListener('keydown', function (e) { if (e.key === 'Enter') go2(); });
+  return h('div', { class: 'stack', style: 'gap:12px' }, orgName, h('label', { class: 'f' }, 'Navn', sel), h('label', { class: 'f' }, 'Pinkode', pin), out2, h('button', { class: 'btn', type: 'button', onclick: go2 }, 'Logg inn'),
+    h('button', { class: 'btn alt small', type: 'button', onclick: function () { lsSet('fg-pair', null); render(); } }, 'Bytt sted'));
+}
+function viewNoOrg(root) {
+  var fr = h('iframe', { src: '../ikmat/?embed=1&standalone=1', title: 'Opprett virksomhet', style: 'width:100%;height:' + Math.max(420, window.innerHeight - 260) + 'px;border:1px solid var(--line);border-radius:12px;background:var(--bg)' });
+  add(root, h('div', { class: 'stack', style: 'max-width:720px;margin:24px auto' }, h('h1', null, 'Opprett virksomheten din'), h('p', { class: 'muted' }, 'Du er logget inn, men har ingen virksomhet ennå. Fyll ut under, og trykk så «Fortsett».'), fr,
+    h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', onclick: async function () { if (await startLive()) { AUTH.noOrg = false; render(); } else toast('Virksomheten er ikke opprettet ennå'); } }, 'Fortsett'), h('button', { class: 'btn alt', type: 'button', onclick: logout }, 'Logg ut'))));
+}
+$('#home').addEventListener('click', function () { if (S.mode) go(isLeder() ? 'styr' : S.tab); });
 $('#demoOut').addEventListener('click', function () { S.mode = null; S.frames = {}; clear($('#mods')); $('#demoBar').hidden = true; render(); });
 window.addEventListener('resize', layoutFrames);
 (async function init() {
   var q = new URLSearchParams(location.search);
+  var sp = q.get('s'), sm = sp && sp.match(PAIR_RE);
+  if (sm) { lsSet('fg-pair', sm[0].toUpperCase()); AUTH.tab = 'ansatt'; try { history.replaceState(null, '', location.pathname); } catch (e) { /* ok */ } }
+  if (sb) sb.auth.onAuthStateChange(function (ev) {
+    if (ev === 'PASSWORD_RECOVERY') setTimeout(recoveryDlg, 0);
+    if (ev === 'SIGNED_OUT' && S.mode === 'live') { S.mode = null; S.org = null; S.me = null; S.frames = {}; clear($('#mods')); render(); }
+  });
+  ['pointerdown', 'keydown', 'touchstart'].forEach(function (ev) { window.addEventListener(ev, function () { if (lsGet('fg-pinsess', 0)) lsSet('fg-last', Date.now()); }, { passive: true }); });
+  setInterval(function () { if (S.mode === 'live' && lsGet('fg-pinsess', 0) && Date.now() - lsGet('fg-last', 0) > PIN_IDLE_MS) { logout(); toast('Låst etter 5 minutter uten bruk'); } }, 10000);
   if (q.get('demo') === '1') { if (q.get('tab')) S.tab = q.get('tab'); startDemo(); return; }
   render();
   try { if (await startLive()) render(); } catch (e) { /* ingen innlogging */ }
