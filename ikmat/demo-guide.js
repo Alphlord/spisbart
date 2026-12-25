@@ -1,5 +1,6 @@
 /* Veiledning i demoen: en halvtransparent infoboks første gang du åpner en del av appen. Bare i minnet. */
 (function () {
+  if (/[?&]embed=1/.test(location.search)) return; /* ingen infobokser inne i Spisbart-appen */
   var seen = {}, timer = null, TXT = {
     today: ['To do', 'Her ser du dagens rutiner for kjøkken, bar og kafé. Trykk på en oppgave for å kvittere. Temperaturmålinger skriver du inn, og verdier utenfor grensen blir til avvik. Velg «Jeg dekker i dag» for å se bare ditt område.'],
     'mod:rut': ['Planlegging', 'Her setter du opp rutiner for åpning og stenging og legger gjøremål i kalenderen.'],

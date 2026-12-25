@@ -122,7 +122,7 @@ table.t th{font-size:13px;color:var(--muted)}
 @media print{.top,.tabs,.toast,.demo,.noprint{display:none!important}}
 </style></head>
 <body>
-<div class="demo" id="demoBar" hidden><div class="wrap"><span>Demo med oppdiktede tall. Ingenting lagres på nett.</span><span class="row" style="gap:8px"><span>Vis som:</span><span class="seg" style="background:#fff"><button type="button" id="asLeder">Leder</button><button type="button" id="asSkift">Skiftleder</button><button type="button" id="asAnsatt">Ansatt</button></span></span></div></div>
+<div class="demo" id="demoBar" hidden><div class="wrap"><span>Arbeidsversjon. Eksempeldata, lagres bare i denne nettleseren.</span><span class="row" style="gap:8px"><span>Vis som:</span><span class="seg" style="background:#fff"><button type="button" id="asLeder">Leder</button><button type="button" id="asSkift">Skiftleder</button><button type="button" id="asAnsatt">Ansatt</button></span></span></div></div>
 <header class="top"><div class="wrap">
   <div class="brandbox">
     <span class="logo"><svg viewBox="0 0 120 120" aria-hidden="true"><rect x="0" y="0" width="36" height="36" rx="4" fill="#F2B544"/><rect x="42" y="0" width="36" height="36" rx="4" fill="#C25A2E"/><rect x="84" y="0" width="36" height="36" rx="4" fill="#C25A2E"/><rect x="0" y="42" width="36" height="36" rx="4" fill="#66794D"/><rect x="42" y="42" width="36" height="36" rx="4" fill="#F2B544"/><rect x="84" y="42" width="36" height="36" rx="4" fill="#C25A2E"/><rect x="0" y="84" width="36" height="36" rx="4" fill="#66794D"/><rect x="42" y="84" width="36" height="36" rx="4" fill="#66794D"/><rect x="84" y="84" width="36" height="36" rx="4" fill="#F2B544"/></svg></span>
@@ -712,6 +712,7 @@ $('#home').addEventListener('click', function () { S.tab = 'plan'; render(); });
 if (sb) sb.auth.onAuthStateChange(function (ev) { if (ev === 'SIGNED_OUT' && S.mode === 'live') { S.mode = null; render(); } });
 (async function init() {
   var q = new URLSearchParams(location.search);
+  if (q.get('demo') === '1') { startDemo(q.get('som') === 'ansatt' ? 'u4' : q.get('som') === 'skift' ? 'u3' : 'u1'); return; }
   render();
   try { if (await startLive()) { render(); return; } } catch (e) { /* ingen innlogging */ }
   render();

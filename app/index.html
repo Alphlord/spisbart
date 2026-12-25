@@ -105,6 +105,7 @@ dialog{border:0;border-radius:18px;padding:0;max-width:600px;width:calc(100% - 2
 dialog::backdrop{background:rgba(0,0,0,.45)}
 dialog .in{padding:20px 18px;display:flex;flex-direction:column;gap:14px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 20px);background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:60;font-weight:600}
+.demo{background:var(--accent);color:#1B1A17;font-weight:600;font-size:14px;padding:6px 0}
 main.page{padding-top:18px;padding-bottom:48px}
 iframe.mod{position:fixed;left:0;right:0;bottom:0;width:100%;border:0;background:var(--bg)}
 /* Styr */
@@ -146,6 +147,7 @@ iframe.mod{position:fixed;left:0;right:0;bottom:0;width:100%;border:0;background
 @media (max-width:560px){.nav button{font-size:18px;padding:12px 9px 8px}.top .right .hide-s{display:none}}
 </style></head>
 <body>
+<div class="demo" id="demoBar" hidden><div class="wrap row" style="justify-content:space-between"><span>Arbeidsversjon. Eksempeldata, lagres bare i denne nettleseren.</span><label class="row" style="gap:6px;font-size:13px">Vis som <select id="demoRole" aria-label="Vis som rolle" style="min-height:30px;padding:2px 6px;width:auto"><option value="eier">Eier</option><option value="leder">Leder</option><option value="skiftleder">Skiftleder</option><option value="ansatt">Ansatt</option></select></label><button class="btn small alt" type="button" id="demoOut" style="min-height:30px;padding:2px 10px">Avslutt arbeidsversjon</button></div></div>
 <header class="top" id="top"><div class="wrap">
   <div class="brandbox"><span class="logo" aria-hidden="true"><svg class="bartsvg" viewBox="0 0 100 38" aria-hidden="true"><defs><path id="bhalf" d="M50,10 C57,3 68,4 75,10 C82,15 90,14 92,6 C93,2 99,3 98,10 C97,27 84,37 71,33 C63,30 56,27 50,19 Z"/><mask id="bbite" maskUnits="userSpaceOnUse" x="-5" y="0" width="110" height="45"><rect x="-5" width="110" height="45" fill="#fff"/><circle cx="3" cy="33" r="12.5"/><circle cx="4.96" cy="20.65" r="4.1"/><circle cx="9.99" cy="22.64" r="4.1"/><circle cx="13.71" cy="26.56" r="4.1"/><circle cx="15.43" cy="31.69" r="4.1"/></mask></defs><g id="bart"><use href="#bhalf"/><g mask="url(#bbite)"><use href="#bhalf" transform="translate(100 0) scale(-1 1)"/></g></g></svg></span><button class="wordmark" type="button" id="home" aria-label="Spisbart, gå til Drift">Spisbart</button></div>
   <nav class="nav" id="nav" aria-label="Moduler"></nav>
@@ -197,9 +199,9 @@ $('#dlg').addEventListener('click', function (e) { if (e.target === this) closeD
 
 /* ---------- moduler ---------- */
 var MODS = [
-  { k: 'husk', name: 'Husk', color: 'var(--c-husk)', what: 'Rutiner, kontroller, avvik og frister, med kalender', live: '../ikmat/?embed=1' },
-  { k: 'automat', name: 'Beregn', color: 'var(--c-beregn)', what: 'Pris, margin, varekost og nullpunkt', live: '../automat/?embed=1&avd=kjokken' },
-  { k: 'vakt', name: 'Vakt', color: 'var(--c-vakt)', what: 'Vaktplan, turnus, timeliste og stempling', live: '../vakt/?embed=1' }
+  { k: 'husk', name: 'Husk', color: 'var(--c-husk)', what: 'Rutiner, kontroller, avvik og frister, med kalender', live: '../ikmat/?embed=1', demo: '../ikmat/demo.html?embed=1' },
+  { k: 'automat', name: 'Beregn', color: 'var(--c-beregn)', what: 'Pris, margin, varekost og nullpunkt', live: '../automat/?embed=1&avd=kjokken', demo: '../automat/' },
+  { k: 'vakt', name: 'Vakt', color: 'var(--c-vakt)', what: 'Vaktplan, turnus, timeliste og stempling', live: '../vakt/?embed=1', demo: '../vakt/?demo=1&embed=1' }
 ];
 var COMBOS = [
   { need: ['vakt', 'automat'], text: 'Lønn av omsetning for hver dag og uke, mot målet ditt' },
@@ -226,6 +228,28 @@ function storedAvd(v) { var o = {}; try { o = typeof v === 'string' ? JSON.parse
 function activeAvd() { return AVD.filter(function (a) { return S.avd && S.avd[a[0]]; }); }
 function storedMods(m) { m = m || {}; return { husk: m.husk !== false, vakt: m.vakt === true, automat: m.automat === true }; }
 
+/* ---------- demo-data (Styr) ---------- */
+function rnd(seed) { var x = Math.sin(seed * 9301 + 49297) * 233280; return x - Math.floor(x); }
+function demoDay(date) {
+  var d = parseYmd(date), seed = d.getFullYear() * 400 + d.getMonth() * 31 + d.getDate(), dow = isoDow(date);
+  var f = [0.62, 0.66, 0.74, 0.9, 1.25, 1.4, 0.82][dow - 1], oms = Math.round(33000 * f * (0.92 + rnd(seed) * 0.16) / 100) * 100;
+  var vk = oms * (0.27 + rnd(seed + 1) * 0.07), hours = [26, 26, 30, 36, 52, 58, 34][dow - 1] * (0.95 + rnd(seed + 2) * 0.1), rate = 232;
+  var rp = 14, missing = Math.floor(rnd(seed + 3) * 3.2);
+  return { date: date, omsetning: oms, varekost: Math.round(vk), svinn: Math.round(oms * 0.02 * rnd(seed + 4)), lonn_planlagt: Math.round(hours * rate), lonn_faktisk: Math.round(hours * rate * (0.98 + rnd(seed + 5) * 0.08)), timer_planlagt: Math.round(hours), timer_faktisk: Math.round(hours), rutiner_planlagt: rp, rutiner_utfort: rp - missing, avvik_apne: rnd(seed + 6) > 0.72 ? 1 + Math.floor(rnd(seed + 7) * 2) : 0, temp_utenfor: rnd(seed + 8) > 0.9 ? 1 : 0 };
+}
+function demoNotes() {
+  var t = ymd(new Date());
+  return [{ id: uuid(), date: addDays(t, -3), text: 'Kjøleskapet i baren gikk 9 grader om morgenen. Sjekket og justert.', author_name: 'Kari', created_at: '' }, { id: uuid(), date: addDays(t, -1), text: 'Stort selskap på 40 i morgen kveld. Husk ekstra på kjøkkenet.', author_name: 'Kari', created_at: '' }, { id: uuid(), date: t, text: 'Ny leverandør av fisk i dag. Sjekk temperatur ved mottak.', author_name: 'Ola', created_at: '' }];
+}
+function startDemo() {
+  var saved = lsGet('app-demo-v1', null);
+  S.mode = 'demo'; S.org = { id: 'demo', name: 'Eksempelkafé' }; S.me = { id: 'u1', role: 'eier', name: 'Kari Nordby' }; $('#demoRole').value = 'eier';
+  S.mods = saved && saved.mods ? saved.mods : { husk: true, vakt: true, automat: true };
+  S.notes = saved && saved.notes ? saved.notes : demoNotes(); S.avd = storedAvd(saved && saved.avd);
+  S.day = ymd(new Date()); $('#demoBar').hidden = false; loadData().then(render);
+}
+function saveDemo() { if (S.mode === 'demo') lsSet('app-demo-v1', { mods: S.mods, notes: S.notes, avd: S.avd }); }
+
 /* ---------- ekte data ---------- */
 async function startLive() {
   if (!sb) return false;
@@ -240,6 +264,10 @@ async function startLive() {
 }
 async function loadData() {
   var t = ymd(new Date()), from = addDays(t, -13), data = {};
+  if (S.mode === 'demo') {
+    for (var i = 0; i < 14; i++) { var dt = addDays(from, i), r = demoDay(dt); if (dt === t) { r.rutiner_utfort = Math.min(r.rutiner_utfort, 9); r.partial = true; } data[dt] = r; }
+    S.data = data; return;
+  }
   S.dataError = null; S.notes = [];
   var a = isLeder() ? await sb.from('drift_dag').select('*').eq('org_id', S.org.id).gte('date', from).lte('date', t) : isSkift() ? await sb.rpc('drift_dag_uten_lonn', { p_org: S.org.id, p_from: from }) : { data: [] };
   if (a.error) { S.dataError = a.error.message; } else (a.data || []).forEach(function (r) { if (r.date <= t) data[r.date] = r; });
@@ -298,7 +326,7 @@ function viewStyr(root) {
   var upcoming = S.notes.filter(function (x) { return x.date > t; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
   var ta = h('textarea', { maxlength: 1000, placeholder: 'Skriv et notat…', 'aria-label': 'Nytt notat' });
   var dateInp = h('input', { type: 'date', value: sel, 'aria-label': 'Dato for notatet', style: 'width:auto;min-width:170px' });
-  var canCal = modOn('husk') && (leder), dateTouched = false, calTouched = false, parsed = null;
+  var canCal = modOn('husk') && (leder || S.mode === 'demo'), dateTouched = false, calTouched = false, parsed = null;
   var calChk = h('input', { type: 'checkbox', id: 'calChk', style: 'width:auto;margin:0' }), hint = h('div', { class: 'small muted', 'aria-live': 'polite' });
   function upHint() {
     if (!canCal) { hint.textContent = ''; return; }
@@ -315,7 +343,7 @@ function viewStyr(root) {
   calChk.addEventListener('change', function () { calTouched = true; upHint(); });
   function quick(label, n) { return h('button', { class: 'btn soft small', type: 'button', onclick: function () { dateInp.value = addDays(t, n); dateTouched = true; upHint(); } }, label); }
   function noteRow(x, showDate) {
-    var mine = leder || (S.me && x.author === S.me.id);
+    var mine = leder || (S.me && x.author === S.me.id) || S.mode === 'demo';
     return h('div', { class: 'it' }, h('div', null, showDate ? h('div', { class: 'small', style: 'font-weight:700' }, fmtDate(x.date)) : null, h('div', null, x.text), h('div', { class: 'small muted' }, (x.author_name || 'Ukjent') + (x.task_id || x.cal ? ' · I kalenderen' : ''))),
       mine ? h('div', { class: 'row', style: 'gap:6px;flex-wrap:nowrap' }, h('button', { class: 'btn alt small', type: 'button', 'aria-label': 'Endre dato på notatet', onclick: function () { noteDateDlg(x); } }, 'Dato'), h('button', { class: 'btn alt small', type: 'button', 'aria-label': 'Slett notat', onclick: function () { delNote(x); } }, 'Slett')) : null);
   }
@@ -382,7 +410,7 @@ async function addNote(date, text, toCal, calTitle) {
   }
   if (S.mode === 'live') { var r = await sb.from('drift_notat').insert({ id: n.id, org_id: S.org.id, date: date, text: text, author_name: n.author_name, task_id: n.task_id || null }); if (r.error) { toast('Kunne ikke lagre: ' + r.error.message); return; } }
   if (n.cal) reloadHusk();
-  S.notes.push(n); var t = ymd(new Date()); if (date <= t && date >= addDays(t, -13)) S.day = date; render(); toast('Notatet er lagret til ' + fmtDate(date) + calMsg);
+  S.notes.push(n); var t = ymd(new Date()); if (date <= t && date >= addDays(t, -13)) S.day = date; saveDemo(); render(); toast('Notatet er lagret til ' + fmtDate(date) + calMsg);
 }
 function noteDateDlg(n) {
   var inp = h('input', { type: 'date', value: n.date, 'aria-label': 'Ny dato' });
@@ -391,13 +419,13 @@ function noteDateDlg(n) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(inp.value)) { toast('Velg en dato'); return; }
       if (S.mode === 'live') { var r = await sb.from('drift_notat').update({ date: inp.value }).eq('id', n.id); if (r.error) { toast('Kunne ikke endre: ' + r.error.message); return; }
         if (n.task_id) { var tu = await sb.from('tasks').update({ recurrence: { freq: 'once', date: inp.value } }).eq('id', n.task_id); if (!tu.error) reloadHusk(); } }
-      n.date = inp.value; closeDlg(); render(); toast('Notatet er flyttet til ' + fmtDate(n.date));
+      n.date = inp.value; saveDemo(); closeDlg(); render(); toast('Notatet er flyttet til ' + fmtDate(n.date));
     } }, 'Lagre'))]);
 }
 async function delNote(n) {
   if (S.mode === 'live') { var r = await sb.from('drift_notat').delete().eq('id', n.id); if (r.error) { toast('Kunne ikke slette: ' + r.error.message); return; }
     if (n.task_id) { var tu = await sb.from('tasks').update({ active: false }).eq('id', n.task_id); if (!tu.error) reloadHusk(); } }
-  S.notes = S.notes.filter(function (x) { return x.id !== n.id; }); render();
+  S.notes = S.notes.filter(function (x) { return x.id !== n.id; }); saveDemo(); render();
 }
 
 /* ---------- avdelinger i Beregn ---------- */
@@ -426,7 +454,7 @@ function avdDlg() {
   openDlg([h('h2', null, 'Velg avdelinger'), h('p', { class: 'muted' }, 'Slå på de avdelingene dere bruker. Alle deler ett vareregister, så en vare legges inn én gang.'), list,
     h('div', { class: 'row' }, h('button', { class: 'btn alt', type: 'button', onclick: closeDlg }, 'Avbryt'), h('button', { class: 'btn grow', type: 'button', onclick: async function () {
       if (S.mode === 'live') { var r = await sb.from('am_store').upsert({ org_id: S.org.id, key: 'felles/avdelinger', value: JSON.stringify(draft) }); if (r.error) { toast('Kunne ikke lagre: ' + r.error.message); return; } }
-      S.avd = draft; closeDlg(); render(); toast('Avdelingene er oppdatert');
+      S.avd = draft; saveDemo(); closeDlg(); render(); toast('Avdelingene er oppdatert');
     } }, 'Lagre'))]);
 }
 
@@ -440,10 +468,11 @@ function rolesDlg() {
   async function draw() {
     clear(list); say('');
     var rows;
-    var r = await sb.from('members').select('user_id,role,display_name').eq('org_id', S.org.id); if (r.error) { say(r.error.message); return; } rows = r.data || [];
+    if (S.mode === 'demo') rows = [{ user_id: 'u1', display_name: 'Kari Nordby', role: S.me.role }, { user_id: 'u3', display_name: 'Emil Dahl', role: 'skiftleder' }, { user_id: 'u4', display_name: 'Mia Strand', role: 'ansatt' }];
+    else { var r = await sb.from('members').select('user_id,role,display_name').eq('org_id', S.org.id); if (r.error) { say(r.error.message); return; } rows = r.data || []; }
     rows.sort(function (a, b) { return ROLES.map(function (q) { return q[0]; }).indexOf(a.role) - ROLES.map(function (q) { return q[0]; }).indexOf(b.role) || String(a.display_name || '').localeCompare(String(b.display_name || ''), 'nb'); });
     rows.forEach(function (m) {
-      var mine = m.user_id === S.me.id, can = !mine && (isEier() || m.role === 'skiftleder' || m.role === 'ansatt');
+      var mine = S.mode === 'demo' ? m.user_id !== 'u1' : m.user_id === S.me.id, can = !mine && (isEier() || m.role === 'skiftleder' || m.role === 'ansatt');
       var opts = isEier() ? ROLES : ROLES.filter(function (q) { return q[0] === 'skiftleder' || q[0] === 'ansatt'; });
       var ctl;
       if (can) {
@@ -477,24 +506,24 @@ function modulesDlg() {
   openDlg([h('h2', null, 'Velg moduler'), h('p', { class: 'muted' }, 'Slå på det dere bruker. Drift er alltid med. Slår dere på flere, kobles de sammen av seg selv.'), list, preview, h('div', { class: 'note' }, 'Betaling kommer senere. Du betaler ingenting nå, og modulene er ikke låst.'),
     h('div', { class: 'row' }, h('button', { class: 'btn alt', type: 'button', onclick: closeDlg }, 'Avbryt'), h('button', { class: 'btn grow', type: 'button', onclick: async function () {
       if (S.mode === 'live') { var cur = (await sb.from('organizations').select('modules').eq('id', S.org.id).single()).data; var mods = Object.assign({}, (cur && cur.modules) || {}, { husk: draft.husk, vakt: draft.vakt, automat: draft.automat }); var r = await sb.from('organizations').update({ modules: mods }).eq('id', S.org.id); if (r.error) { toast('Kunne ikke lagre: ' + r.error.message); return; } S.org.modules = mods; }
-      S.mods = draft; if (!modOn(S.tab) && S.tab !== 'styr') S.tab = 'styr'; closeDlg(); render(); toast('Modulene er oppdatert');
+      S.mods = draft; if (!modOn(S.tab) && S.tab !== 'styr') S.tab = 'styr'; saveDemo(); closeDlg(); render(); toast('Modulene er oppdatert');
     } }, 'Lagre'))]);
 }
 
 /* ---------- skall ---------- */
 function go(tab) { S.tab = tab; render(); }
 function frameFor(k) {
-  if (!S.frames[k]) { var mo = modByKey(k), f = h('iframe', { class: 'mod', title: mo.name, src: mo.live, hidden: true }); $('#mods').appendChild(f); S.frames[k] = f; }
+  if (!S.frames[k]) { var mo = modByKey(k), f = h('iframe', { class: 'mod', title: mo.name, src: S.mode === 'demo' ? mo.demo + (k === 'vakt' ? '&som=' + ({ skiftleder: 'skift', ansatt: 'ansatt' }[S.me.role] || 'leder') : '') : mo.live, hidden: true }); $('#mods').appendChild(f); S.frames[k] = f; }
   return S.frames[k];
 }
 function frameForAvd(a) {
   var key = 'automat:' + a, file = a === 'bar' ? 'bar.html' : 'kafe.html';
-  if (!S.frames[key]) { var f = h('iframe', { class: 'mod', title: a === 'bar' ? 'Bar' : 'Kafé', src: '../automat/' + file + '?embed=1', hidden: true }); $('#mods').appendChild(f); S.frames[key] = f; }
+  if (!S.frames[key]) { var f = h('iframe', { class: 'mod', title: a === 'bar' ? 'Bar' : 'Kafé', src: '../automat/' + file + (S.mode === 'demo' ? '?demo=1&embed=1' : '?embed=1'), hidden: true }); $('#mods').appendChild(f); S.frames[key] = f; }
   return S.frames[key];
 }
 function frameShown(k) { if (k === 'automat') return S.tab === 'automat' && visible('automat') && S.avdTab === 'kjokken'; if (k.indexOf('automat:') === 0) return S.tab === 'automat' && visible('automat') && S.avdTab === k.slice(8); return S.tab === k && visible(k); }
 function layoutFrames() {
-  var hh = $('#top').getBoundingClientRect().height;
+  var hh = $('#top').getBoundingClientRect().height + ($('#demoBar').hidden ? 0 : $('#demoBar').getBoundingClientRect().height);
   Object.keys(S.frames).forEach(function (k) { var f = S.frames[k]; var tp = Math.max(0, Math.round($('#top').getBoundingClientRect().bottom)); f.style.top = tp + 'px'; f.style.height = Math.max(200, window.innerHeight - tp) + 'px'; f.hidden = !frameShown(k); });
 }
 function render() {
@@ -619,6 +648,8 @@ function viewNoOrg(root) {
     h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', onclick: async function () { if (await startLive()) { AUTH.noOrg = false; render(); } else toast('Virksomheten er ikke opprettet ennå'); } }, 'Fortsett'), h('button', { class: 'btn alt', type: 'button', onclick: logout }, 'Logg ut'))));
 }
 $('#home').addEventListener('click', function () { if (S.mode) go(seesDrift() ? 'styr' : S.tab); });
+$('#demoRole').addEventListener('change', function () { if (S.mode !== 'demo') return; S.me.role = this.value; S.frames = {}; clear($('#mods')); if (!seesDrift() || S.tab === 'automat') S.tab = 'styr'; render(); });
+$('#demoOut').addEventListener('click', function () { S.mode = null; S.frames = {}; clear($('#mods')); $('#demoBar').hidden = true; render(); });
 window.addEventListener('resize', layoutFrames);
 (async function init() {
   var q = new URLSearchParams(location.search);
@@ -630,6 +661,7 @@ window.addEventListener('resize', layoutFrames);
   });
   ['pointerdown', 'keydown', 'touchstart'].forEach(function (ev) { window.addEventListener(ev, function () { if (lsGet('fg-pinsess', 0)) lsSet('fg-last', Date.now()); }, { passive: true }); });
   setInterval(function () { if (S.mode === 'live' && lsGet('fg-pinsess', 0) && Date.now() - lsGet('fg-last', 0) > PIN_IDLE_MS) { logout(); toast('Låst etter 5 minutter uten bruk'); } }, 10000);
+  if (q.get('arbeid') === '1') { if (q.get('tab')) S.tab = q.get('tab'); startDemo(); return; }
   render();
   try { if (await startLive()) render(); } catch (e) { /* ingen innlogging */ }
 })();
