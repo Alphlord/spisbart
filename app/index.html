@@ -90,7 +90,7 @@ button{cursor:pointer}
 .nav button[aria-current=page]{color:var(--fg)}
 .top .right{display:flex;gap:8px;align-items:center;margin-left:auto}
 .btn{border:2px solid var(--fg);background:var(--fg);color:var(--bg);border-radius:10px;padding:11px 18px;font-weight:600;min-height:46px}
-.btn.alt{background:transparent;color:var(--fg)}
+.btn.alt{background:transparent;color:var(--fg)}.btn.danger{background:#A4474F;border-color:#A4474F;color:#fff}
 .ok{color:#3E6B2A;font-weight:600}
 .btn.soft{background:var(--band);border-color:var(--line);color:var(--fg)}
 .btn.small{min-height:38px;padding:6px 12px;font-size:15px}
@@ -441,48 +441,51 @@ function automatBar() {
   sn.hidden = false;
   var tabs = act.length > 1 ? [['alle', 'Alle']].concat(act) : act;
   tabs.forEach(function (a) { sn.appendChild(h('button', { type: 'button', class: 'btn small ' + (S.avdTab === a[0] ? '' : 'alt'), 'aria-pressed': S.avdTab === a[0] ? 'true' : 'false', onclick: function () { S.avdTab = a[0]; render(); } }, a[1])); });
-  if (isLeder()) sn.appendChild(h('button', { type: 'button', class: 'btn soft small', onclick: avdDlg }, act.length ? 'Velg avdelinger' : 'Velg avdelinger å bruke'));
+  if (isLeder()) { sn.appendChild(h('button', { type: 'button', class: 'btn soft small', onclick: avdDlg }, '+ Legg til')); if (S.avdTab && S.avdTab !== 'alle') sn.appendChild(h('button', { type: 'button', class: 'btn alt small', onclick: function () { editAvdDlg(S.avdTab); } }, 'Endre')); }
 }
 function viewAvd(root) {
   var a = AVD.filter(function (x) { return x[0] === S.avdTab; })[0];
-  if (!a) { add(root, h('div', { class: 'card stack', style: 'max-width:620px;margin:24px auto' }, h('h2', null, 'Ingen avdelinger er valgt'), h('p', { class: 'muted' }, 'Velg de avdelingene dere bruker i Beregn: kjøkken, bar, kafé og restaurant. Dere trenger ikke alle.'), isLeder() ? h('button', { class: 'btn', type: 'button', onclick: avdDlg }, 'Velg avdelinger') : h('p', { class: 'muted' }, 'Be eier eller leder velge.'))); return; }
+  if (!a) { add(root, h('div', { class: 'card stack', style: 'max-width:620px;margin:24px auto' }, h('h2', null, 'Ingen avdelinger ennå'), h('p', { class: 'muted' }, 'Legg til avdelingene dere har i Beregn: kjøkken, bar, kafé og restaurant. Dere kan ha flere av samme type.'), isLeder() ? h('button', { class: 'btn', type: 'button', onclick: avdDlg }, 'Legg til avdeling') : h('p', { class: 'muted' }, 'Be eier eller leder legge til avdelinger.'))); return; }
   add(root, h('div', { class: 'card stack', style: 'max-width:620px;margin:24px auto' }, h('h2', null, a[1]), h('p', null, a[2]), h('p', { class: 'muted' }, 'Dette verktøyet er under bygging. Det bruker samme vareregister, leverandører og svinnlogg som Kjøkken, så varene legges inn én gang.')));
 }
+var AVLBL = { kjokken: 'Kjøkken', bar: 'Bar', kafe: 'Kafé', restaurant: 'Restaurant' }, AVCOL = { kjokken: '#C8376A', bar: '#1B4F7A', kafe: '#E8B84B', restaurant: '#5C7A39' };
+var AVINFO = { kjokken: 'Oppskrifter og produksjon', bar: 'Drinker og telling', kafe: 'Produkter og dagsfersk', restaurant: 'Meny av retter og drikke' };
+function avdItems() { return activeAvd().map(function (a) { var ex = (S.avd._ekstra || []).filter(function (e) { return e.id === a[0]; })[0]; return { id: a[0], type: a[3], navn: (S.avd._navn || {})[a[0]] || (ex ? ex.navn : '') }; }); }
+async function avdSave(items) {
+  var draft = { _ekstra: [], _navn: {} };
+  AVD.forEach(function (a) { draft[a[0]] = items.some(function (x) { return x.id === a[0]; }); });
+  items.forEach(function (x) { var nm = (x.navn || '').trim(); if (x.id === x.type) { if (nm && nm !== AVLBL[x.type]) draft._navn[x.id] = nm; } else draft._ekstra.push({ id: x.id, type: x.type, navn: nm || AVLBL[x.type] }); });
+  if (S.mode === 'live') { var r = await sb.from('am_store').upsert({ org_id: S.org.id, key: 'felles/avdelinger', value: JSON.stringify(draft) }); if (r.error) { toast('Kunne ikke lagre: ' + r.error.message); return false; } }
+  S.avd = draft; saveDemo(); return true;
+}
 function avdDlg() {
-  var LBL = { kjokken: 'Kjøkken', bar: 'Bar', kafe: 'Kafé', restaurant: 'Restaurant' }, COLS = { kjokken: '#C8376A', bar: '#1B4F7A', kafe: '#E8B84B', restaurant: '#5C7A39' };
-  var items = activeAvd().map(function (a) { return { id: a[0], type: a[3], navn: (S.avd._navn || {})[a[0]] || (S.avd._ekstra || []).filter(function (e) { return e.id === a[0]; }).map(function (e) { return e.navn; })[0] || '' }; });
-  var list = h('div', { class: 'stack', style: 'gap:8px' }), addRow = h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px' });
-  function draw() {
-    clear(list);
-    if (!items.length) list.appendChild(h('div', { class: 'muted', style: 'padding:10px 2px' }, 'Ingen avdelinger ennå. Legg til de dere har under.'));
-    items.forEach(function (it) {
-      list.appendChild(h('div', { class: 'row', style: 'gap:8px;flex-wrap:nowrap;border:1px solid var(--line);border-left:6px solid ' + COLS[it.type] + ';border-radius:12px;padding:8px 10px;background:var(--card)' },
-        h('div', { style: 'min-width:86px;font-family:var(--display);font-weight:800;font-size:17px;text-transform:uppercase;line-height:1.1' }, LBL[it.type]),
-        h('div', { class: 'grow' }, h('input', { type: 'text', maxlength: 40, value: it.navn, placeholder: LBL[it.type], 'aria-label': 'Navn på ' + LBL[it.type].toLowerCase(), style: 'width:100%;min-height:42px;border:2px solid var(--line);border-radius:10px;padding:6px 10px;background:var(--bg)', oninput: function () { it.navn = this.value; } })),
-        h('button', { class: 'btn alt small', type: 'button', 'aria-label': 'Fjern ' + (it.navn || LBL[it.type]), onclick: function () { items = items.filter(function (x) { return x !== it; }); draw(); } }, 'Fjern')));
-    });
+  var type = null, types = h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px' }), nm = h('input', { type: 'text', maxlength: 40, 'aria-label': 'Navn på avdelingen', style: 'width:100%;min-height:46px;border:2px solid var(--line);border-radius:10px;padding:6px 10px;background:var(--card)' }), go = h('button', { class: 'btn grow', type: 'button', disabled: true }, 'Legg til');
+  function pick(t) {
+    type = t; var n = avdItems().filter(function (x) { return x.type === t; }).length; nm.value = n ? AVLBL[t] + ' ' + (n + 1) : AVLBL[t]; nm.placeholder = AVLBL[t]; go.disabled = false; draw();
+    try { nm.focus(); nm.select(); } catch (e) {}
   }
-  function addType(t) {
-    var n = items.filter(function (x) { return x.type === t; }).length, id;
-    if (!items.some(function (x) { return x.id === t; })) id = t;
-    else do { id = t.slice(0, 12) + Math.random().toString(36).replace(/[^a-z]/g, '').slice(0, 5).padEnd(4, 'x'); } while (items.some(function (x) { return x.id === id; }));
-    items.push({ id: id, type: t, navn: n ? LBL[t] + ' ' + (n + 1) : '' });
-    items.sort(function (a, b) { return AVD.findIndex(function (x) { return x[0] === a.type; }) - AVD.findIndex(function (x) { return x[0] === b.type; }); });
-    draw();
-  }
-  AVD.forEach(function (a) { addRow.appendChild(h('button', { class: 'btn soft', type: 'button', style: 'text-align:left;display:flex;flex-direction:column;gap:2px;align-items:flex-start;padding:10px 12px', onclick: function () { addType(a[0]); } }, h('span', { style: 'font-weight:800' }, '+ ' + a[1]), h('span', { class: 'muted', style: 'font-size:13px;font-weight:500' }, a[0] === 'kjokken' ? 'Oppskrifter og produksjon' : a[0] === 'bar' ? 'Drinker og telling' : a[0] === 'kafe' ? 'Produkter og dagsfersk' : 'Meny av retter og drikke'))); });
+  function draw() { clear(types); AVD.forEach(function (a) { var on = type === a[0]; types.appendChild(h('button', { class: 'btn ' + (on ? '' : 'soft'), type: 'button', 'aria-pressed': on ? 'true' : 'false', style: 'text-align:left;display:flex;flex-direction:column;gap:2px;align-items:flex-start;padding:10px 12px;border-left:6px solid ' + AVCOL[a[0]], onclick: function () { pick(a[0]); } }, h('span', { style: 'font-weight:800' }, a[1]), h('span', { style: 'font-size:13px;font-weight:500;opacity:.8' }, AVINFO[a[0]]))); }); }
   draw();
-  openDlg([h('h2', null, 'Velg avdelinger'), h('p', { class: 'muted' }, 'Her bestemmer du hvilke avdelinger bedriften har. Legg til de dere bruker, også flere av samme type (to barer, flere kaféer), og gi dem navn. Alle deler ett vareregister.'),
-    h('div', { style: 'font-family:var(--display);font-weight:800;font-size:15px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted)' }, 'Dine avdelinger'), list,
-    h('div', { style: 'font-family:var(--display);font-weight:800;font-size:15px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);margin-top:6px' }, 'Legg til avdeling'), addRow,
-    h('p', { class: 'muted', style: 'font-size:14px' }, 'Fjerner du en avdeling, slettes ikke dataene.'),
+  go.onclick = async function () {
+    if (!type) return; var items = avdItems(), id;
+    if (!items.some(function (x) { return x.id === type; })) id = type; else do { id = type.slice(0, 12) + Math.random().toString(36).replace(/[^a-z]/g, '').slice(0, 5).padEnd(4, 'x'); } while (items.some(function (x) { return x.id === id; }));
+    items.push({ id: id, type: type, navn: nm.value.trim() });
+    items.sort(function (a, b) { return AVD.findIndex(function (x) { return x[0] === a.type; }) - AVD.findIndex(function (x) { return x[0] === b.type; }); });
+    if (await avdSave(items)) { S.avdTab = id; closeDlg(); render(); toast('La til ' + (nm.value.trim() || AVLBL[type])); }
+  };
+  openDlg([h('h2', null, 'Legg til avdeling'), h('div', { style: 'font-weight:700' }, 'Hvilken type avdeling?'), types, h('label', { class: 'stack', style: 'gap:4px;font-weight:700' }, 'Navn', nm), h('p', { class: 'muted', style: 'font-size:14px' }, 'Du kan ha flere av samme type, for eksempel to barer. Alle deler ett vareregister.'),
+    h('div', { class: 'row' }, h('button', { class: 'btn alt', type: 'button', onclick: closeDlg }, 'Avbryt'), go)]);
+}
+function editAvdDlg(id) {
+  var it = avdItems().filter(function (x) { return x.id === id; })[0]; if (!it) return;
+  var nm = h('input', { type: 'text', maxlength: 40, value: it.navn || AVLBL[it.type], 'aria-label': 'Navn', style: 'width:100%;min-height:46px;border:2px solid var(--line);border-radius:10px;padding:6px 10px;background:var(--card)' });
+  openDlg([h('h2', null, 'Endre avdeling'), h('label', { class: 'stack', style: 'gap:4px;font-weight:700' }, 'Navn på ' + AVLBL[it.type].toLowerCase(), nm),
     h('div', { class: 'row' }, h('button', { class: 'btn alt', type: 'button', onclick: closeDlg }, 'Avbryt'), h('button', { class: 'btn grow', type: 'button', onclick: async function () {
-      var draft = { _ekstra: [], _navn: {} };
-      AVD.forEach(function (a) { draft[a[0]] = items.some(function (x) { return x.id === a[0]; }); });
-      items.forEach(function (x) { var nm = (x.navn || '').trim(); if (x.id === x.type) { if (nm && nm !== LBL[x.type]) draft._navn[x.id] = nm; } else draft._ekstra.push({ id: x.id, type: x.type, navn: nm || LBL[x.type] }); });
-      if (S.mode === 'live') { var r = await sb.from('am_store').upsert({ org_id: S.org.id, key: 'felles/avdelinger', value: JSON.stringify(draft) }); if (r.error) { toast('Kunne ikke lagre: ' + r.error.message); return; } }
-      S.avd = draft; saveDemo(); closeDlg(); render(); toast('Avdelingene er oppdatert');
-    } }, 'Lagre'))]);
+      var items = avdItems(); items.forEach(function (x) { if (x.id === id) x.navn = nm.value.trim(); });
+      if (await avdSave(items)) { closeDlg(); render(); toast('Lagret'); } } }, 'Lagre')),
+    h('div', { class: 'card stack', style: 'gap:8px' }, h('b', null, 'Fjern avdelingen'), h('p', { class: 'muted', style: 'font-size:14px' }, 'Dataene slettes ikke, men avdelingen vises ikke lenger.'), h('button', { class: 'btn danger small', type: 'button', style: 'align-self:flex-start', onclick: async function () {
+      var items = avdItems().filter(function (x) { return x.id !== id; });
+      if (await avdSave(items)) { S.avdTab = null; closeDlg(); render(); toast('Avdelingen er fjernet'); } } }, 'Fjern ' + (it.navn || AVLBL[it.type])))]);
 }
 
 /* ---------- roller ---------- */
