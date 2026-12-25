@@ -1626,10 +1626,36 @@ select.form-input{appearance:none;background:url("data:image/svg+xml,%3Csvg xmln
   if (window.storage && typeof window.storage.get === 'function') return;
   var P = 'automat_', SB_URL = 'https://bcdcmjsewvztnnamwrfh.supabase.co', SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJjZGNtanNld3Z6dG5uYW13cmZoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2MjQ5NzYsImV4cCI6MjExMTIwMDk3Nn0.FWrro76-j56Cm3BKkv6AtY1WHP4z8OGH1AVCTSJqdJU';
   var q = new URLSearchParams(location.search), dept = /^[a-z]{2,20}$/.test(q.get('avd') || '') ? q.get('avd') : 'kjokken';
-  var sbc = null, org = null, cache = null;
+  var sbc = null, org = null, cache = null, rowsV = {}, rowsL = {};
+  var DATA = 'automat-data';
   function lsGet(k){ try { var v = localStorage.getItem(P+k); return v === null ? null : v; } catch(e){ return null; } }
   function lsSet(k,v){ try { localStorage.setItem(P+k, v); } catch(e){} }
   function lsDel(k){ try { localStorage.removeItem(P+k); } catch(e){} }
+  function strip(d){ var o = Object.assign({}, d); delete o.ingredients; delete o.suppliers; return o; }
+  function sig(o){ return JSON.stringify(o); }
+  async function syncTable(tab, items, rows, kind){
+    var up = [], seen = {};
+    items.forEach(function(it, i){
+      if (!it.id) it.id = (kind === 'v' ? 'ing-' : 'sup-') + Math.random().toString(36).slice(2, 10);
+      seen[it.id] = 1; var old = rows[it.id];
+      if (!old || sig(old.data) !== sig(it) || old.sort !== i) {
+        var row = { org_id: org, id: it.id, navn: String(it.name || '').slice(0, 200), data: it, sort: i, updated_at: new Date().toISOString() };
+        if (kind === 'v') row.leverandor_id = it.supplierId || null;
+        up.push(row); rows[it.id] = { id: it.id, data: it, sort: i };
+      }
+    });
+    var del = Object.keys(rows).filter(function(id){ return !seen[id]; });
+    for (var i = 0; i < up.length; i += 400) { var r = await sbc.from(tab).upsert(up.slice(i, i + 400)); if (r.error) throw r.error; }
+    for (var j = 0; j < del.length; j += 100) { var ids = del.slice(j, j + 100); var r2 = await sbc.from(tab).delete().eq('org_id', org).in('id', ids); if (r2.error) throw r2.error; ids.forEach(function(id){ delete rows[id]; }); }
+  }
+  async function syncRegisters(d){
+    await syncTable('am_leverandor', d.suppliers || [], rowsL, 'l');
+    await syncTable('am_vare', d.ingredients || [], rowsV, 'v');
+  }
+  function withRegisters(raw){
+    try { if (!Object.keys(rowsV).length && !Object.keys(rowsL).length) return raw; var d = JSON.parse(raw); d.ingredients = Object.keys(rowsV).map(function(k){ return rowsV[k]; }).sort(function(a, b){ return a.sort - b.sort; }).map(function(x){ return x.data; });
+      d.suppliers = Object.keys(rowsL).map(function(k){ return rowsL[k]; }).sort(function(a, b){ return a.sort - b.sort; }).map(function(x){ return x.data; }); return JSON.stringify(d); } catch(e) { return raw; }
+  }
   var ready = (async function(){
     try {
       if (q.get('embed') !== '1' || !window.supabase) return;
@@ -1649,12 +1675,21 @@ select.form-input{appearance:none;background:url("data:image/svg+xml,%3Csvg xmln
         if (rows.length) { var u = await c.from('am_store').upsert(rows); if (u.error) { data = {}; return; } }
       }
       sbc = c; org = m.org_id; cache = data;
+      var rv = await c.from('am_vare').select('id,data,sort').eq('org_id', org).order('sort'), rl = await c.from('am_leverandor').select('id,data,sort').eq('org_id', org).order('sort');
+      if (rv.error || rl.error) { sbc = null; cache = null; return; }
+      (rv.data || []).forEach(function(x){ rowsV[x.id] = x; }); (rl.data || []).forEach(function(x){ rowsL[x.id] = x; });
+      // Første gang: flytt råvarer og leverandører fra den lagrede blokken til de felles tabellene.
+      if (!(rv.data || []).length && !(rl.data || []).length && cache[DATA]) {
+        try { var d0 = JSON.parse(cache[DATA]); if ((d0.ingredients || []).length || (d0.suppliers || []).length) { await syncRegisters(d0); cache[DATA] = JSON.stringify(strip(d0)); await c.from('am_store').upsert({ org_id: org, key: dept + '/' + DATA, value: cache[DATA] }); } } catch(e) { /* beholder blokken som den er */ }
+      }
     } catch(e) { sbc = null; cache = null; }
   })();
   window.storage = {
-    get: async function(k){ await ready; var v = cache ? (k in cache ? cache[k] : null) : lsGet(k); return v === null || v === undefined ? null : {key:k, value:v}; },
+    get: async function(k){ await ready; var v = cache ? (k in cache ? cache[k] : null) : lsGet(k); if (cache && k === DATA && v) v = withRegisters(v); return v === null || v === undefined ? null : {key:k, value:v}; },
     set: async function(k,v){ await ready;
-      if (cache) { cache[k] = v; var r = await sbc.from('am_store').upsert({ org_id: org, key: dept + '/' + k, value: v }); if (r.error) { lsSet(k, v); try { console.warn('Beregn: kunne ikke lagre i databasen', r.error.message); } catch(e){} } }
+      if (cache) { var vv = v;
+        if (k === DATA) { try { var dd = JSON.parse(v); await syncRegisters(dd); vv = JSON.stringify(strip(dd)); } catch(e) { try { console.warn('Beregn: register ikke lagret', e && e.message); } catch(x){} } }
+        cache[k] = vv; var r = await sbc.from('am_store').upsert({ org_id: org, key: dept + '/' + k, value: vv }); if (r.error) { lsSet(k, v); try { console.warn('Beregn: kunne ikke lagre i databasen', r.error.message); } catch(e){} } }
       else lsSet(k, v);
       return {key:k, value:v}; },
     delete: async function(k){ await ready;
