@@ -469,7 +469,7 @@ async function renderAhead(list) {
   var N = S.aheadDays || 14, to = addDays(today, N), by = {};
   function put(date, o) { (by[date] = by[date] || []).push(o); }
   (S.tasks || []).forEach(function (t) { var rc = t.recurrence || {}; if (t.active && rc.freq === 'once' && rc.date >= today && rc.date <= to) put(rc.date, { task_id: t.id, date: rc.date, ttl: t.title, tag: rc.event ? 'Event' : 'Oppgave', time: rc.time ? rc.time.slice(0, 5) : '', slutt: rc.slutt ? rc.slutt.slice(0, 5) : '', text: rc.event ? t.title.replace(/^Event\s*/, '') : t.title, cls: rc.event ? 'ev' : 'op' }); });
-  (S.devDue || []).forEach(function (d) { if (d.due_date >= today && d.due_date <= to) put(d.due_date, { tag: 'Avvik', time: '', text: 'Skal være utbedret: ' + d.title, cls: 'av' }); });
+  (S.devDue || []).forEach(function (d) { if (d.due_date >= today && d.due_date <= to) put(d.due_date, { dev: d, tag: 'Avvik', time: '', text: 'Skal være utbedret: ' + d.title, cls: 'av' }); });
   try { var nr = await sb.from('drift_notat').select('id,date,text,author_name,task_id').eq('org_id', S.org.id).gte('date', today).lte('date', to).order('date').limit(500);
     if (!nr.error) nr.data.forEach(function (n) { if (!n.task_id) put(n.date, { tag: 'Notat', time: '', text: n.text + (n.author_name ? ' (' + n.author_name + ')' : ''), cls: 'no' }); }); } catch (e) {}
   var days = Object.keys(by).sort();
@@ -480,8 +480,8 @@ async function renderAhead(list) {
     var rel = dt === today ? 'I dag' : dt === addDays(today, 1) ? 'I morgen' : '';
     var g = h('div', { class: 'group' }, h('header', null, h('h3', null, (rel ? rel + ' · ' : '') + fmtDate(dt)), h('span', { class: 'pill' }, by[dt].length)));
     by[dt].sort(function (a, b) { return (a.time || '99') < (b.time || '99') ? -1 : 1; }).forEach(function (o) {
-      var evgo = o.cls === 'ev' && window.parent !== window;
-      g.appendChild(h('div', { class: 'ahd' + (evgo ? ' evlink' : ''), role: evgo ? 'button' : null, tabindex: evgo ? '0' : null, onclick: evgo ? function () { openEventInBeregn({ task_id: o.task_id, date: o.date, title: o.ttl }); } : null, onkeydown: evgo ? function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openEventInBeregn({ task_id: o.task_id, date: o.date, title: o.ttl }); } } : null }, h('span', { class: 'tg ' + o.cls }, o.tag), h('span', { class: 'tm' }, o.time ? o.time + (o.slutt ? '–' + o.slutt : '') : ''), h('span', { class: 'tx' }, o.text)));
+      var evgo = o.cls === 'ev' && window.parent !== window, dvgo = !!o.dev;
+      g.appendChild(h('div', { class: 'ahd' + (evgo || dvgo ? ' evlink' : ''), role: evgo || dvgo ? 'button' : null, tabindex: evgo || dvgo ? '0' : null, onclick: dvgo ? function () { devDialog(o.dev); } : evgo ? function () { openEventInBeregn({ task_id: o.task_id, date: o.date, title: o.ttl }); } : null, onkeydown: evgo || dvgo ? function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (dvgo) devDialog(o.dev); else openEventInBeregn({ task_id: o.task_id, date: o.date, title: o.ttl }); } } : null }, h('span', { class: 'tg ' + o.cls }, o.tag), h('span', { class: 'tm' }, o.time ? o.time + (o.slutt ? '–' + o.slutt : '') : ''), h('span', { class: 'tx' }, o.text)));
     });
     box.appendChild(g);
   });
@@ -881,7 +881,7 @@ function drawDevDue() {
       var r = await sb.from('deviations').update({ status: 'lukket', closed_at: new Date().toISOString() }).eq('id', d.id);
       if (r.error) { toast(errText(r.error)); return; }
       toast('Avviket er gjennomført og loggført'); S.devDue = S.devDue.filter(function (x) { return x.id !== d.id; }); drawDevDue(); if (S.screen === 'dev') loadDevs();
-    } }, ''), h('div', { class: 'body' }, h('div', { class: 'ttl' }, d.title),
+    } }, ''), h('div', { class: 'body evlink', role: 'button', tabindex: '0', onclick: function (e) { if (e.target.closest('button')) return; devDialog(d); }, onkeydown: function (e) { if (e.target === this && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); devDialog(d); } } }, h('div', { class: 'ttl' }, d.title),
       h('div', { class: 'meta' }, h('span', null, 'Ansvar: ' + (d.responsible ? nameOf(d.responsible) : 'ikke satt')), late ? h('span', { class: 'pill r' }, 'Forfalt ' + fmtShort(d.due_date)) : null,
         h('button', { class: 'btn soft small', type: 'button', onclick: function () { devDialog(d); } }, 'Åpne')))));
   });
