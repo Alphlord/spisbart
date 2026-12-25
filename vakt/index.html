@@ -670,19 +670,37 @@ function render() {
   var root = clear($('#app'));
   if (!S.mode) { viewWelcome(root); $('#tabs').hidden = true; return; }
   $('#tabs').hidden = false;
-  add(root, h('div', { class: 'row', style: 'justify-content:space-between;margin-bottom:12px' }, h('div', { class: 'small muted' }, S.org.name + ' · ' + (isLeder() ? 'Leder' : 'Ansatt') + ' · ' + S.me.name)));
+  add(root, h('div', { class: 'row', style: 'justify-content:space-between;margin-bottom:12px' }, h('div', { class: 'small muted' }, S.org.name + ' · ' + (isLeder() ? 'Leder' : 'Ansatt') + ' · ' + S.me.name), S.mode === 'live' ? h('button', { class: 'btn alt small noprint', type: 'button', onclick: logout }, 'Logg ut') : null));
   if (S.tab === 'plan') viewPlan(root); else if (S.tab === 'mine') viewMine(root); else if (S.tab === 'time') viewTime(root); else if (S.tab === 'turnus') viewTurnus(root); else viewStaff(root);
   var bar = $('#demoBar'); if (S.mode === 'demo') { $('#asLeder').setAttribute('aria-pressed', isLeder() ? 'true' : 'false'); $('#asAnsatt').setAttribute('aria-pressed', isLeder() ? 'false' : 'true'); }
 }
 function viewWelcome(root) {
-  add(root, h('div', { class: 'stack', style: 'max-width:560px;margin:20px auto' }, h('h1', null, 'Vaktplan'), h('p', { class: 'muted' }, 'Vaktlister, turnus og timeliste for kjøkken, bar og kafé. Henger sammen med FORTGJORT og Auto·Mat: samme ansatte, samme innlogging, og lønn mot omsetning.'),
-    h('div', { class: 'card stack' }, h('b', null, 'Bruker du FORTGJORT?'), h('p', { class: 'muted' }, 'Logg inn der, kom tilbake hit, så ligger virksomheten og de ansatte klare.'), h('a', { class: 'btn', href: '../ikmat/', style: 'text-decoration:none;text-align:center' }, 'Logg inn i FORTGJORT'), h('button', { class: 'btn soft', type: 'button', onclick: async function () { if (!(await startLive())) toast('Fant ingen innlogging. Logg inn i FORTGJORT først.'); else render(); } }, 'Jeg er allerede innlogget')),
+  var email = h('input', { type: 'email', autocomplete: 'username', required: true, placeholder: 'din@epost.no' }), pw = h('input', { type: 'password', autocomplete: 'current-password', required: true }), out = h('div'), go = h('button', { class: 'btn', type: 'submit' }, 'Logg inn');
+  function say(k, t) { out.className = t ? k : ''; out.textContent = t || ''; }
+  var form = h('form', { class: 'stack', style: 'gap:12px', onsubmit: async function (e) {
+    e.preventDefault(); go.disabled = true; say('', '');
+    var r = await sb.auth.signInWithPassword({ email: email.value.trim(), password: pw.value });
+    go.disabled = false;
+    if (r.error) { say('err', /invalid/i.test(r.error.message) ? 'Feil e-post eller passord.' : r.error.message); return; }
+    if (!(await startLive())) { say('err', 'Du er logget inn, men har ingen virksomhet ennå. Opprett eller bli med i en virksomhet i FORTGJORT først.'); return; }
+    render();
+  } }, h('label', { class: 'f' }, 'E-post', email), h('label', { class: 'f' }, 'Passord', pw), out, go,
+    h('button', { class: 'btn alt small', type: 'button', onclick: async function () {
+      if (!email.value.trim()) { say('err', 'Skriv inn e-postadressen først.'); return; }
+      var r = await sb.auth.resetPasswordForEmail(email.value.trim(), { redirectTo: location.origin + '/ikmat/' });
+      say(r.error ? 'err' : 'ok', r.error ? r.error.message : 'Hvis adressen finnes, har vi sendt en lenke for nytt passord.');
+    } }, 'Glemt passord'));
+  add(root, h('div', { class: 'stack', style: 'max-width:520px;margin:20px auto' }, h('h1', null, 'Vaktplan'), h('p', { class: 'muted' }, 'Vaktlister, turnus og timeliste. Du bruker samme innlogging som i FORTGJORT. Logger du inn her, er du også logget inn der.'),
+    h('div', { class: 'card stack' }, h('b', null, 'Logg inn'), sb ? form : h('p', { class: 'muted' }, 'Fikk ikke kontakt med innloggingstjenesten.')),
+    h('p', { class: 'small muted' }, 'Ny bruker? Opprett bruker og virksomhet i ', h('a', { href: '../ikmat/' }, 'FORTGJORT'), ', så er du klar her også.'),
     h('button', { class: 'btn alt', type: 'button', onclick: function () { startDemo(); } }, 'Prøv demo uten innlogging')));
 }
+async function logout() { try { await sb.auth.signOut(); } catch (e) { /* ingenting */ } try { localStorage.setItem('fg-pinsess', '0'); } catch (e) { /* ingenting */ } S.mode = null; S.org = null; S.me = null; render(); }
 $('#asLeder').addEventListener('click', function () { if (S.mode === 'demo') { S.me = staffBy('u1'); saveDemo(); render(); } });
 $('#asAnsatt').addEventListener('click', function () { if (S.mode === 'demo') { S.me = staffBy('u4'); if (S.tab === 'turnus') S.tab = 'plan'; saveDemo(); render(); } });
 $('#home').addEventListener('click', function () { S.tab = 'plan'; render(); });
 
+if (sb) sb.auth.onAuthStateChange(function (ev) { if (ev === 'SIGNED_OUT' && S.mode === 'live') { S.mode = null; render(); } });
 (async function init() {
   var q = new URLSearchParams(location.search);
   if (q.get('demo') === '1') { startDemo(q.get('som') === 'ansatt' ? 'u4' : 'u1'); return; }
