@@ -1640,13 +1640,22 @@ select.form-input{appearance:none;background:url("data:image/svg+xml,%3Csvg xmln
       seen[it.id] = 1; var old = rows[it.id];
       if (!old || sig(old.data) !== sig(it) || old.sort !== i) {
         var row = { org_id: org, id: it.id, navn: String(it.name || '').slice(0, 200), data: it, sort: i, updated_at: new Date().toISOString() };
-        if (kind === 'v') row.leverandor_id = it.supplierId || null;
-        up.push(row); rows[it.id] = { id: it.id, data: it, sort: i };
+        if (kind === 'v') { row.leverandor_id = it.supplierId || null; row.avdelinger = old && old.avdelinger ? old.avdelinger : [dept]; }
+        up.push(row); rows[it.id] = { id: it.id, data: it, sort: i, avdelinger: row.avdelinger };
       }
     });
     var del = Object.keys(rows).filter(function(id){ return !seen[id]; });
     for (var i = 0; i < up.length; i += 400) { var r = await sbc.from(tab).upsert(up.slice(i, i + 400)); if (r.error) throw r.error; }
-    for (var j = 0; j < del.length; j += 100) { var ids = del.slice(j, j + 100); var r2 = await sbc.from(tab).delete().eq('org_id', org).in('id', ids); if (r2.error) throw r2.error; ids.forEach(function(id){ delete rows[id]; }); }
+    for (var j = 0; j < del.length; j += 100) {
+      var ids = del.slice(j, j + 100), r2;
+      if (kind === 'v') {
+        // Varer som også brukes av andre avdelinger blir stående, bare uten denne avdelingen.
+        var shared = ids.filter(function(id){ return (rows[id].avdelinger || []).some(function(a){ return a !== dept; }); }), alone = ids.filter(function(id){ return shared.indexOf(id) < 0; });
+        for (var k = 0; k < shared.length; k++) { r2 = await sbc.from(tab).update({ avdelinger: rows[shared[k]].avdelinger.filter(function(a){ return a !== dept; }) }).eq('org_id', org).eq('id', shared[k]); if (r2.error) throw r2.error; }
+        if (alone.length) { r2 = await sbc.from(tab).delete().eq('org_id', org).in('id', alone); if (r2.error) throw r2.error; }
+      } else { r2 = await sbc.from(tab).delete().eq('org_id', org).in('id', ids); if (r2.error) throw r2.error; }
+      ids.forEach(function(id){ delete rows[id]; });
+    }
   }
   async function syncRegisters(d){
     await syncTable('am_leverandor', d.suppliers || [], rowsL, 'l');
@@ -1675,11 +1684,11 @@ select.form-input{appearance:none;background:url("data:image/svg+xml,%3Csvg xmln
         if (rows.length) { var u = await c.from('am_store').upsert(rows); if (u.error) { data = {}; return; } }
       }
       sbc = c; org = m.org_id; cache = data;
-      var rv = await c.from('am_vare').select('id,data,sort').eq('org_id', org).order('sort'), rl = await c.from('am_leverandor').select('id,data,sort').eq('org_id', org).order('sort');
+      var rv = await c.from('am_vare').select('id,data,sort,avdelinger').eq('org_id', org).order('sort'), rl = await c.from('am_leverandor').select('id,data,sort').eq('org_id', org).order('sort');
       if (rv.error || rl.error) { sbc = null; cache = null; return; }
-      (rv.data || []).forEach(function(x){ rowsV[x.id] = x; }); (rl.data || []).forEach(function(x){ rowsL[x.id] = x; });
+      (rv.data || []).forEach(function(x){ if ((x.avdelinger || []).indexOf(dept) >= 0) rowsV[x.id] = x; }); (rl.data || []).forEach(function(x){ rowsL[x.id] = x; });
       // Første gang: flytt råvarer og leverandører fra den lagrede blokken til de felles tabellene.
-      if (!(rv.data || []).length && !(rl.data || []).length && cache[DATA]) {
+      if (!Object.keys(rowsV).length && !(rv.data || []).length && !(rl.data || []).length && cache[DATA]) {
         try { var d0 = JSON.parse(cache[DATA]); if ((d0.ingredients || []).length || (d0.suppliers || []).length) { await syncRegisters(d0); cache[DATA] = JSON.stringify(strip(d0)); await c.from('am_store').upsert({ org_id: org, key: dept + '/' + DATA, value: cache[DATA] }); } } catch(e) { /* beholder blokken som den er */ }
       }
     } catch(e) { sbc = null; cache = null; }
