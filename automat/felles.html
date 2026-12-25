@@ -331,6 +331,11 @@ function demoPut(){lsSet(demoKey(S.avd,'restaurant'),{meny:gmStrip(S.rest.meny.f
 async function saveGm(){if(S.demo){lsSet('gm-demo-'+S.avd,gmStrip(gmMine()));return true}var e=await sb.from('am_store').upsert({org_id:S.org,key:S.avd+'/gruppemenyer',value:JSON.stringify(gmStrip(gmMine()))});if(e.error){toast('Kunne ikke lagre: '+e.error.message);return false}return true}
 var KALW={};
 window.addEventListener('message',function(ev){var d=ev.data;if(ev.origin!==location.origin||!d||d.spisbart!=='kal-svar')return;var f=KALW[d.ref];if(f){delete KALW[d.ref];f(d)}});
+window.addEventListener('message',function(ev){var d=ev.data;if(ev.origin!==location.origin||!d||d.spisbart!=='ev-open'||!ev.source)return;var n=0;
+  (function go1(){if(!S.loaded&&!S.err&&n++<80){setTimeout(go1,100);return}
+    var g=null;if(S.loaded)gmMine().map(gmNorm).forEach(function(x){if(g)return;if(d.task_id&&x.kal&&x.kal.task_id===d.task_id||(d.date&&x.dato===d.date&&x.navn&&(d.title||'').indexOf(x.navn)>=0))g=x});
+    if(g){S.view='gruppe';S.gmSel=g.id;S.evTab='produkter';render()}
+    try{ev.source.postMessage({spisbart:'ev-svar',ref:d.ref,found:!!g},location.origin)}catch(e){}})()});
 function kalSend(msg){return new Promise(function(res){if(window.parent===window){res(null);return}var ref=rid();msg.spisbart='kal';msg.ref=ref;KALW[ref]=res;window.parent.postMessage(msg,location.origin);setTimeout(function(){if(KALW[ref]){delete KALW[ref];res(null)}},8000)})}
 async function gmKal(g){
   if(g.dato&&g.navn){var r=await kalSend({op:g.kal?'endre':'ny',date:g.dato,time:g.tid||null,slutt:g.slutt||null,text:gmTekst(g),title:gmTekst(g),id:g.kal&&g.kal.id});if(r&&r.id){g.kal={id:r.id,task_id:r.task_id};await saveGm()}}

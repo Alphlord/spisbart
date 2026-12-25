@@ -468,7 +468,7 @@ async function renderAhead(list) {
   var today = ymd(new Date()); if (S.day !== today || !S.org) return;
   var N = S.aheadDays || 14, to = addDays(today, N), by = {};
   function put(date, o) { (by[date] = by[date] || []).push(o); }
-  (S.tasks || []).forEach(function (t) { var rc = t.recurrence || {}; if (t.active && rc.freq === 'once' && rc.date >= today && rc.date <= to) put(rc.date, { tag: rc.event ? 'Event' : 'Oppgave', time: rc.time ? rc.time.slice(0, 5) : '', slutt: rc.slutt ? rc.slutt.slice(0, 5) : '', text: rc.event ? t.title.replace(/^Event\s*/, '') : t.title, cls: rc.event ? 'ev' : 'op' }); });
+  (S.tasks || []).forEach(function (t) { var rc = t.recurrence || {}; if (t.active && rc.freq === 'once' && rc.date >= today && rc.date <= to) put(rc.date, { task_id: t.id, date: rc.date, ttl: t.title, tag: rc.event ? 'Event' : 'Oppgave', time: rc.time ? rc.time.slice(0, 5) : '', slutt: rc.slutt ? rc.slutt.slice(0, 5) : '', text: rc.event ? t.title.replace(/^Event\s*/, '') : t.title, cls: rc.event ? 'ev' : 'op' }); });
   (S.devDue || []).forEach(function (d) { if (d.due_date >= today && d.due_date <= to) put(d.due_date, { tag: 'Avvik', time: '', text: 'Skal være utbedret: ' + d.title, cls: 'av' }); });
   try { var nr = await sb.from('drift_notat').select('id,date,text,author_name,task_id').eq('org_id', S.org.id).gte('date', today).lte('date', to).order('date').limit(500);
     if (!nr.error) nr.data.forEach(function (n) { if (!n.task_id) put(n.date, { tag: 'Notat', time: '', text: n.text + (n.author_name ? ' (' + n.author_name + ')' : ''), cls: 'no' }); }); } catch (e) {}
@@ -480,7 +480,8 @@ async function renderAhead(list) {
     var rel = dt === today ? 'I dag' : dt === addDays(today, 1) ? 'I morgen' : '';
     var g = h('div', { class: 'group' }, h('header', null, h('h3', null, (rel ? rel + ' · ' : '') + fmtDate(dt)), h('span', { class: 'pill' }, by[dt].length)));
     by[dt].sort(function (a, b) { return (a.time || '99') < (b.time || '99') ? -1 : 1; }).forEach(function (o) {
-      g.appendChild(h('div', { class: 'ahd' }, h('span', { class: 'tg ' + o.cls }, o.tag), h('span', { class: 'tm' }, o.time ? o.time + (o.slutt ? '–' + o.slutt : '') : ''), h('span', { class: 'tx' }, o.text)));
+      var evgo = o.cls === 'ev' && window.parent !== window;
+      g.appendChild(h('div', { class: 'ahd' + (evgo ? ' evlink' : ''), role: evgo ? 'button' : null, tabindex: evgo ? '0' : null, onclick: evgo ? function () { openEventInBeregn({ task_id: o.task_id, date: o.date, title: o.ttl }); } : null, onkeydown: evgo ? function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openEventInBeregn({ task_id: o.task_id, date: o.date, title: o.ttl }); } } : null }, h('span', { class: 'tg ' + o.cls }, o.tag), h('span', { class: 'tm' }, o.time ? o.time + (o.slutt ? '–' + o.slutt : '') : ''), h('span', { class: 'tx' }, o.text)));
     });
     box.appendChild(g);
   });
@@ -583,6 +584,7 @@ function drawToday() {
   if (rows.length && done === rows.length) cb.appendChild(h('div', { class: 'ok' }, 'Alt er kvittert for ' + (S.day === ymd(new Date()) ? 'i dag' : fmtDate(S.day)) + '. Bra jobbet.'));
 }
 
+function openEventInBeregn(o) { try { if (window.parent !== window) { window.parent.postMessage({ spisbart: 'nav', to: 'event', task_id: o.task_id || null, date: o.date || null, title: o.title || '' }, location.origin); return true; } } catch (e) {} return false; }
 function taskRow(r, day) {
   var st = r.run_status;
   var tick = h('button', { class: 'tick', type: 'button', 'aria-label': st ? 'Se detaljer for ' + r.title : 'Kvitter ' + r.title,
@@ -604,7 +606,9 @@ function taskRow(r, day) {
   if (isLeder()) more.appendChild(h('div', { class: 'acts' }, h('button', { class: 'btn soft small', type: 'button', onclick: function (e) { e.stopPropagation(); var t = S.tasks.filter(function (x) { return x.id === r.task_id; })[0]; if (t) taskDialog(t); } }, 'Endre hvor ofte')));
   if (!st) more.appendChild(h('div', { class: 'acts' }, h('button', { class: 'btn alt small', type: 'button', onclick: function (e) { e.stopPropagation(); onTick(r, day, true); } }, 'Kvitter med bilde eller notat'), h('button', { class: 'btn alt small', type: 'button', onclick: function (e) { e.stopPropagation(); skipDialog(r, day); } }, 'Hopp over eller utsett')));
   var body = h('div', { class: 'body' }, h('div', { class: 'ttl' }, r.title), meta, more);
-  if (r.hint || st || !st) body.addEventListener('click', function (e) { if (e.target.closest('button')) return; more.hidden = !more.hidden; });
+  var evT = (S.tasks || []).filter(function (x) { return x.id === r.task_id; })[0], isEv = !!(evT && evT.recurrence && evT.recurrence.event && window.parent !== window);
+  if (isEv) { body.classList.add('evlink'); meta.appendChild(h('span', { class: 'evgo' }, 'Åpne i Beregn ›')); }
+  if (r.hint || st || !st) body.addEventListener('click', function (e) { if (e.target.closest('button')) return; if (isEv && openEventInBeregn({ task_id: r.task_id, date: day, title: r.title })) return; more.hidden = !more.hidden; });
   return h('div', { class: 'task ' + (st || '') }, tick, body);
 }
 

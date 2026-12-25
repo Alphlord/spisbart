@@ -437,7 +437,33 @@ window.addEventListener('message', function (ev) {
   var d = ev.data; if (ev.origin !== location.origin || !d || d.spisbart !== 'nav') return;
   if (d.to === 'satt') { var onKj = S.avdTab === 'kjokken' || (avdInst(S.avdTab) && avdInst(S.avdTab)[3] === 'kjokken'); if (onKj) { S.satt = true; render(); } }
   else if (d.to === 'kjokken') { S.satt = false; render(); }
+  else if (d.to === 'event') openEvent(d);
 });
+var EVQ = 0;
+function askFrame(f, msg) {
+  return new Promise(function (res) {
+    var ref = 'q' + (++EVQ), done = false;
+    function fin(v) { if (done) return; done = true; window.removeEventListener('message', on); res(v); }
+    function on(ev) { var d = ev.data; if (ev.origin === location.origin && d && d.spisbart === 'ev-svar' && d.ref === ref) fin(d); }
+    window.addEventListener('message', on); setTimeout(function () { fin(null); }, 9000);
+    function send() { msg.ref = ref; try { f.contentWindow.postMessage(msg, location.origin); } catch (e) { fin(null); } }
+    var ok = false; try { ok = f.contentDocument && f.contentDocument.readyState === 'complete' && f.contentWindow.location.href !== 'about:blank'; } catch (e) {}
+    if (ok) send(); else f.addEventListener('load', send, { once: true });
+  });
+}
+async function openEvent(d) {
+  if (!visible('automat')) { toast('Beregn er ikke slått på for denne rollen'); return; }
+  toast('Åpner eventet …');
+  if (S.mode === 'demo') { var seeded = false; try { seeded = !!localStorage.getItem('eks-felles-v6'); } catch (e) {}
+    if (!seeded) { frameFor('automat'); await new Promise(function (r) { setTimeout(r, 4000); }); Object.keys(S.frames).forEach(function (k) { if (k.indexOf('automat:') === 0) { S.frames[k].remove(); delete S.frames[k]; } }); } }
+  var act = activeAvd(), hit = null;
+  for (var i = 0; i < act.length && !hit; i++) {
+    var kj = act[i][3] === 'kjokken', r = await askFrame(frameForAvd(act[i][0], kj), { spisbart: 'ev-open', task_id: d.task_id, date: d.date, title: d.title });
+    if (r && r.found) hit = { a: act[i][0], kj: kj };
+  }
+  if (!hit) { toast('Fant ikke eventet i Beregn'); return; }
+  S.tab = 'automat'; S.avdTab = hit.a; S.satt = hit.kj; render();
+}
 window.addEventListener('message', async function (ev) {
   var d = ev.data; if (ev.origin !== location.origin || !d || d.spisbart !== 'kal' || !ev.source) return;
   var n = d.id ? S.notes.filter(function (x) { return x.id === d.id; })[0] : null, out = { spisbart: 'kal-svar', ref: d.ref, id: null, task_id: null };
