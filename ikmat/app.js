@@ -471,7 +471,7 @@ async function renderToday() {
 async function renderAhead(list) {
   var box = $('#ahead'); if (!box) { box = h('div', { id: 'ahead', class: 'stack' }); list.insertAdjacentElement('afterend', box); }
   clear(box);
-  var today = ymd(new Date()); if (S.day !== today || !S.org) return;
+  var today = ymd(new Date()); if ($('#todayExtra')) clear($('#todayExtra')); if (S.day !== today || !S.org) return;
   var N = S.aheadDays || 14, to = addDays(today, N), by = {};
   function put(date, o) { (by[date] = by[date] || []).push(o); }
   (S.tasks || []).forEach(function (t) { var rc = t.recurrence || {}; if (t.active && rc.freq === 'once' && rc.date >= today && rc.date <= to) put(rc.date, { tk: t, task_id: t.id, date: rc.date, ttl: t.title, tag: rc.event ? 'Event' : 'Oppgave', time: rc.time ? rc.time.slice(0, 5) : '', slutt: rc.slutt ? rc.slutt.slice(0, 5) : '', text: rc.event ? t.title.replace(/^Event\s*/, '') : t.title, cls: rc.event ? 'ev' : 'op' }); });
@@ -479,18 +479,21 @@ async function renderAhead(list) {
   try { var nr = await sb.from('drift_notat').select('id,date,text,author_name,task_id').eq('org_id', S.org.id).gte('date', today).lte('date', to).order('date').limit(500);
     if (!nr.error) nr.data.forEach(function (n) { if (!n.task_id) put(n.date, { note: n, tag: 'Notat', time: '', text: n.text + (n.author_name ? ' (' + n.author_name + ')' : ''), cls: 'no' }); }); } catch (e) {}
   if (hasMod('frister')) { try { await loadDl(false); dlItems().forEach(function (x) { if (x.done || !x.due || x.due > to) return; var late = x.due < today; put(late ? today : x.due, { fr: x, tag: 'Frist', time: '', text: (late ? 'Forfalt ' + fmtShort(x.due) + ': ' : '') + x.title + ' (' + x.kat + ')', cls: 'fr' }); }); } catch (e) {} }
-  var days = Object.keys(by).sort();
-  box.appendChild(h('h2', { style: 'margin-top:18px' }, 'Fremover'));
-  box.appendChild(h('p', { class: 'small muted' }, 'Event, frister, oppgaver, notater og avvik som er lagt inn fra i dag og de neste ' + N + ' dagene.'));
-  if (!days.length) box.appendChild(h('div', { class: 'note' }, 'Ingenting er planlagt de neste ' + N + ' dagene.'));
-  days.forEach(function (dt) {
-    var rel = dt === today ? 'I dag' : dt === addDays(today, 1) ? 'I morgen' : '';
-    var g = h('div', { class: 'group' }, h('header', null, h('h3', null, (rel ? rel + ' · ' : '') + fmtDate(dt)), h('span', { class: 'pill' }, by[dt].length)));
-    by[dt].sort(function (a, b) { return (a.time || '99') < (b.time || '99') ? -1 : 1; }).forEach(function (o) {
+  function mkRow(o) {
       var evgo = o.cls === 'ev' && window.parent !== window, dvgo = !!o.dev, frgo = !!o.fr, ntgo = !!o.note, opgo = o.cls === 'op';
       var evgo = evgo, anygo = evgo || dvgo || frgo || ntgo || opgo;
-      g.appendChild(h('div', { class: 'ahd' + (anygo ? ' evlink' : ''), role: anygo ? 'button' : null, tabindex: anygo ? '0' : null, onclick: ntgo ? function () { noteView(o.note); } : opgo ? function () { taskInfo(o.tk); } : frgo ? function () { openDeadline(o.fr.key, o.fr.title); } : dvgo ? function () { devDialog(o.dev); } : evgo ? function () { openEventInBeregn({ task_id: o.task_id, date: o.date, title: o.ttl }); } : null, onkeydown: anygo ? function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (ntgo) noteView(o.note); else if (opgo) taskInfo(o.tk); else if (frgo) openDeadline(o.fr.key, o.fr.title); else if (dvgo) devDialog(o.dev); else openEventInBeregn({ task_id: o.task_id, date: o.date, title: o.ttl }); } } : null }, h('span', { class: 'tg ' + o.cls }, o.tag), h('span', { class: 'tm' }, o.time ? o.time + (o.slutt ? '–' + o.slutt : '') : ''), h('span', { class: 'tx' }, o.text)));
-    });
+      return h('div', { class: 'ahd' + (anygo ? ' evlink' : ''), role: anygo ? 'button' : null, tabindex: anygo ? '0' : null, onclick: ntgo ? function () { noteView(o.note); } : opgo ? function () { taskInfo(o.tk); } : frgo ? function () { openDeadline(o.fr.key, o.fr.title); } : dvgo ? function () { devDialog(o.dev); } : evgo ? function () { openEventInBeregn({ task_id: o.task_id, date: o.date, title: o.ttl }); } : null, onkeydown: anygo ? function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (ntgo) noteView(o.note); else if (opgo) taskInfo(o.tk); else if (frgo) openDeadline(o.fr.key, o.fr.title); else if (dvgo) devDialog(o.dev); else openEventInBeregn({ task_id: o.task_id, date: o.date, title: o.ttl }); } } : null }, h('span', { class: 'tg ' + o.cls }, o.tag), h('span', { class: 'tm' }, o.time ? o.time + (o.slutt ? '–' + o.slutt : '') : ''), h('span', { class: 'tx' }, o.text));
+  }
+  var todayList = (by[today] || []).filter(function (o) { return o.cls === 'no' || o.cls === 'fr'; }); delete by[today];
+  var tb = $('#todayExtra'); if (!tb) { tb = h('div', { id: 'todayExtra', class: 'stack' }); var dd = $('#devDue'); if (dd) dd.insertAdjacentElement('afterend', tb); } if (tb) { clear(tb); todayList.sort(function (a, b) { return a.cls < b.cls ? -1 : 1; }).forEach(function (o) { tb.appendChild(mkRow(o)); }); }
+  var days = Object.keys(by).sort();
+  box.appendChild(h('h2', { style: 'margin-top:18px' }, 'Fremover'));
+  box.appendChild(h('p', { class: 'small muted' }, 'Event, frister, oppgaver, notater og avvik de neste ' + N + ' dagene, fra i morgen. Det som gjelder i dag, står i lista over.'));
+  if (!days.length) box.appendChild(h('div', { class: 'note' }, 'Ingenting er planlagt de neste ' + N + ' dagene.'));
+  days.forEach(function (dt) {
+    var rel = dt === addDays(today, 1) ? 'I morgen' : '';
+    var g = h('div', { class: 'group' }, h('header', null, h('h3', null, (rel ? rel + ' · ' : '') + fmtDate(dt)), h('span', { class: 'pill' }, by[dt].length)));
+    by[dt].sort(function (a, b) { return (a.time || '99') < (b.time || '99') ? -1 : 1; }).forEach(function (o) { g.appendChild(mkRow(o)); });
     box.appendChild(g);
   });
   if (N < 90) {
