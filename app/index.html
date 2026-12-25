@@ -251,9 +251,9 @@ function demoNotes() {
 }
 function startDemo() {
   var saved = lsGet('app-demo-v1', null);
-  if (!lsGet('eks-v3', null)) {  // første gang med nye eksempeldata: nullstill lokale eksempeler og fyll alle avdelinger
+  if (!lsGet('eks-v4', null)) {  // første gang med nye eksempeldata: nullstill lokale eksempeler og fyll alle avdelinger
     try { Object.keys(localStorage).filter(function (k) { return /^(automat_|bar-demo|kafe-demo|restaurant-demo|gm-demo|eks-felles|kjokken-sammendrag|vakt-demo|[a-z]+-demo-v1)/.test(k); }).forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
-    saved = null; lsSet('eks-v3', 1);
+    saved = null; lsSet('eks-v4', 1);
   }
   S.mode = 'demo'; S.org = { id: 'demo', name: 'Eksempelkafé' }; S.me = { id: 'u1', role: 'eier', name: 'Kari Nordby' }; $('#demoRole').value = 'eier';
   S.mods = saved && saved.mods ? saved.mods : { husk: true, vakt: true, automat: true };
