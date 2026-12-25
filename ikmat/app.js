@@ -76,7 +76,7 @@ function roleName(r) { var x = ROLES.filter(function (q) { return q[0] === r; })
 function nameOf(id) { return (id && S.names[id]) || 'Ukjent'; }
 
 /* ---------- navigasjon ---------- */
-var TABS = ['today', 'cal', 'dev', 'learn', 'more', 'mod', 'sub'];
+var TABS = ['today', 'notes', 'cal', 'dev', 'learn', 'more', 'mod', 'sub'];
 function go(name) {
   if (name === 'mod' && S.org && !$$('#mods button').some(function (b) { return !b.hidden; })) name = 'today';
   S.screen = name;
@@ -95,13 +95,13 @@ function go(name) {
   if (name === 'mod') { if (S.org && S.mod && !hasMod(S.mod)) applyMods(); renderMod(); }
   if (name === 'today') renderToday();
   if (name === 'cal') renderCal();
+  if (name === 'notes') renderNotes();
   if (name === 'dev') { loadDevs(); }
   if (name === 'learn') { S.learn.view = 'list'; renderLearn(); }
   if (name === 'auth') authInit();
   if (name === 'more') renderMore();
 }
 $$('#tabs button[data-go]').forEach(function (b) { b.addEventListener('click', function () { go(b.dataset.go); }); });
-if ($('#noteNav')) $('#noteNav').addEventListener('click', noteDialog);
 if ($('#fristNav')) $('#fristNav').addEventListener('click', function () { S.mod = 'frister'; go('mod'); });
 
 /* ---------- dialog ---------- */
@@ -329,7 +329,8 @@ async function afterLogin() {
     var want = lsGet('ikmat-org', null);
     var m = S.mems.filter(function (x) { return x.org_id === want; })[0] || S.mems[0];
     await selectOrg(m);
-    go('today');
+    var reopen = null; if (window.name === 'husk-reopen-notes') { reopen = 'notes'; setTimeout(function () { if (window.name === 'husk-reopen-notes') window.name = ''; }, 8000); }
+    go(reopen === 'notes' ? 'notes' : 'today');
     flushQueue();
   } catch (e) {
     if (isNetErr(e)) { $('#offline').hidden = false; toast('Ingen nett'); }
@@ -601,6 +602,28 @@ function taskInfo(t) {
   var rc = t.recurrence || {}, acts = [h('button', { class: 'btn alt', type: 'button', onclick: closeDlg }, 'Lukk')];
   if (isLeder()) acts.unshift(h('button', { class: 'btn', type: 'button', onclick: function () { closeDlg(); taskDialog(t); } }, 'Endre'));
   openDlg([h('h2', null, t.title), h('p', { class: 'small muted' }, fmtDate(rc.date) + (rc.time ? ' kl. ' + rc.time.slice(0, 5) + (rc.slutt ? '–' + rc.slutt.slice(0, 5) : '') : '')), t.hint ? h('p', null, t.hint) : null, h('div', { class: 'row' }, acts)]);
+}
+async function renderNotes() {
+  var box = clear($('#notesBox')), dt = h('input', { type: 'date', id: 'nt-date', value: ymd(new Date()) }), tx = h('textarea', { id: 'nt-text', rows: 4, placeholder: 'Skriv et nytt notat …' }), cal = h('input', { type: 'checkbox', id: 'nt-cal' });
+  box.appendChild(h('div', { class: 'card stack' }, h('label', { for: 'nt-text', style: 'font-weight:700' }, 'Nytt notat'), tx,
+    h('div', { class: 'row', style: 'gap:12px;align-items:center;flex-wrap:wrap' }, h('label', { for: 'nt-date' }, 'Dato'), dt, h('label', { class: 'row', style: 'gap:6px;align-items:center' }, cal, h('span', null, 'Legg i kalenderen som oppgave'))),
+    h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', onclick: function () {
+      if (!tx.value.trim()) { toast('Skriv noe først'); return; }
+      window.name = 'husk-reopen-notes';
+      if (toShell({ spisbart: 'notat', date: dt.value, text: tx.value.trim(), cal: cal.checked })) toast('Notatet lagres …'); else toast('Notater lages fra Spisbart-appen');
+    } }, 'Lagre notat'))));
+  var list = h('div', { class: 'stack', style: 'margin-top:14px' }); box.appendChild(h('h2', { style: 'margin-top:18px' }, 'Alle notater')); box.appendChild(list);
+  list.appendChild(h('p', { class: 'small muted' }, 'Laster …'));
+  var rows = [];
+  try { var r = await sb.from('drift_notat').select('id,date,text,author_name,task_id').eq('org_id', S.org.id).order('date', { ascending: false }).limit(300); rows = r.error ? [] : (r.data || []); } catch (e) {}
+  clear(list);
+  if (!rows.length) { list.appendChild(h('div', { class: 'note' }, 'Ingen notater ennå. Skriv det første over.')); return; }
+  var today = ymd(new Date()), cur = null;
+  rows.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; }).forEach(function (n) {
+    if (n.date !== cur) { cur = n.date; list.appendChild(h('h3', { style: 'margin:10px 0 2px' }, (n.date === today ? 'I dag · ' : '') + fmtDate(n.date))); }
+    list.appendChild(h('div', { class: 'ahd evlink', role: 'button', tabindex: '0', onclick: function () { noteView(n); }, onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); noteView(n); } } },
+      h('span', { class: 'tg no' }, n.task_id ? 'I kalender' : 'Notat'), h('span', { class: 'tx' }, n.text + (n.author_name ? ' (' + n.author_name + ')' : ''))));
+  });
 }
 function noteDialog() {
   var dt = h('input', { type: 'date', id: 'nt-date', value: S.day || ymd(new Date()) }), tx = h('textarea', { id: 'nt-text', rows: 5, placeholder: 'Skriv notatet her' }), cal = h('input', { type: 'checkbox', id: 'nt-cal' });
