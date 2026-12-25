@@ -1616,15 +1616,50 @@ select.form-input{appearance:none;background:url("data:image/svg+xml,%3Csvg xmln
 
 <div class="toast" id="toast-el"></div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
-/* Utenfor Claude-runtimen finnes ikke window.storage – bruk localStorage (eget prefiks) slik at data huskes i nettleseren. */
+/* Lagring. Utenfor Claude-runtimen finnes ikke window.storage.
+   - Vanlig bruk (åpen demo): localStorage med eget prefiks, som før.
+   - Inne i Spisbart-appen (?embed=1) og innlogget som eier eller leder: databasen (tabellen am_store), per avdeling (?avd=kjokken).
+     Første gang flyttes det som ligger i nettleseren over til databasen. */
 (function(){
   if (window.storage && typeof window.storage.get === 'function') return;
-  var P = 'automat_';
+  var P = 'automat_', SB_URL = 'https://bcdcmjsewvztnnamwrfh.supabase.co', SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJjZGNtanNld3Z6dG5uYW13cmZoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2MjQ5NzYsImV4cCI6MjExMTIwMDk3Nn0.FWrro76-j56Cm3BKkv6AtY1WHP4z8OGH1AVCTSJqdJU';
+  var q = new URLSearchParams(location.search), dept = /^[a-z]{2,20}$/.test(q.get('avd') || '') ? q.get('avd') : 'kjokken';
+  var sbc = null, org = null, cache = null;
+  function lsGet(k){ try { var v = localStorage.getItem(P+k); return v === null ? null : v; } catch(e){ return null; } }
+  function lsSet(k,v){ try { localStorage.setItem(P+k, v); } catch(e){} }
+  function lsDel(k){ try { localStorage.removeItem(P+k); } catch(e){} }
+  var ready = (async function(){
+    try {
+      if (q.get('embed') !== '1' || !window.supabase) return;
+      var c = window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
+      var ss = await c.auth.getSession(); if (!ss.data || !ss.data.session) return;
+      var uid = ss.data.session.user.id;
+      var mm = await c.from('members').select('org_id,role').eq('user_id', uid).in('role', ['eier','leder']);
+      if (mm.error || !mm.data || !mm.data.length) return;
+      var pick = null; try { pick = JSON.parse(localStorage.getItem('ikmat-org')); } catch(e){}
+      var m = mm.data.filter(function(x){ return x.org_id === pick; })[0] || mm.data[0];
+      var r = await c.from('am_store').select('key,value').eq('org_id', m.org_id).like('key', dept + '/%');
+      if (r.error) return;
+      var data = {}; (r.data || []).forEach(function(x){ data[x.key.slice(dept.length + 1)] = x.value; });
+      if (!Object.keys(data).length) {
+        var rows = [];
+        try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf(P) === 0) { var kk = k.slice(P.length); var v = localStorage.getItem(k); if (v != null) { data[kk] = v; rows.push({ org_id: m.org_id, key: dept + '/' + kk, value: v }); } } } } catch(e){}
+        if (rows.length) { var u = await c.from('am_store').upsert(rows); if (u.error) { data = {}; return; } }
+      }
+      sbc = c; org = m.org_id; cache = data;
+    } catch(e) { sbc = null; cache = null; }
+  })();
   window.storage = {
-    get: async function(k){ try { var v = localStorage.getItem(P+k); return v === null ? null : {key:k, value:v}; } catch(e){ return null; } },
-    set: async function(k,v){ try { localStorage.setItem(P+k, v); } catch(e){} return {key:k, value:v}; },
-    delete: async function(k){ try { localStorage.removeItem(P+k); } catch(e){} return {key:k, deleted:true}; }
+    get: async function(k){ await ready; var v = cache ? (k in cache ? cache[k] : null) : lsGet(k); return v === null || v === undefined ? null : {key:k, value:v}; },
+    set: async function(k,v){ await ready;
+      if (cache) { cache[k] = v; var r = await sbc.from('am_store').upsert({ org_id: org, key: dept + '/' + k, value: v }); if (r.error) { lsSet(k, v); try { console.warn('Beregn: kunne ikke lagre i databasen', r.error.message); } catch(e){} } }
+      else lsSet(k, v);
+      return {key:k, value:v}; },
+    delete: async function(k){ await ready;
+      if (cache) { delete cache[k]; await sbc.from('am_store').delete().eq('org_id', org).eq('key', dept + '/' + k); } else lsDel(k);
+      return {key:k, deleted:true}; }
   };
 })();
 </script>

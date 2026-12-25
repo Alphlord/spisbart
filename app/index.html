@@ -107,7 +107,7 @@ iframe.mod{position:fixed;left:0;right:0;bottom:0;width:100%;border:0;background
   <div class="brandbox"><span class="logo"><svg viewBox="0 0 120 120" aria-hidden="true"><rect x="0" y="0" width="36" height="36" rx="4" fill="#F2B544"/><rect x="42" y="0" width="36" height="36" rx="4" fill="#C25A2E"/><rect x="84" y="0" width="36" height="36" rx="4" fill="#C25A2E"/><rect x="0" y="42" width="36" height="36" rx="4" fill="#66794D"/><rect x="42" y="42" width="36" height="36" rx="4" fill="#F2B544"/><rect x="84" y="42" width="36" height="36" rx="4" fill="#C25A2E"/><rect x="0" y="84" width="36" height="36" rx="4" fill="#66794D"/><rect x="42" y="84" width="36" height="36" rx="4" fill="#66794D"/><rect x="84" y="84" width="36" height="36" rx="4" fill="#F2B544"/></svg></span><button class="wordmark" type="button" id="home" aria-label="Spisbart, gå til Drift">Spisbart</button></div>
   <nav class="nav" id="nav" aria-label="Moduler"></nav>
   <div class="right" id="right"></div>
-</div></header>
+</div><div class="wrap" id="subnav" hidden style="padding-top:0;padding-bottom:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"></div></header>
 <main class="wrap page" id="app"></main>
 <div id="mods"></div>
 <dialog id="dlg"><div class="in" id="dlgBody"></div></dialog>
@@ -155,7 +155,7 @@ $('#dlg').addEventListener('click', function (e) { if (e.target === this) closeD
 /* ---------- moduler ---------- */
 var MODS = [
   { k: 'husk', name: 'Husk', color: 'var(--c-husk)', what: 'Rutiner, kontroller, avvik og frister, med kalender', live: '../ikmat/?embed=1', demo: '../ikmat/demo.html?embed=1' },
-  { k: 'automat', name: 'Beregn', color: 'var(--c-beregn)', what: 'Pris, margin, varekost og nullpunkt', live: '../automat/', demo: '../automat/' },
+  { k: 'automat', name: 'Beregn', color: 'var(--c-beregn)', what: 'Pris, margin, varekost og nullpunkt', live: '../automat/?embed=1&avd=kjokken', demo: '../automat/' },
   { k: 'vakt', name: 'Vakt', color: 'var(--c-vakt)', what: 'Vaktplan, turnus, timeliste og stempling', live: '../vakt/?embed=1', demo: '../vakt/?demo=1&embed=1' }
 ];
 var COMBOS = [
@@ -164,7 +164,7 @@ var COMBOS = [
   { need: ['husk', 'automat'], text: 'Avvik i temperatur og mottak føres som svinn i Beregn' },
   { need: ['husk', 'vakt', 'automat'], text: 'Drift får hele bildet, med varsler når tall går feil vei' }
 ];
-var S = { mode: null, org: null, me: null, mods: { husk: true, vakt: false, automat: false }, tab: 'styr', day: null, notes: [], data: {}, frames: {} };
+var S = { avd: { kjokken: true, bar: false, kafe: false, restaurant: false }, avdTab: 'kjokken', mode: null, org: null, me: null, mods: { husk: true, vakt: false, automat: false }, tab: 'styr', day: null, notes: [], data: {}, frames: {} };
 function modOn(k) { return !!S.mods[k]; }
 function isLeder() { return !!S.me && (S.me.role === 'leder' || S.me.role === 'eier'); }
 function isEier() { return !!S.me && S.me.role === 'eier'; }
@@ -174,6 +174,13 @@ function roleName(r) { var x = ROLES.filter(function (q) { return q[0] === r; })
 function visible(k) { return modOn(k) && (k !== 'automat' || isLeder()); }
 function seesDrift() { return isLeder() || isSkift(); }
 function modByKey(k) { return MODS.filter(function (m) { return m.k === k; })[0]; }
+var AVD = [
+  ['kjokken', 'Kjøkken', 'Oppskrifter med porsjoner og utbytte, varekost per rett, produksjonsliste, bestilling og svinn.'],
+  ['bar', 'Bar', 'Drinkoppskrifter i cl, pris per cl fra flaske og fat, vin per glass mot flaske, og varetelling mot salg som viser hvor det lekker.'],
+  ['kafe', 'Kafé', 'Kopp-kalkyle med størrelser og melkealternativ, dagsfersk bakst med svinn og nedpris, og lunsjkombinasjoner.'],
+  ['restaurant', 'Restaurant', 'Meny som setter sammen retter fra kjøkken og drikke fra bar, med menyanalyse, omsetning per kuvert og gruppemeny.']];
+function storedAvd(v) { var o = {}; try { o = typeof v === 'string' ? JSON.parse(v) : (v || {}); } catch (e) { o = {}; } var r = {}; AVD.forEach(function (a) { r[a[0]] = o[a[0]] === undefined ? a[0] === 'kjokken' : o[a[0]] === true; }); return r; }
+function activeAvd() { return AVD.filter(function (a) { return S.avd && S.avd[a[0]]; }); }
 function storedMods(m) { m = m || {}; return { husk: m.husk !== false, vakt: m.vakt === true, automat: m.automat === true }; }
 
 /* ---------- demo-data (Styr) ---------- */
@@ -193,10 +200,10 @@ function startDemo() {
   var saved = lsGet('app-demo-v1', null);
   S.mode = 'demo'; S.org = { id: 'demo', name: 'Kafedemo' }; S.me = { id: 'u1', role: 'eier', name: 'Kari Nordby' }; $('#demoRole').value = 'eier';
   S.mods = saved && saved.mods ? saved.mods : { husk: true, vakt: true, automat: true };
-  S.notes = saved && saved.notes ? saved.notes : demoNotes();
+  S.notes = saved && saved.notes ? saved.notes : demoNotes(); S.avd = storedAvd(saved && saved.avd);
   S.day = ymd(new Date()); $('#demoBar').hidden = false; loadData().then(render);
 }
-function saveDemo() { if (S.mode === 'demo') lsSet('app-demo-v1', { mods: S.mods, notes: S.notes }); }
+function saveDemo() { if (S.mode === 'demo') lsSet('app-demo-v1', { mods: S.mods, notes: S.notes, avd: S.avd }); }
 
 /* ---------- ekte data ---------- */
 async function startLive() {
@@ -207,6 +214,7 @@ async function startLive() {
   if (mm.error || !mm.data || !mm.data.length) return false;
   var pick = lsGet('ikmat-org', null), m = mm.data.filter(function (x) { return x.org_id === pick; })[0] || mm.data[0];
   S.mode = 'live'; S.org = m.organizations; S.me = { id: uid, role: m.role, name: m.display_name || '' }; S.mods = storedMods(m.organizations.modules); S.day = ymd(new Date());
+  var av = await sb.from('am_store').select('value').eq('org_id', S.org.id).eq('key', 'felles/avdelinger').maybeSingle(); S.avd = storedAvd(av && av.data ? av.data.value : null);
   await loadData(); return true;
 }
 async function loadData() {
@@ -375,6 +383,36 @@ async function delNote(n) {
   S.notes = S.notes.filter(function (x) { return x.id !== n.id; }); saveDemo(); render();
 }
 
+/* ---------- avdelinger i Beregn ---------- */
+function automatBar() {
+  var sn = clear($('#subnav')), act = activeAvd();
+  if (!act.some(function (a) { return a[0] === S.avdTab; })) S.avdTab = act.length ? act[0][0] : null;
+  sn.hidden = false;
+  act.forEach(function (a) { sn.appendChild(h('button', { type: 'button', class: 'btn small ' + (S.avdTab === a[0] ? '' : 'alt'), 'aria-pressed': S.avdTab === a[0] ? 'true' : 'false', onclick: function () { S.avdTab = a[0]; render(); } }, a[1])); });
+  if (isLeder()) sn.appendChild(h('button', { type: 'button', class: 'btn soft small', onclick: avdDlg }, act.length ? 'Velg avdelinger' : 'Velg avdelinger å bruke'));
+}
+function viewAvd(root) {
+  var a = AVD.filter(function (x) { return x[0] === S.avdTab; })[0];
+  if (!a) { add(root, h('div', { class: 'card stack', style: 'max-width:620px;margin:24px auto' }, h('h2', null, 'Ingen avdelinger er valgt'), h('p', { class: 'muted' }, 'Velg de avdelingene dere bruker i Beregn: kjøkken, bar, kafé og restaurant. Dere trenger ikke alle.'), isLeder() ? h('button', { class: 'btn', type: 'button', onclick: avdDlg }, 'Velg avdelinger') : h('p', { class: 'muted' }, 'Be eier eller leder velge.'))); return; }
+  add(root, h('div', { class: 'card stack', style: 'max-width:620px;margin:24px auto' }, h('h2', null, a[1]), h('p', null, a[2]), h('p', { class: 'muted' }, 'Dette verktøyet er under bygging. Det bruker samme vareregister, leverandører og svinnlogg som Kjøkken, så varene legges inn én gang.')));
+}
+function avdDlg() {
+  var draft = Object.assign({}, S.avd), list = h('div', { class: 'stack', style: 'gap:10px' });
+  function draw() {
+    clear(list);
+    AVD.forEach(function (a) {
+      var sw = h('button', { class: 'sw', type: 'button', role: 'switch', 'aria-checked': draft[a[0]] ? 'true' : 'false', 'aria-label': a[1], onclick: function () { draft[a[0]] = !draft[a[0]]; draw(); } });
+      list.appendChild(h('div', { class: 'mrow', 'data-on': draft[a[0]] ? 'true' : 'false' }, h('div', { class: 'grow' }, h('div', { style: 'font-family:var(--display);font-weight:800;font-size:22px;text-transform:uppercase;line-height:1.1' }, a[1]), h('div', { class: 'small muted' }, a[2])), sw));
+    });
+  }
+  draw();
+  openDlg([h('h2', null, 'Velg avdelinger'), h('p', { class: 'muted' }, 'Slå på de avdelingene dere bruker. Alle deler ett vareregister, så en vare legges inn én gang.'), list,
+    h('div', { class: 'row' }, h('button', { class: 'btn alt', type: 'button', onclick: closeDlg }, 'Avbryt'), h('button', { class: 'btn grow', type: 'button', onclick: async function () {
+      if (S.mode === 'live') { var r = await sb.from('am_store').upsert({ org_id: S.org.id, key: 'felles/avdelinger', value: JSON.stringify(draft) }); if (r.error) { toast('Kunne ikke lagre: ' + r.error.message); return; } }
+      S.avd = draft; saveDemo(); closeDlg(); render(); toast('Avdelingene er oppdatert');
+    } }, 'Lagre'))]);
+}
+
 /* ---------- roller ---------- */
 function rolesDlg() {
   var list = h('div', { class: 'stack', style: 'gap:8px' }), out = h('div', { role: 'status' });
@@ -435,7 +473,7 @@ function frameFor(k) {
 }
 function layoutFrames() {
   var hh = $('#top').getBoundingClientRect().height + ($('#demoBar').hidden ? 0 : $('#demoBar').getBoundingClientRect().height);
-  Object.keys(S.frames).forEach(function (k) { var f = S.frames[k]; var tp = Math.max(0, Math.round($('#top').getBoundingClientRect().bottom)); f.style.top = tp + 'px'; f.style.height = Math.max(200, window.innerHeight - tp) + 'px'; f.hidden = !(S.tab === k && visible(k)); });
+  Object.keys(S.frames).forEach(function (k) { var f = S.frames[k]; var tp = Math.max(0, Math.round($('#top').getBoundingClientRect().bottom)); f.style.top = tp + 'px'; f.style.height = Math.max(200, window.innerHeight - tp) + 'px'; f.hidden = !(S.tab === k && visible(k) && (k !== 'automat' || S.avdTab === 'kjokken')); });
 }
 function render() {
   var nav = clear($('#nav')), right = clear($('#right')), root = clear($('#app'));
@@ -449,7 +487,9 @@ function render() {
   right.appendChild(h('span', { class: 'small muted', style: 'align-self:center' }, S.me ? roleName(S.me.role) : ''));
   if (S.mode === 'live') right.appendChild(h('button', { class: 'btn alt small', type: 'button', onclick: logout }, 'Logg ut'));
   if (S.tab === 'styr' || !visible(S.tab)) { S.tab = 'styr'; $('#app').hidden = false; if (seesDrift()) viewStyr(root); else add(root, h('p', { class: 'muted', style: 'margin:24px' }, 'Ingen moduler er slått på for deg ennå. Be lederen slå på Husk.')); }
+  else if (S.tab === 'automat') { automatBar(); if (S.avdTab === 'kjokken') { $('#app').hidden = true; frameFor('automat'); } else { $('#app').hidden = false; viewAvd(root); } }
   else { $('#app').hidden = true; frameFor(S.tab); }
+  if (S.tab !== 'automat') { $('#subnav').hidden = true; clear($('#subnav')); }
   layoutFrames();
 }
 async function logout() { lsSet('fg-pinsess', 0); AUTH.noOrg = false; try { await sb.auth.signOut(); } catch (e) { /* ingenting */ } S.mode = null; S.org = null; S.me = null; S.frames = {}; clear($('#mods')); render(); }
