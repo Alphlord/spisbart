@@ -231,6 +231,7 @@ function tellView(t){var c=tellCalc(t);
     h('p',{class:'small muted'},'Pluss betyr at det gikk mer enn salget tilsier: spill, for store skjenkemål, gratis drinker eller svinn. Minus betyr at noe er solgt som ikke er skrevet inn.'),
     h('div',{class:'row'},h('button',{class:'btn alt',type:'button',onclick:closeDlg},'Lukk'),h('button',{class:'btn danger small',type:'button',onclick:async function(){if(!confirm('Slette denne tellingen?'))return;var nt=S.tell.filter(function(x){return x.id!==t.id});if(await saveStore('tellinger',nt)){S.tell=nt;closeDlg();render()}}},'Slett telling'))]);
 }
+(function(){if(q.get('inner')!=='1')return;var st=document.createElement('style');st.textContent='#tabs,#demoBar{display:none!important}main{padding-top:6px}';document.head.appendChild(st);var t=q.get('tab');if(t&&TABS.some(function(x){return x[0]===t}))S.tab=t})();
 init();
 })();
 </script></body></html>

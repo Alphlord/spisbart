@@ -227,6 +227,7 @@ function svinnDlg(e0){
         if(isNew&&S.svinn.some(function(x){return x.dato===e.dato})){err.className='err';err.textContent='Denne datoen er allerede ført. Åpne den fra listen.';return}
         var nd=isNew?S.svinn.concat([e]):S.svinn.map(function(x){return x.id===e.id?e:x});if(await saveStore('svinn',nd)){S.svinn=nd;closeDlg();render();toast('Lagret')}}},'Lagre'))]);
 }
+(function(){if(q.get('inner')!=='1')return;var st=document.createElement('style');st.textContent='#tabs,#demoBar{display:none!important}main{padding-top:6px}';document.head.appendChild(st);var t=q.get('tab');if(t&&TABS.some(function(x){return x[0]===t}))S.tab=t})();
 init();
 })();
 </script></body></html>

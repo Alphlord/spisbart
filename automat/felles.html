@@ -30,6 +30,29 @@ table.t{border-collapse:collapse;width:100%;font-size:15px}table.t th,table.t td
 .demo{background:var(--accent);color:#1B1A17;font-weight:600;font-size:14px;padding:6px 0}
 textarea{width:100%;border:2px solid var(--line);background:var(--card);border-radius:10px;padding:9px 11px}
 @media print{.row button,.btn,.toast{display:none!important}}
+body.app{padding-bottom:0}body.app main.wrap{max-width:none;padding:0}
+.shell{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
+.side{background:var(--card);border-right:1px solid var(--line);padding:20px 0 18px;position:sticky;top:0;height:100vh;overflow:auto}
+.side .lbl{font-family:var(--display);font-size:11px;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:var(--muted);padding:16px 20px 6px}
+.side button{display:flex;align-items:center;gap:11px;width:100%;padding:9px 20px;background:none;border:0;border-left:4px solid transparent;color:var(--muted);font-weight:500;font-size:15px;text-align:left}
+.side button:hover{background:var(--band);color:var(--fg)}.side button[aria-current=page]{background:var(--band);border-left-color:var(--c);color:var(--fg);font-weight:700}
+.dot{width:8px;height:8px;border-radius:50%;flex:none}
+.content{min-width:0;padding:16px 16px 40px}.content.flush{padding:0}
+.today{text-align:right;color:var(--muted);font-weight:600;font-size:14px}
+.hstats{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+.hstat{background:var(--band);border-radius:14px;padding:12px 14px}.hstat .k{font-family:var(--display);font-size:12px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--muted)}.hstat .v{font-family:var(--display);font-weight:900;font-size:32px;line-height:1.1}.hstat .v.g{color:var(--green)}.hstat .s{font-size:13px;color:var(--muted)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.lst{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}.lst .hd{padding:11px 14px;font-family:var(--display);font-size:13px;font-weight:800;letter-spacing:1px;text-transform:uppercase;background:var(--band)}
+.lst .rw{display:flex;justify-content:space-between;gap:10px;padding:12px 14px;border-top:1px solid var(--line)}.lst .rw b{font-family:var(--display);font-size:18px}
+.sec{font-family:var(--display);font-size:12px;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin:6px 0 -4px}
+.tools{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.tool{display:flex;align-items:center;gap:8px;text-align:left;background:var(--card);border:1px solid var(--line);border-left:6px solid var(--tc);border-radius:14px;padding:14px 16px;width:100%}
+.tool .tx{flex:1;min-width:0}.tool b{display:block;font-family:var(--display);font-size:24px;font-weight:900;text-transform:uppercase;line-height:1.05}.tool .d{color:var(--muted);font-size:14px;font-weight:600}.tool .ar{color:var(--muted);font-size:20px}
+.seg{display:flex;gap:8px;flex-wrap:wrap}
+iframe.inner{display:block;width:100%;border:0;height:100vh;min-height:520px;background:var(--bg)}
+@media (max-width:899px){.shell{display:block}.side{position:static;height:auto;display:flex;overflow-x:auto;padding:8px;gap:6px;border-right:0;border-bottom:1px solid var(--line)}.side .lbl{display:none}.side button{width:auto;white-space:nowrap;border:1px solid var(--line);border-radius:99px;padding:7px 14px}.side button[aria-current=page]{background:var(--fg);color:var(--bg);border-color:var(--fg)}iframe.inner{height:calc(100vh - 60px)}.two{grid-template-columns:1fr}}
+@media print{.side{display:none!important}.shell{display:block}}
+
 </style></head><body>
 <main class="wrap" id="app"></main>
 <dialog id="dlg"><div class="in" id="dlgBody"></div></dialog><div class="toast" id="toast" hidden role="status"></div>
@@ -53,15 +76,17 @@ var q=new URLSearchParams(location.search),sb=window.supabase?window.supabase.cr
 var TOOLS=['margin','svinn','bestilling','allergener'];
 var AVDN={kjokken:'Kjøkken',bar:'Bar',kafe:'Kafé',restaurant:'Restaurant'};
 var ALG=['gluten','skalldyr','egg','fisk','peanøtter','soya','melk','nøtter','selleri','sennep','sesamfrø','svoveldioksid/sulfitt','lupin','bløtdyr'];
-var S={org:null,err:null,loaded:false,vare:[],lev:[],bar:{drinker:[],tell:[],set:{}},kafe:{prod:[],kombo:[],svinn:[],set:{}},tool:TOOLS.indexOf(q.get('verktoy'))>=0?q.get('verktoy'):'margin',avd:q.get('avd')||'alle',orderQty:{},demo:q.get('demo')==='1'};
-async function init(){
+var S={org:null,err:null,loaded:false,vare:[],lev:[],bar:{drinker:[],tell:[],set:{}},kafe:{prod:[],kombo:[],svinn:[],set:{}},tool:TOOLS.indexOf(q.get('verktoy'))>=0?q.get('verktoy'):'margin',avd:q.get('avd')||'alle',orderQty:{},demo:q.get('demo')==='1',view:'hjem',svTab:'oversikt'};
+var APP=!q.get('verktoy')&&['bar','kafe','restaurant'].indexOf(q.get('avd'))>=0;
+function resetData(){S.vare=[];S.lev=[];S.bar={drinker:[],tell:[],set:{}};S.kafe={prod:[],kombo:[],svinn:[],set:{}}}
+async function load(){
+  resetData();S.err=null;
   if(S.demo){
     if(!lsGet('bar-demo-v1',null)||!lsGet('kafe-demo-v1',null)){await new Promise(function(res){var n=0;['bar','kafe'].forEach(function(x){var f=document.createElement('iframe');f.style.cssText='position:absolute;width:0;height:0;border:0';f.src=x+'.html?demo=1&embed=1';f.onload=function(){if(++n===2)setTimeout(res,300)};document.body.appendChild(f)});setTimeout(res,4000)})}
     var b=lsGet('bar-demo-v1',null),k=lsGet('kafe-demo-v1',null),seen={};
     [b,k].forEach(function(d){if(!d)return;(d.vare||[]).concat(d.felles||[]).forEach(function(r){if(!seen[r.id]){seen[r.id]=1;S.vare.push({id:r.id,navn:r.data.name,leverandor_id:null,avdelinger:r.avdelinger||[],data:r.data})}})});
     if(b){S.bar.drinker=b.drinker||[];S.bar.tell=b.tell||[];S.bar.set=b.set||{}}if(k){S.kafe.prod=k.prod||[];S.kafe.kombo=k.kombo||[];S.kafe.svinn=k.svinn||[];S.kafe.set=k.set||{}}
-    S.loaded=true;render();return}
-  render();
+    S.loaded=true;return}
   try{
     if(!sb)throw new Error('Fikk ikke kontakt med tjenesten.');
     var ss=await sb.auth.getSession();if(!ss.data||!ss.data.session)throw new Error('Du må logge inn i Spisbart først.');
@@ -74,8 +99,8 @@ async function init(){
     r[2].data.forEach(function(x){try{var v=JSON.parse(x.value);if(x.key==='bar/drinker')S.bar.drinker=v;else if(x.key==='bar/tellinger')S.bar.tell=v;else if(x.key==='bar/innstillinger')S.bar.set=v;else if(x.key==='kafe/produkter')S.kafe.prod=v;else if(x.key==='kafe/kombinasjoner')S.kafe.kombo=v;else if(x.key==='kafe/svinn')S.kafe.svinn=v;else if(x.key==='kafe/innstillinger')S.kafe.set=v}catch(e){}});
     S.loaded=true;
   }catch(e){S.err=e.message||String(e)}
-  render();
 }
+async function init(){render();await load();render()}
 /* ---------- regning (felles for alle avdelinger) ---------- */
 function vareOf(id){var r=S.vare.filter(function(x){return x.id===id})[0];return r?r.data:null}
 function baseOf(v){var x=+v.packQty,u=v.packUnit;if(!(x>0))return null;
@@ -92,7 +117,8 @@ function items(){var out=[];
   return out}
 function inAvd(a){return S.avd==='alle'||S.avd===a}
 /* ---------- visning ---------- */
-function render(){
+function render(){if(APP)renderApp();else renderTool()}
+function renderTool(){
   var root=clear($('#app'));
   if(S.err){add(root,h('div',{class:'err'},S.err));return}
   if(S.demo&&!S.vare.length&&!S.bar.drinker.length&&!S.kafe.prod.length){add(root,h('div',{class:'note'},'Arbeidsversjon: åpne Kalkyle i Bar eller Kafé først, så vises eksempeldataene her.'));return}
@@ -121,7 +147,7 @@ function vSvinn(root){
   if(inAvd('bar'))S.bar.tell.forEach(function(t){rows.push({dato:t.til,avd:'bar',tekst:'Telling '+t.fra+' til '+t.til+', avvik mot salg',kr:t.sum.avvikKr,pct:Math.abs(t.sum.avvikPct)})});
   rows.sort(function(a,b){return a.dato<b.dato?1:-1});
   var lim=new Date(Date.now()-29*864e5).toISOString().slice(0,10),sum={};rows.filter(function(r){return r.dato>=lim}).forEach(function(r){sum[r.avd]=(sum[r.avd]||0)+r.kr});
-  add(root,h('div',{class:'stats'},stat('Siste 30 dager, kafé',sum.kafe!=null?kr(sum.kafe):'–','Kastet dagsferskt'),stat('Siste 30 dager, bar',sum.bar!=null?kr(sum.bar):'–','Avvik i tellinger'),stat('Til sammen',kr((sum.kafe||0)+(sum.bar||0)),'siste 30 dager')));
+  add(root,h('div',{class:'stats'},inAvd('kafe')?stat('Siste 30 dager, kafé',sum.kafe!=null?kr(sum.kafe):'–','Kastet dagsferskt'):null,inAvd('bar')?stat('Siste 30 dager, bar',sum.bar!=null?kr(sum.bar):'–','Avvik i tellinger'):null,S.avd==='alle'?stat('Til sammen',kr((sum.kafe||0)+(sum.bar||0)),'siste 30 dager'):null));
   noteRest(root);
   add(root,rows.length?h('div',{class:'card'},h('div',{class:'list'},rows.map(function(r){return h('div',{class:'it'},h('div',null,h('b',null,r.dato+' · '+AVDN[r.avd]),h('div',{class:'small muted'},r.tekst)),h('div',{class:'row'},h('b',null,kr(r.kr)),h('span',{class:'chipx '+(r.pct<=(r.avd==='bar'?5:5)?'g':r.pct<=12?'a':'r')},pct(r.pct))))}))):h('div',{class:'note'},'Ingen svinn eller tellinger ført ennå. Før dagsferskt under Kafé → Svinn, og tell opp lageret under Bar → Telling.'),
     h('div',{class:'note'},'Kafé: det som er laget og ikke solgt, til varekost. Bar: forskjellen mellom faktisk forbruk og salg. Pluss betyr at det gikk mer enn salget tilsier.'));
@@ -152,12 +178,71 @@ function algOfItem(x){if(x.type==='kombo'){var k=S.kafe.kombo.filter(function(y)
 function vAlg(root){
   var vs=S.vare.filter(function(r){return S.avd==='alle'||(r.avdelinger||[]).indexOf(S.avd)>=0});
   var its=items().filter(function(x){return inAvd(x.avd)});
-  add(root,h('div',{class:'card stack'},h('h3',null,'Meny'),h('p',{class:'small muted'},'Allergenene hentes fra varene i hver drink og hvert produkt. Sett dem på varene under.'),
+  add(root,h('div',{class:'card stack'},h('h3',null,'Produkter og allergener'),h('p',{class:'small muted'},'Allergenene hentes fra varene i hver drink og hvert produkt. Sett dem på varene under.'),
     its.length?h('div',{class:'list'},its.map(function(x){var a=algOfItem(x);return h('div',{class:'it'},h('div',null,h('b',null,x.navn),h('div',{class:'small muted'},AVDN[x.avd]+(a.length?' · Inneholder: '+a.join(', '):' · Ingen allergener registrert'))),h('b',null,kr(x.pris)))})):h('div',{class:'note'},'Ingen produkter ennå.'),
-    its.length?h('button',{class:'btn soft small',type:'button',onclick:function(){window.print()}},'Skriv ut meny'):null));
+    its.length?h('button',{class:'btn soft small',type:'button',onclick:function(){window.print()}},'Skriv ut'):null));
   noteRest(root);
   add(root,h('div',{class:'card stack'},h('h3',null,'Allergener på varene'),vs.length?h('div',{class:'list'},vs.map(function(r){var d=r.data,cur=d.allergens||[];return h('div',{class:'stack',style:'padding:10px 0;border-bottom:1px solid var(--line);gap:6px'},h('b',null,d.name),h('div',{class:'row',style:'gap:6px'},ALG.concat(cur.filter(function(a){return ALG.indexOf(a)<0})).map(function(a){var on=cur.indexOf(a)>=0;return h('button',{type:'button',class:'btn small '+(on?'':'alt'),'aria-pressed':on?'true':'false',style:'min-height:32px;padding:3px 10px;font-size:14px',onclick:async function(){var nv=on?cur.filter(function(x){return x!==a}):cur.concat([a]),nd=Object.assign({},d,{allergens:nv});if(S.demo){r.data=nd;render();return}var e=await sb.from('am_vare').update({data:nd}).eq('org_id',S.org).eq('id',r.id);if(e.error){toast('Kunne ikke lagre: '+e.error.message);return}r.data=nd;render()}},a)})))})):h('div',{class:'note'},'Ingen varer ennå.')));
 }
+
+/* ---------- avdelingsapp (samme oppsett som Kjøkken) ---------- */
+var COL={vare:'#C8376A',bestilling:'#E8B84B',svinn:'#1A7A6E',margin:'#722F37',allergener:'#E8730C',meny:'#5C7A39'};
+function toolsFor(){var b=S.avd==='bar',k=S.avd==='kafe';return [
+  {k:'vare',n:'Varekost',c:COL.vare,d:b?'Påslag og varekost pr. drink':k?'Kopp-kalkyle og varekost pr. produkt':'Retter fra kjøkken og drikke fra bar'},
+  {k:'bestilling',n:'Bestilling',c:COL.bestilling,d:'Velg varer og lag handleliste'},
+  {k:'svinn',n:'Svinn',c:COL.svinn,d:b?'Tell opp og se avvik mot salg':k?'Registrer det som ikke ble solgt':'Registrer og avstem svinn'},
+  {k:'margin',n:'Marginrapport',c:COL.margin,d:'Hvem tjener du mest på?'},
+  {k:'allergener',n:'Allergener',c:COL.allergener,d:'Kort med pris og allergener til disken'},
+  {k:'meny',n:'Meny',c:COL.meny,d:b?'Lag drinkskort med priser':k?'Lag menyen med produkter og priser':'Lag plakat med retter og priser'}]}
+function moreFor(){var a=[{k:'varer',n:'Varer'},{k:'lev',n:'Leverandører'}];if(S.avd==='bar')a.push({k:'telling',n:'Telling'});if(S.avd==='kafe')a.push({k:'kombo',n:'Kombinasjoner'});return a}
+function isFrame(){var v=S.view;if(S.avd==='restaurant')return false;return v==='vare'||v==='varer'||v==='telling'||v==='kombo'||(v==='svinn'&&S.svTab==='registrer')}
+function go(v){var was=isFrame();S.view=v;S.svTab='oversikt';render();if(was)load().then(render)}
+function frame(main,tab){var file=S.avd==='bar'?'bar.html':'kafe.html';main.classList.add('flush');add(main,h('iframe',{class:'inner',title:'Beregn '+AVDN[S.avd],src:file+'?embed=1&inner=1&tab='+tab+(S.demo?'&demo=1':'')}))}
+function p0(x){return x==null||isNaN(x)?'–':n1(x,0)+' %'}
+function renderApp(){
+  document.body.classList.add('app');
+  var root=clear($('#app')),shell=h('div',{class:'shell'}),side=h('nav',{class:'side','aria-label':AVDN[S.avd]}),main=h('div',{class:'content'});
+  function item(k,n,c){return h('button',{type:'button','aria-current':S.view===k?'page':null,onclick:function(){go(k)}},h('span',{class:'dot',style:'background:'+c}),n)}
+  add(side,item('hjem','Hjem','var(--c)'),h('div',{class:'lbl'},'Verktøy'),toolsFor().map(function(t){return item(t.k,t.n,t.c)}),h('div',{class:'lbl'},'Mer'),moreFor().map(function(t){return item(t.k,t.n,'var(--line)')}));
+  add(shell,side,main);add(root,shell);
+  if(S.err){add(main,h('div',{class:'err'},S.err));return}
+  if(!S.loaded){add(main,h('p',{class:'muted'},'Laster …'));return}
+  var v=S.view;
+  if(v==='hjem'){vHome(main);return}
+  var tool=toolsFor().filter(function(t){return t.k===v})[0],more=moreFor().filter(function(t){return t.k===v})[0],title=(tool||more||{}).n||'';
+  if(isFrame()){frame(main,v==='vare'?(S.avd==='bar'?'drinker':'produkter'):v==='svinn'?(S.avd==='bar'?'telling':'svinn'):v);return}
+  var body=h('div',{class:'stack'});add(main,h('div',{class:'stack'},h('h1',null,title),body));
+  if(S.avd==='restaurant'&&(v==='vare'||v==='varer')){add(body,h('div',{class:'note'},'Restaurant settes sammen av retter fra Kjøkken og drikke fra Bar, og er ikke bygd ennå. Varekost, varer og retter kommer her når den er på plass.'));return}
+  if(v==='svinn'){var b=S.avd==='bar';if(S.avd!=='restaurant')add(body,h('div',{class:'seg'},h('button',{type:'button',class:'btn small'+(S.svTab==='oversikt'?'':' alt'),onclick:function(){S.svTab='oversikt';render()}},'Oversikt'),h('button',{type:'button',class:'btn small'+(S.svTab==='registrer'?'':' alt'),onclick:function(){S.svTab='registrer';render()}},b?'Ny telling':'Registrer svinn')));vSvinn(body);return}
+  if(v==='bestilling')vBestilling(body);
+  else if(v==='margin')vMargin(body);
+  else if(v==='allergener')vAlg(body);
+  else if(v==='meny')vMeny(body);
+  else if(v==='lev')vLev(body);
+}
+function svinnPct(){var rows=[];if(S.avd==='kafe')S.kafe.svinn.forEach(function(e){var c=kafeSvinnKr(e);rows.push({d:e.dato,p:c.laget?c.kast/c.laget*100:0})});if(S.avd==='bar')S.bar.tell.forEach(function(t){rows.push({d:t.til,p:Math.abs(t.sum.avvikPct)})});
+  var lim=new Date(Date.now()-29*864e5).toISOString().slice(0,10);rows=rows.filter(function(r){return r.d>=lim});return rows.length?rows.reduce(function(a,r){return a+r.p},0)/rows.length:null}
+function vHome(main){
+  var its=items().filter(function(x){return x.avd===S.avd&&x.vk!=null}),avg=its.length?its.reduce(function(a,x){return a+x.vk},0)/its.length:null,srt=its.slice().sort(function(a,b){return a.vk-b.vk}),best=srt[0],worst=srt[srt.length-1];
+  function hs(k,v,s,g){return h('div',{class:'hstat'},h('div',{class:'k'},k),h('div',{class:'v'+(g?' g':'')},v),s?h('div',{class:'s'},s):null)}
+  function lst(t,arr){return h('div',{class:'lst'},h('div',{class:'hd'},t),arr.length?arr.map(function(x){return h('div',{class:'rw'},h('span',null,x.navn),h('b',null,p0(100-x.vk)))}):h('div',{class:'rw muted'},'Ingen tall ennå'))}
+  add(main,h('div',{class:'stack',style:'gap:14px'},
+    h('div',{class:'today'},new Date().toLocaleDateString('nb-NO',{weekday:'long',day:'numeric',month:'long'})),
+    h('div',{class:'hstats'},hs('Snitt varekost',p0(avg)),hs('Snitt svinn',p0(svinnPct()),'siste 30 dager'),hs('Best margin',best?p0(100-best.vk):'–',best?best.navn:'',true),hs('Lavest margin',worst?p0(100-worst.vk):'–',worst?worst.navn:'')),
+    S.avd==='restaurant'?h('div',{class:'note'},'Restaurant settes sammen av retter fra Kjøkken og drikke fra Bar, og er ikke bygd ennå. Tallene vises her når retter er lagt inn.'):(!its.length?h('div',{class:'note'},S.avd==='bar'?'Ingen drinker med komplett kalkyle ennå. Legg dem inn under Varekost.':'Ingen produkter med komplett kalkyle ennå. Legg dem inn under Varekost.'):null),
+    h('div',{class:'two'},lst('Topp 4 · best margin',srt.slice(0,4)),lst('Bunn 4 · lavest margin',srt.slice(-4).reverse())),
+    h('div',{class:'sec'},'Verktøy'),
+    h('div',{class:'tools'},toolsFor().map(function(t){return h('button',{type:'button',class:'tool',style:'--tc:'+t.c,onclick:function(){go(t.k)}},h('span',{class:'tx'},h('b',null,t.n),h('span',{class:'d'},t.d)),h('span',{class:'ar'},'›'))}))));
+}
+function vMeny(root){
+  var its=items().filter(function(x){return x.avd===S.avd});
+  add(root,its.length?h('div',{class:'card stack'},h('h2',null,AVDN[S.avd]),h('div',{class:'list'},its.map(function(x){return h('div',{class:'it'},h('b',null,x.navn),h('b',null,kr(x.pris)))})),h('button',{class:'btn soft small',type:'button',onclick:function(){window.print()}},'Skriv ut')):h('div',{class:'note'},S.avd==='restaurant'?'Restaurant er ikke bygd ennå.':'Ingen produkter ennå. Legg dem inn under Varekost.'));
+}
+function vLev(root){
+  add(root,h('div',{class:'card stack'},S.lev.length?h('div',{class:'list'},S.lev.map(function(l){var n=S.vare.filter(function(r){return r.leverandor_id===l.id}).length;return h('div',{class:'it'},h('b',null,l.navn),h('span',{class:'muted small'},n+' varer'))})):h('div',{class:'note'},'Ingen leverandører ennå.'),h('button',{class:'btn soft small',type:'button',onclick:levNy},'Ny leverandør')));
+}
+function levNy(){var nm=h('input',{type:'text',maxlength:80,placeholder:'f.eks. Asko'});openDlg([h('h2',null,'Ny leverandør'),h('label',{class:'f'},'Navn',nm),
+  h('div',{class:'row'},h('button',{class:'btn alt',type:'button',onclick:closeDlg},'Avbryt'),h('button',{class:'btn grow',type:'button',onclick:async function(){var n=nm.value.trim();if(!n)return;var id='sup-'+rid();if(!S.demo){var a=await sb.from('am_leverandor').insert({org_id:S.org,id:id,navn:n,data:{id:id,name:n},sort:S.lev.length});if(a.error){toast('Kunne ikke lagre: '+a.error.message);return}}S.lev.push({id:id,navn:n,data:{}});closeDlg();render()}},'Lagre'))])}
 init();
 })();
 </script></body></html>
