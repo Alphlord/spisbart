@@ -9562,7 +9562,8 @@ async function seedDemoData() {
   // Behold demodata i tom app for nå (onboarding-runden er klar, men ikke aktivert).
   // Når demodata skal fjernes senere: bytt seedDemoData()-kallet med startOnboarding()
   // og hopp over showScreen('screen-home') når appen er tom.
-  if (!products.length && !suppliers.length) {
+  // I Spisbart-appen (?embed=1) starter Kjøkken tomt. Eksempeldata seedes bare i den åpne demoen.
+  if (!products.length && !suppliers.length && new URLSearchParams(location.search).get('embed') !== '1') {
     await seedDemoData();
   }
   await loadSavedBestilling();

@@ -27,9 +27,7 @@ dialog .in{padding:20px 18px calc(env(safe-area-inset-bottom,0px) + 20px);displa
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}.stat{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--c);border-radius:14px;padding:12px 14px}.stat .k{font-size:13px;color:var(--muted);font-weight:600}.stat .v{font-family:var(--display);font-weight:800;font-size:30px;line-height:1.1}.stat .s{font-size:13px;color:var(--muted)}
 .list .it{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}.list .it:last-child{border-bottom:0}
 table.t{border-collapse:collapse;width:100%;font-size:15px}table.t th,table.t td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}table.t th{font-size:13px;color:var(--muted)}table.t input{min-height:38px;padding:5px 8px;width:96px}.tw{overflow-x:auto}.r{text-align:right!important}
-.demo{background:var(--accent);color:#1B1A17;font-weight:600;font-size:14px;padding:6px 0}
 </style></head><body>
-<div class="demo" id="demoBar" hidden><div class="wrap">Demo med oppdiktede tall. Ingenting lagres på nett.</div></div>
 <nav class="tabs" id="tabs" aria-label="Kafé"><div class="wrap" id="tabrow"></div></nav>
 <main class="wrap" id="app"></main>
 <dialog id="dlg"><div class="in" id="dlgBody"></div></dialog><div class="toast" id="toast" hidden role="status"></div>
@@ -54,25 +52,7 @@ var TYPES=[['kaffe','Kaffe og te'],['kald','Kald drikke'],['bakst','Bakst'],['ma
 var VTYPES=[['kaffe','Kaffe og te'],['meieri','Melk og meieri'],['bakeri','Bakevarer og deig'],['palegg','Pålegg og fyll'],['emballasje','Emballasje'],['annet','Annet']];
 var UNITS=[['kg','kg'],['g','g'],['l','liter'],['dl','dl'],['ml','ml'],['stk','stykk']];
 var S={mode:null,org:null,vare:[],felles:[],prod:[],kombo:[],svinn:[],set:{mal:28},tab:'oversikt',err:null};
-var DEMO='kafe-demo-v1';
-function snap(){return {vare:S.vare,felles:S.felles,prod:S.prod,kombo:S.kombo,svinn:S.svinn,set:S.set}}
-function demoSeed(){
-  var v=function(id,n,t,p,qty,u){return {id:id,avdelinger:['kafe'],data:{id:id,name:n,packPrice:p,packQty:qty,packUnit:u,kafe:{type:t}}}};
-  var vare=[v('k1','Kaffebønner','kaffe',280,1,'kg'),v('k2','Helmelk','meieri',16,1,'l'),v('k3','Havredrikk barista','meieri',28,1,'l'),v('k4','Kopp og lokk','emballasje',220,100,'stk'),v('k5','Kanelbolle, ubakt','bakeri',480,40,'stk'),v('k6','Croissant, ubakt','bakeri',520,40,'stk'),v('k7','Sjokoladesirup','palegg',89,1,'l')];
-  var P=[
-   {id:'p1',name:'Espresso',type:'kaffe',price:35,mva:25,fersk:false,lines:[{vareId:'k1',qty:9,unit:'g'},{vareId:'k4',qty:1,unit:'stk'}]},
-   {id:'p2',name:'Cappuccino',type:'kaffe',price:49,mva:25,fersk:false,lines:[{vareId:'k1',qty:18,unit:'g'},{vareId:'k2',qty:150,unit:'ml'},{vareId:'k4',qty:1,unit:'stk'}]},
-   {id:'p3',name:'Latte med havre',type:'kaffe',price:58,mva:25,fersk:false,lines:[{vareId:'k1',qty:18,unit:'g'},{vareId:'k3',qty:250,unit:'ml'},{vareId:'k4',qty:1,unit:'stk'}]},
-   {id:'p4',name:'Varm sjokolade',type:'kaffe',price:55,mva:25,fersk:false,lines:[{vareId:'k7',qty:40,unit:'ml'},{vareId:'k2',qty:250,unit:'ml'},{vareId:'k4',qty:1,unit:'stk'}]},
-   {id:'p5',name:'Kanelbolle',type:'bakst',price:42,mva:25,fersk:true,lines:[{vareId:'k5',qty:1,unit:'stk'}]},
-   {id:'p6',name:'Croissant',type:'bakst',price:45,mva:25,fersk:true,lines:[{vareId:'k6',qty:1,unit:'stk'}]}];
-  var K=[{id:'c1',name:'Cappuccino og kanelbolle',price:79,mva:25,items:[{prodId:'p2',qty:1},{prodId:'p5',qty:1}]}];
-  var sv=[],d=new Date();for(var i=3;i>=1;i--){var x=new Date(d.getTime()-i*864e5);sv.push({id:'s'+i,dato:x.toISOString().slice(0,10),rows:{p5:{laget:24,solgt:19+i},p6:{laget:18,solgt:14+i}}})}
-  return {vare:vare,felles:[{id:'f1',avdelinger:['kjokken'],data:{id:'f1',name:'Smør',packPrice:90,packQty:1,packUnit:'kg'}}],prod:P,kombo:K,svinn:sv,set:{mal:28}};
-}
 async function init(){
-  var demo=q.get('demo')==='1';
-  if(demo){var d=lsGet(DEMO,null)||demoSeed();S.mode='demo';S.vare=d.vare;S.felles=d.felles;S.prod=d.prod||[];S.kombo=d.kombo||[];S.svinn=d.svinn||[];S.set=d.set||{mal:28};$('#demoBar').hidden=false;render();return}
   render();
   try{
     if(!sb)throw new Error('Fikk ikke kontakt med tjenesten.');
@@ -87,13 +67,10 @@ async function init(){
   }catch(e){S.err=e.message||String(e)}
   render();
 }
-async function saveStore(key,val){ if(S.mode==='demo'){var s=snap();if(key==='produkter')s.prod=val;else if(key==='kombinasjoner')s.kombo=val;else if(key==='svinn')s.svinn=val;else if(key==='innstillinger')s.set=val;lsSet(DEMO,s);return true}
-  var r=await sb.from('am_store').upsert({org_id:S.org,key:'kafe/'+key,value:JSON.stringify(val)});if(r.error){toast('Kunne ikke lagre: '+r.error.message);return false}return true}
-async function saveVare(row){ if(S.mode==='demo'){lsSet(DEMO,snap());return true}
-  var r=await sb.from('am_vare').upsert({org_id:S.org,id:row.id,navn:String(row.data.name||'').slice(0,200),leverandor_id:row.data.supplierId||null,avdelinger:row.avdelinger,data:row.data,sort:row.sort||0,updated_at:new Date().toISOString()});
+async function saveStore(key,val){   var r=await sb.from('am_store').upsert({org_id:S.org,key:'kafe/'+key,value:JSON.stringify(val)});if(r.error){toast('Kunne ikke lagre: '+r.error.message);return false}return true}
+async function saveVare(row){   var r=await sb.from('am_vare').upsert({org_id:S.org,id:row.id,navn:String(row.data.name||'').slice(0,200),leverandor_id:row.data.supplierId||null,avdelinger:row.avdelinger,data:row.data,sort:row.sort||0,updated_at:new Date().toISOString()});
   if(r.error){toast('Kunne ikke lagre: '+r.error.message);return false}return true}
-async function delVare(row){ if(S.mode==='demo'){lsSet(DEMO,snap());return true}
-  var others=(row.avdelinger||[]).filter(function(a){return a!=='kafe'});
+async function delVare(row){   var others=(row.avdelinger||[]).filter(function(a){return a!=='kafe'});
   var r=others.length?await sb.from('am_vare').update({avdelinger:others}).eq('org_id',S.org).eq('id',row.id):await sb.from('am_vare').delete().eq('org_id',S.org).eq('id',row.id);
   if(r.error){toast('Kunne ikke slette: '+r.error.message);return false}return true}
 /* ---------- regning ---------- */

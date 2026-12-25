@@ -700,8 +700,7 @@ function viewWelcome(root) {
     } }, 'Glemt passord'));
   add(root, h('div', { class: 'stack', style: 'max-width:520px;margin:20px auto' }, h('h1', null, 'Vaktplan'), h('p', { class: 'muted' }, 'Vaktlister, turnus og timeliste. Du bruker samme innlogging som i FORTGJORT. Logger du inn her, er du også logget inn der.'),
     h('div', { class: 'card stack' }, h('b', null, 'Logg inn'), sb ? form : h('p', { class: 'muted' }, 'Fikk ikke kontakt med innloggingstjenesten.')),
-    h('p', { class: 'small muted' }, 'Ny bruker? Opprett bruker og virksomhet i ', h('a', { href: '../ikmat/' }, 'FORTGJORT'), ', så er du klar her også.'),
-    h('button', { class: 'btn alt', type: 'button', onclick: function () { startDemo(); } }, 'Prøv demo uten innlogging')));
+    h('p', { class: 'small muted' }, 'Ny bruker? Opprett bruker og virksomhet i ', h('a', { href: '../ikmat/' }, 'FORTGJORT'), ', så er du klar her også.')));
 }
 async function logout() { try { await sb.auth.signOut(); } catch (e) { /* ingenting */ } try { localStorage.setItem('fg-pinsess', '0'); } catch (e) { /* ingenting */ } S.mode = null; S.org = null; S.me = null; render(); }
 $('#asLeder').addEventListener('click', function () { if (S.mode === 'demo') { S.me = staffBy('u1'); saveDemo(); render(); } });
@@ -713,7 +712,6 @@ $('#home').addEventListener('click', function () { S.tab = 'plan'; render(); });
 if (sb) sb.auth.onAuthStateChange(function (ev) { if (ev === 'SIGNED_OUT' && S.mode === 'live') { S.mode = null; render(); } });
 (async function init() {
   var q = new URLSearchParams(location.search);
-  if (q.get('demo') === '1') { startDemo(q.get('som') === 'ansatt' ? 'u4' : q.get('som') === 'skift' ? 'u3' : 'u1'); return; }
   render();
   try { if (await startLive()) { render(); return; } } catch (e) { /* ingen innlogging */ }
   render();
