@@ -403,8 +403,8 @@ function parseNoteDate(text, today) {
 }
 function reloadHusk() { try { if (S.mode === 'live' && S.frames.husk) S.frames.husk.contentWindow.location.reload(); } catch (e) {} }
 async function addNote(date, text, toCal, calTitle) {
-  text = (text || '').trim(); if (!text) { toast('Skriv noe først'); return; }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) { toast('Velg en dato'); return; }
+  text = (text || '').trim(); if (!text) { toast('Skriv noe først'); return null; }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) { toast('Velg en dato'); return null; }
   var n = { id: uuid(), date: date, text: text, author: S.me.id, author_name: (S.me.name || '').split(' ')[0], created_at: new Date().toISOString() };
   var calMsg = '';
   if (toCal) {
@@ -414,10 +414,26 @@ async function addNote(date, text, toCal, calTitle) {
     }
     if (!calMsg) { n.cal = true; calMsg = ' og lagt i kalenderen'; }
   }
-  if (S.mode === 'live') { var r = await sb.from('drift_notat').insert({ id: n.id, org_id: S.org.id, date: date, text: text, author_name: n.author_name, task_id: n.task_id || null }); if (r.error) { toast('Kunne ikke lagre: ' + r.error.message); return; } }
+  if (S.mode === 'live') { var r = await sb.from('drift_notat').insert({ id: n.id, org_id: S.org.id, date: date, text: text, author_name: n.author_name, task_id: n.task_id || null }); if (r.error) { toast('Kunne ikke lagre: ' + r.error.message); return null; } }
   if (n.cal) reloadHusk();
   S.notes.push(n); var t = ymd(new Date()); if (date <= t && date >= addDays(t, -13)) S.day = date; saveDemo(); render(); toast('Notatet er lagret til ' + fmtDate(date) + calMsg);
+  return n;
 }
+async function updNote(n, date, text, title) {
+  if (S.mode === 'live') { var r = await sb.from('drift_notat').update({ date: date, text: text }).eq('id', n.id); if (r.error) { toast('Kunne ikke endre: ' + r.error.message); return false; }
+    if (n.task_id) { var tu = await sb.from('tasks').update({ title: (title || text).slice(0, 200), recurrence: { freq: 'once', date: date } }).eq('id', n.task_id); if (!tu.error) reloadHusk(); } }
+  n.date = date; n.text = text; saveDemo(); render(); return true;
+}
+window.addEventListener('message', async function (ev) {
+  var d = ev.data; if (ev.origin !== location.origin || !d || d.spisbart !== 'kal' || !ev.source) return;
+  var n = d.id ? S.notes.filter(function (x) { return x.id === d.id; })[0] : null, out = { spisbart: 'kal-svar', ref: d.ref, id: null, task_id: null };
+  try {
+    if (d.op === 'slett') { if (n) await delNote(n); }
+    else if (n) { if (await updNote(n, d.date, d.text, d.title)) { out.id = n.id; out.task_id = n.task_id || null; } }
+    else { var nn = await addNote(d.date, d.text, true, d.title); if (nn) { out.id = nn.id; out.task_id = nn.task_id || null; } }
+  } catch (e) {}
+  try { ev.source.postMessage(out, location.origin); } catch (e) {}
+});
 function noteDateDlg(n) {
   var inp = h('input', { type: 'date', value: n.date, 'aria-label': 'Ny dato' });
   openDlg([h('h2', null, 'Endre dato'), h('p', { class: 'muted' }, n.text), h('label', { class: 'f' }, 'Dato', inp),
