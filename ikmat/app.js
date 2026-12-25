@@ -86,7 +86,9 @@ function go(name) {
   $('#tabs').hidden = !(inApp && S.org);
   $('#addNav').hidden = !(S.org && isLeder());
   $('#top').hidden = !(S.org || name === 'start' || name === 'wiz');
+  var fn = $('#fristNav'); if (fn) { fn.hidden = !(S.org && hasMod('frister')); if (name === 'mod' && S.mod === 'frister') fn.setAttribute('aria-current', 'page'); else fn.removeAttribute('aria-current'); }
   $$('#tabs button').forEach(function (b) { if (b.dataset.go === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  if (fn && name === 'mod' && S.mod === 'frister') fn.setAttribute('aria-current', 'page');
   $$('#mods button').forEach(function (b) { b.setAttribute('aria-current', (name === 'mod' || name === 'sub') && S.mod === b.dataset.mod ? 'true' : 'false'); });
   window.scrollTo(0, 0);
   if (name === 'mod') { if (S.org && S.mod && !hasMod(S.mod)) applyMods(); renderMod(); }
@@ -98,6 +100,7 @@ function go(name) {
   if (name === 'more') renderMore();
 }
 $$('#tabs button[data-go]').forEach(function (b) { b.addEventListener('click', function () { go(b.dataset.go); }); });
+$('#fristNav').addEventListener('click', function () { S.mod = 'frister'; go('mod'); });
 
 /* ---------- dialog ---------- */
 var dlg = $('#dlg');
@@ -2429,7 +2432,8 @@ function drawDeadline(b, key) {
   b.appendChild(h('p', { class: 'small muted' }, 'Regel: ' + k.regel + ' Kilde: ' + k.kilde + '. ' + k.status + '.'));
 }
 async function drawFristStrip() {
-  var box = $('#fristStrip'); if (!box) return; clear(box);
+  var box = $('#fristStrip'); if (box) clear(box);
+  return; /* frister har egen fane og vises ikke i To do */
   if (!S.org || !hasMod('frister') || S.day !== ymd(new Date())) return;
   try { await loadDl(false); } catch (e) { return; }
   var today = ymd(new Date()), it = dlItems().filter(function (x) { return !x.done && x.due; })[0]; if (!it) return;
