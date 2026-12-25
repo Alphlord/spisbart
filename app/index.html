@@ -266,17 +266,33 @@ function viewStyr(root) {
   var upcoming = S.notes.filter(function (x) { return x.date > t; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
   var ta = h('textarea', { maxlength: 1000, placeholder: 'Skriv et notat…', 'aria-label': 'Nytt notat' });
   var dateInp = h('input', { type: 'date', value: sel, 'aria-label': 'Dato for notatet', style: 'width:auto;min-width:170px' });
-  function quick(label, n) { return h('button', { class: 'btn soft small', type: 'button', onclick: function () { dateInp.value = addDays(t, n); } }, label); }
+  var canCal = modOn('husk') && (leder || S.mode === 'demo'), dateTouched = false, calTouched = false, parsed = null;
+  var calChk = h('input', { type: 'checkbox', id: 'calChk', style: 'width:auto;margin:0' }), hint = h('div', { class: 'small muted', 'aria-live': 'polite' });
+  function upHint() {
+    if (!canCal) { hint.textContent = ''; return; }
+    var d = dateInp.value;
+    hint.textContent = calChk.checked ? 'Legges i kalenderen i Husk ' + (d ? fmtDate(d) : '') + ': «' + ((parsed && parsed.date === d ? parsed.rest : ta.value.trim()) || '…') + '»' : (parsed ? 'Fant datoen ' + fmtDate(parsed.date) + ' i teksten.' : 'Skriv en dato i notatet (28.12, 1. januar, i morgen, fredag) så fylles den ut.');
+  }
+  ta.addEventListener('input', function () {
+    parsed = parseNoteDate(ta.value, t);
+    if (parsed && !dateTouched) dateInp.value = parsed.date;
+    if (!calTouched) calChk.checked = !!parsed && canCal;
+    upHint();
+  });
+  dateInp.addEventListener('change', function () { dateTouched = true; upHint(); });
+  calChk.addEventListener('change', function () { calTouched = true; upHint(); });
+  function quick(label, n) { return h('button', { class: 'btn soft small', type: 'button', onclick: function () { dateInp.value = addDays(t, n); dateTouched = true; upHint(); } }, label); }
   function noteRow(x, showDate) {
     var mine = leder || (S.me && x.author === S.me.id) || S.mode === 'demo';
-    return h('div', { class: 'it' }, h('div', null, showDate ? h('div', { class: 'small', style: 'font-weight:700' }, fmtDate(x.date)) : null, h('div', null, x.text), h('div', { class: 'small muted' }, x.author_name || 'Ukjent')),
+    return h('div', { class: 'it' }, h('div', null, showDate ? h('div', { class: 'small', style: 'font-weight:700' }, fmtDate(x.date)) : null, h('div', null, x.text), h('div', { class: 'small muted' }, (x.author_name || 'Ukjent') + (x.task_id || x.cal ? ' · I kalenderen' : ''))),
       mine ? h('div', { class: 'row', style: 'gap:6px;flex-wrap:nowrap' }, h('button', { class: 'btn alt small', type: 'button', 'aria-label': 'Endre dato på notatet', onclick: function () { noteDateDlg(x); } }, 'Dato'), h('button', { class: 'btn alt small', type: 'button', 'aria-label': 'Slett notat', onclick: function () { delNote(x); } }, 'Slett')) : null);
   }
   var notesCard = h('div', { class: 'card stack' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('h3', null, 'Notater ' + fmtDate(sel)), modOn('husk') ? h('button', { class: 'btn alt small', type: 'button', onclick: function () { go('husk'); } }, 'Åpne kalenderen (Husk)') : null),
     h('div', { class: 'list' }, dayNotes.length ? dayNotes.map(function (x) { return noteRow(x, false); }) : h('p', { class: 'muted' }, 'Ingen notater denne dagen.')),
     h('div', { class: 'stack', style: 'gap:8px;border-top:1px solid var(--line);padding-top:12px' }, h('b', null, 'Nytt notat'), ta,
       h('div', { class: 'row', style: 'gap:6px' }, h('label', { class: 'small muted', style: 'font-weight:600' }, 'Dato:'), dateInp, quick('I dag', 0), quick('I morgen', 1), quick('Neste uke', 7)),
-      h('button', { class: 'btn', type: 'button', onclick: function () { addNote(dateInp.value, ta.value); } }, 'Lagre notat')),
+      canCal ? h('label', { class: 'row', style: 'gap:8px;font-weight:600', for: 'calChk' }, calChk, 'Legg i kalenderen (Husk)') : null, canCal ? hint : null,
+      h('button', { class: 'btn', type: 'button', onclick: function () { var ct = parsed && parsed.date === dateInp.value ? parsed.rest : null; addNote(dateInp.value, ta.value, canCal && calChk.checked, ct); } }, 'Lagre notat')),
     upcoming.length ? h('div', { class: 'stack', style: 'gap:4px;border-top:1px solid var(--line);padding-top:12px' }, h('b', null, 'Kommende notater'), h('div', { class: 'list' }, upcoming.map(function (x) { return noteRow(x, true); }))) : null);
   add(root, h('div', { class: 'stack' },
     h('div', { class: 'row', style: 'justify-content:space-between' }, h('div', null, h('h1', null, 'Styr'), h('div', { class: 'muted' }, S.org.name + ' · ' + fmtDate(sel)))),
@@ -292,24 +308,63 @@ function combosCard() {
   return h('div', { class: 'card stack' }, h('h3', null, 'Det modulene gir sammen'), h('div', { class: 'small muted' }, on + ' av ' + COMBOS.length + ' koblinger er i bruk.'),
     COMBOS.map(function (c) { var ok = c.need.every(modOn); return h('div', { class: 'combo ' + (ok ? 'on' : 'off') }, h('i', null), h('span', null, c.text + (ok ? '' : ' (slå på ' + c.need.filter(function (k) { return !modOn(k); }).map(function (k) { return modByKey(k).name; }).join(' og ') + ')'))); }));
 }
-async function addNote(date, text) {
+var NMON = ['jan', 'feb', 'mar', 'apr', 'mai', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'des'];
+var NWD = ['mandag', 'tirsdag', 'onsdag', 'torsdag', 'fredag', 'lørdag', 'søndag'];
+/* Finner en dato i fri tekst ("julebord 28.12", "1. januar", "i morgen", "på fredag"). Gir {date, rest} eller null. */
+function parseNoteDate(text, today) {
+  var pre = '(?<![\\p{L}\\d])(?:(?:den|på|innen|til|før|fra)\\s+)?', m, date = null;
+  function mk(y, mo, d) { var x = new Date(y, mo, d); return x.getFullYear() === y && x.getMonth() === mo && x.getDate() === d ? x : null; }
+  function noYear(mo, d) { var ty = parseYmd(today).getFullYear(), x = mk(ty, mo, d); if (x && ymd(x) < today) x = mk(ty + 1, mo, d); return x; }
+  var tests = [
+    [/(?<![\p{L}\d])(\d{4})-(\d{2})-(\d{2})(?!\d)/iu, function (m) { return mk(+m[1], +m[2] - 1, +m[3]); }],
+    [new RegExp(pre + '(\\d{1,2})[./](\\d{1,2})(?:[./](\\d{2,4}))?(?![\\d])', 'iu'), function (m) { if (m[3]) return mk(m[3].length === 2 ? 2000 + +m[3] : +m[3], +m[2] - 1, +m[1]); return +m[2] >= 1 && +m[2] <= 12 ? noYear(+m[2] - 1, +m[1]) : null; }],
+    [new RegExp(pre + '(\\d{1,2})\\.?\\s*(jan|feb|mar|apr|mai|jun|jul|aug|sep|okt|nov|des)[a-zæøå]*\\.?(?![\\p{L}])', 'iu'), function (m) { return noYear(NMON.indexOf(m[2].toLowerCase()), +m[1]); }],
+    [/(?<![\p{L}\d])i\s?overmorgen(?![\p{L}])/iu, function () { return parseYmd(addDays(today, 2)); }],
+    [/(?<![\p{L}\d])i\s?morgen(?![\p{L}])/iu, function () { return parseYmd(addDays(today, 1)); }],
+    [/(?<![\p{L}\d])i\s?dag(?![\p{L}])/iu, function () { return parseYmd(today); }],
+    [new RegExp(pre + '(?:neste\\s+)?(mandag|tirsdag|onsdag|torsdag|fredag|lørdag|søndag)(?![\\p{L}])', 'iu'), function (m) { var i = NWD.indexOf(m[1].toLowerCase()) + 1, diff = (i - isoDow(today) + 7) % 7 || 7; return parseYmd(addDays(today, diff)); }],
+    [/(?<![\p{L}\d])neste\s+uke(?![\p{L}])/iu, function () { return parseYmd(addDays(today, 7)); }]
+  ];
+  for (var i = 0; i < tests.length; i++) {
+    m = tests[i][0].exec(text); if (!m) continue;
+    var dt = tests[i][1](m); if (!dt) continue;
+    date = ymd(dt);
+    var rest = (text.slice(0, m.index) + ' ' + text.slice(m.index + m[0].length)).replace(/\s+/g, ' ').replace(/^[\s,:;–-]+|[\s,:;–-]+$/g, '');
+    if (!rest) rest = text.trim();
+    return { date: date, rest: rest.charAt(0).toUpperCase() + rest.slice(1) };
+  }
+  return null;
+}
+function reloadHusk() { try { if (S.mode === 'live' && S.frames.husk) S.frames.husk.contentWindow.location.reload(); } catch (e) {} }
+async function addNote(date, text, toCal, calTitle) {
   text = (text || '').trim(); if (!text) { toast('Skriv noe først'); return; }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) { toast('Velg en dato'); return; }
   var n = { id: uuid(), date: date, text: text, author: S.me.id, author_name: (S.me.name || '').split(' ')[0], created_at: new Date().toISOString() };
-  if (S.mode === 'live') { var r = await sb.from('drift_notat').insert({ id: n.id, org_id: S.org.id, date: date, text: text, author_name: n.author_name }); if (r.error) { toast('Kunne ikke lagre: ' + r.error.message); return; } }
-  S.notes.push(n); var t = ymd(new Date()); if (date <= t && date >= addDays(t, -13)) S.day = date; saveDemo(); render(); toast('Notatet er lagret til ' + fmtDate(date));
+  var calMsg = '';
+  if (toCal) {
+    if (S.mode === 'live') {
+      var tid = uuid(), tr = await sb.from('tasks').insert({ id: tid, org_id: S.org.id, domain: 'mat', routine: 'annet', title: (calTitle || text).slice(0, 200), kind: 'check', recurrence: { freq: 'once', date: date }, source: 'egen', area_id: null });
+      if (tr.error) { calMsg = ' Men kalenderen sa nei: ' + tr.error.message; } else { n.task_id = tid; }
+    }
+    if (!calMsg) { n.cal = true; calMsg = ' og lagt i kalenderen'; }
+  }
+  if (S.mode === 'live') { var r = await sb.from('drift_notat').insert({ id: n.id, org_id: S.org.id, date: date, text: text, author_name: n.author_name, task_id: n.task_id || null }); if (r.error) { toast('Kunne ikke lagre: ' + r.error.message); return; } }
+  if (n.cal) reloadHusk();
+  S.notes.push(n); var t = ymd(new Date()); if (date <= t && date >= addDays(t, -13)) S.day = date; saveDemo(); render(); toast('Notatet er lagret til ' + fmtDate(date) + calMsg);
 }
 function noteDateDlg(n) {
   var inp = h('input', { type: 'date', value: n.date, 'aria-label': 'Ny dato' });
   openDlg([h('h2', null, 'Endre dato'), h('p', { class: 'muted' }, n.text), h('label', { class: 'f' }, 'Dato', inp),
     h('div', { class: 'row' }, h('button', { class: 'btn alt', type: 'button', onclick: closeDlg }, 'Avbryt'), h('button', { class: 'btn grow', type: 'button', onclick: async function () {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(inp.value)) { toast('Velg en dato'); return; }
-      if (S.mode === 'live') { var r = await sb.from('drift_notat').update({ date: inp.value }).eq('id', n.id); if (r.error) { toast('Kunne ikke endre: ' + r.error.message); return; } }
+      if (S.mode === 'live') { var r = await sb.from('drift_notat').update({ date: inp.value }).eq('id', n.id); if (r.error) { toast('Kunne ikke endre: ' + r.error.message); return; }
+        if (n.task_id) { var tu = await sb.from('tasks').update({ recurrence: { freq: 'once', date: inp.value } }).eq('id', n.task_id); if (!tu.error) reloadHusk(); } }
       n.date = inp.value; saveDemo(); closeDlg(); render(); toast('Notatet er flyttet til ' + fmtDate(n.date));
     } }, 'Lagre'))]);
 }
 async function delNote(n) {
-  if (S.mode === 'live') { var r = await sb.from('drift_notat').delete().eq('id', n.id); if (r.error) { toast('Kunne ikke slette: ' + r.error.message); return; } }
+  if (S.mode === 'live') { var r = await sb.from('drift_notat').delete().eq('id', n.id); if (r.error) { toast('Kunne ikke slette: ' + r.error.message); return; }
+    if (n.task_id) { var tu = await sb.from('tasks').update({ active: false }).eq('id', n.task_id); if (!tu.error) reloadHusk(); } }
   S.notes = S.notes.filter(function (x) { return x.id !== n.id; }); saveDemo(); render();
 }
 

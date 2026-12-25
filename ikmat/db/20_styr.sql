@@ -37,3 +37,4 @@ create policy dn_select on public.drift_notat for select to authenticated using 
 create policy dn_insert on public.drift_notat for insert to authenticated with check (public.is_member(org_id) and author = (select auth.uid()));
 create policy dn_delete on public.drift_notat for delete to authenticated using (public.is_leder(org_id) or author = (select auth.uid()));
 create policy dn_update on public.drift_notat for update to authenticated using (public.is_leder(org_id) or author = (select auth.uid())) with check (public.is_member(org_id) and (public.is_leder(org_id) or author = (select auth.uid())));
+alter table public.drift_notat add column if not exists task_id uuid references public.tasks(id) on delete set null;
