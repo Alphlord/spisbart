@@ -685,7 +685,42 @@ function viewMine(root) {
     return h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', { style: 'min-width:80px;text-transform:capitalize' }, n), h('div', { class: 'seg grow', style: 'max-width:340px' }, btn('ok', 'Kan'), btn('helst_ikke', 'Helst ikke'), btn('kan_ikke', 'Kan ikke')));
   }));
   var myAbs = S.absence.filter(function (a) { return a.user_id === me.id && a.date_to >= td; }).sort(function (a, b) { return a.date_from < b.date_from ? -1 : 1; }), absBox = h('div', { class: 'card stack' }, h('h3', null, 'Fravær'), myAbs.length ? h('div', { class: 'list' }, myAbs.map(function (a) { return absLine(a); })) : h('p', { class: 'muted' }, 'Ingen planlagt fravær.'), h('button', { class: 'btn soft small', type: 'button', onclick: absDlg }, 'Søk fravær'));
-  add(root, h('div', { class: 'stack' }, h('h2', null, 'Hei ' + (me.name || '').split(' ')[0]), h('div', { class: 'cols' }, h('div', { class: 'stack' }, clock, list, freeBox), h('div', { class: 'stack' }, av, absBox))));
+  add(root, h('div', { class: 'stack' }, h('h2', null, 'Hei ' + (me.name || '').split(' ')[0]), h('div', { class: 'cols' }, h('div', { class: 'stack' }, clock, list, freeBox), h('div', { class: 'stack' }, av, absBox)), payCard()));
+}
+/* ---------- timer og lønn for den ansatte ---------- */
+function monthOf(s) { return s.slice(0, 7); }
+function monthEnd(m) { var y = +m.slice(0, 4), mo = +m.slice(5, 7); return ymd(new Date(y, mo, 0)); }
+function addMonth(m, n) { var d = new Date(+m.slice(0, 4), +m.slice(5, 7) - 1 + n, 1); return d.getFullYear() + '-' + pad(d.getMonth() + 1); }
+var MONL = ['januar', 'februar', 'mars', 'april', 'mai', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'desember'];
+async function payMonth(m) {
+  S.pm = m;
+  if (S.mode === 'live' && S.loaded && (m + '-01' < S.loaded.lo || monthEnd(m) > S.loaded.hi)) { var sv = S.week; S.week = m + '-15'; await loadLive(); S.week = sv; }
+  render();
+}
+function payCard() {
+  var me = S.me, td = today(), m = S.pm || monthOf(td), from = m + '-01', to = monthEnd(m), rate = (staffBy(me.id) || {}).hourly_rate || 0, hp = S.settings.holiday_pct == null ? 100 : S.settings.holiday_pct;
+  var rows = [], hrsT = 0, baseT = 0, extT = 0, planH = 0, absN = 0;
+  S.shifts.filter(function (x) { return x.user_id === me.id && x.status === 'publisert' && x.date >= from && x.date <= to; }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }).forEach(function (sh) {
+    var ab = absOf(sh); if (ab) { absN++; return; }
+    var e = S.time.filter(function (t) { return t.shift_id === sh.id; })[0], plan = span(sh).work / 60, past = sh.date < td, done = e && e.clock_out;
+    if (!done && !past) { planH += plan; return; }
+    var hrsX = done ? Math.max(0, entryHours(e) - (sh.break_min || 0)) / 60 : plan, base = hrsX * rate, hn = holName(sh.date), ext = hn ? base * hp / 100 : 0;
+    hrsT += hrsX; baseT += base; extT += ext;
+    rows.push({ sh: sh, h: hrsX, base: base, ext: ext, hn: hn, src: done ? (e.approved ? 'Godkjent' : 'Venter på godkjenning') : 'Ikke stemplet, regnet etter plan', ok: done && e.approved });
+  });
+  var tot = baseT + extT;
+  var nav = h('div', { class: 'row', style: 'gap:8px' }, h('button', { class: 'btn soft small', type: 'button', 'aria-label': 'Forrige måned', onclick: function () { payMonth(addMonth(m, -1)); } }, '‹'), h('b', { style: 'min-width:130px;text-align:center;text-transform:capitalize' }, MONL[+m.slice(5, 7) - 1] + ' ' + m.slice(0, 4)),
+    h('button', { class: 'btn soft small', type: 'button', 'aria-label': 'Neste måned', disabled: m >= monthOf(td), onclick: function () { payMonth(addMonth(m, 1)); } }, '›'));
+  return h('div', { class: 'card stack' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('h3', null, 'Timer og lønn'), nav),
+    !rate ? h('div', { class: 'note' }, 'Timelønnen din er ikke lagt inn ennå, så beløpene vises som kr 0. Be lederen legge den inn under Ansatte.') : null,
+    h('div', { class: 'stats' }, statCard('Timer jobbet', hrs(hrsT * 60), rows.length + (rows.length === 1 ? ' vakt' : ' vakter')), statCard('Grunnlønn', kr(baseT), rate ? fh(hrsT) + ' t × ' + kr(rate) : ''), statCard('Tillegg', kr(extT), extT ? 'Helligdager ' + hp + ' %' : 'Ingen helligdager'), statCard('Brutto', kr(tot), 'før skatt')),
+    rows.length ? h('div', { class: 'gridw' }, h('table', { class: 't', style: 'min-width:640px' }, h('thead', null, h('tr', null, h('th', null, 'Dag'), h('th', null, 'Vakt'), h('th', null, 'Timer'), h('th', null, 'Utregning'), h('th', null, 'Tillegg'), h('th', null, 'Sum'), h('th', null, 'Status'))),
+      h('tbody', null, rows.map(function (r) { return h('tr', null, h('td', null, WD[isoDow(r.sh.date) - 1] + ' ' + shortDate(r.sh.date), r.hn ? h('div', { class: 'small', style: 'color:var(--red);font-weight:600' }, r.hn) : null), h('td', null, hhmm(r.sh.start_time) + '–' + hhmm(r.sh.end_time) + (r.sh.break_min ? ' (pause ' + r.sh.break_min + ' min)' : '')),
+        h('td', null, fh(r.h) + ' t'), h('td', null, fh(r.h) + ' × ' + fh(rate) + ' = ' + kr(r.base)), h('td', null, r.ext ? kr(r.ext) : '–'), h('td', null, h('b', null, kr(r.base + r.ext))), h('td', null, h('span', { class: 'chipx ' + (r.ok ? 'g' : 'a') }, r.src))); })),
+      h('tfoot', null, h('tr', null, h('td', { colspan: 2 }, 'Sum'), h('td', null, fh(hrsT) + ' t'), h('td', null, kr(baseT)), h('td', null, extT ? kr(extT) : '–'), h('td', null, kr(tot)), h('td', null))))) : h('p', { class: 'muted' }, 'Ingen vakter å regne med i ' + MONL[+m.slice(5, 7) - 1] + ' ennå.'),
+    planH ? h('div', { class: 'small' }, 'Planlagt resten av måneden: ' + fh(planH) + ' timer, omtrent ' + kr(planH * rate) + ' før tillegg.') : null,
+    absN ? h('div', { class: 'small muted' }, absN + (absN === 1 ? ' vakt' : ' vakter') + ' med fravær er ikke regnet med her.') : null,
+    h('div', { class: 'small muted' }, 'Utregning: timer × timelønn' + (hp ? ', pluss ' + hp + ' % tillegg på helligdager' : '') + '. Timene er stemplet tid minus pause, eller planlagt tid hvis du ikke har stemplet. Beløpene er brutto, før skatt og feriepenger. Endelig lønn kommer på lønnsslippen etter godkjente timer.'));
 }
 async function setAvail(uid, dow, kind) {
   S.avail = S.avail.filter(function (a) { return !(a.user_id === uid && a.dow === dow); });
