@@ -438,6 +438,11 @@ window.addEventListener('message', function (ev) {
   if (d.to === 'satt') { var onKj = S.avdTab === 'kjokken' || (avdInst(S.avdTab) && avdInst(S.avdTab)[3] === 'kjokken'); if (onKj) { S.satt = true; render(); } }
   else if (d.to === 'kjokken') { S.satt = false; render(); }
   else if (d.to === 'event') openEvent(d);
+  else if (d.to === 'drift') { if (seesDrift()) { S.tab = 'styr'; render(); } }
+});
+window.addEventListener('message', async function (ev) {
+  var d = ev.data; if (ev.origin !== location.origin || !d || d.spisbart !== 'notat') return;
+  var n = await addNote(d.date, d.text, !!d.cal, null, null); if (n) reloadHusk();
 });
 var EVQ = 0;
 function askFrame(f, msg) {
