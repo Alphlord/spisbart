@@ -227,9 +227,9 @@ function withOrg(o) { if (S.mode === 'live') o.org_id = S.org.id; return o; }
 function seedDemo() {
   var ws = mondayOf(today());
   var staff = [
-    ['u1', 'Kari Nordby', 'leder', 'Kjøkken', 280, 37.5], ['u2', 'Ola Berg', 'ansatt', 'Kjøkken', 235, 37.5], ['u3', 'Emil Dahl', 'skiftleder', 'Kjøkken', 225, 30],
-    ['u4', 'Mia Strand', 'ansatt', 'Servering', 215, 25], ['u5', 'Jonas Vik', 'ansatt', 'Servering', 215, 30], ['u6', 'Sara Lund', 'ansatt', 'Bar', 235, 37.5],
-    ['u7', 'Ida Moen', 'ansatt', 'Servering', 215, 25], ['u8', 'Noah Aas', 'ansatt', 'Oppvask', 210, 20]
+    ['u1', 'Kari Nordby', 'leder', 'Kjøkken', 300, 40], ['u2', 'Ola Berg', 'ansatt', 'Kjøkken', 250, 40], ['u3', 'Emil Dahl', 'skiftleder', 'Kjøkken', 250, 30],
+    ['u4', 'Mia Strand', 'ansatt', 'Servering', 220, 25], ['u5', 'Jonas Vik', 'ansatt', 'Servering', 220, 30], ['u6', 'Sara Lund', 'ansatt', 'Bar', 250, 40],
+    ['u7', 'Ida Moen', 'ansatt', 'Servering', 220, 25], ['u8', 'Noah Aas', 'ansatt', 'Oppvask', 200, 20]
   ].map(function (a) { return { id: a[0], name: a[1], role: a[2], main: a[3], hourly_rate: a[4], weekly_hours: a[5], roles: a[3] === 'Servering' ? ['Servering', 'Bar'] : [a[3]] }; });
   var codes = [
     ['op', 'Åpning kjøkken', '07:00', '15:00', 30, 'Kjøkken'], ['dk', 'Dag kjøkken', '10:00', '18:00', 30, 'Kjøkken'], ['kk', 'Kveld kjøkken', '15:00', '23:00', 30, 'Kjøkken'],
@@ -252,7 +252,7 @@ function seedDemo() {
   var td = today();
   shifts.forEach(function (s, i) {
     if (!s.user_id || s.date > td || s.date < addDays(ws, -7)) return;
-    var dIn = (i % 5) - 2, dOut = (i % 4) - 1;
+    var dIn = 0, dOut = 0;
     var st = mins(s.start_time) + dIn, en = mins(s.end_time); if (en <= mins(s.start_time)) en += 1440; en += dOut;
     var d0 = parseYmd(s.date);
     var tin = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate(), 0, st), tout = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate(), 0, en);

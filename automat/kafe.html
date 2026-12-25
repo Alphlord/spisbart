@@ -59,17 +59,18 @@ var DEMO=AV+'-demo-v1';
 function snap(){return {vare:S.vare,felles:S.felles,prod:S.prod,kombo:S.kombo,svinn:S.svinn,set:S.set}}
 function demoSeed(){
   var v=function(id,n,t,p,qty,u){return {id:id,avdelinger:[AV],data:{id:id,name:n,packPrice:p,packQty:qty,packUnit:u,kafe:{type:t}}}};
-  var vare=[v('k1','Kaffebønner','kaffe',280,1,'kg'),v('k2','Helmelk','meieri',16,1,'l'),v('k3','Havredrikk barista','meieri',28,1,'l'),v('k4','Kopp og lokk','emballasje',220,100,'stk'),v('k5','Kanelbolle, ubakt','bakeri',480,40,'stk'),v('k6','Croissant, ubakt','bakeri',520,40,'stk'),v('k7','Sjokoladesirup','palegg',89,1,'l')];
+  var vare=[v('k1','Kaffebønner','kaffe',300,1,'kg'),v('k2','Helmelk','meieri',20,1,'l'),v('k3','Havredrikk barista','meieri',30,1,'l'),v('k4','Kopp og lokk','emballasje',200,100,'stk'),v('k5','Kanelbolle, ubakt','bakeri',400,40,'stk'),v('k6','Croissant, ubakt','bakeri',600,40,'stk'),v('k7','Sjokoladesirup','palegg',100,1,'l'),v('k8','Te, pose','kaffe',100,100,'stk')];
   var P=[
-   {id:'p1',name:'Espresso',type:'kaffe',price:35,mva:25,fersk:false,lines:[{vareId:'k1',qty:9,unit:'g'},{vareId:'k4',qty:1,unit:'stk'}]},
-   {id:'p2',name:'Cappuccino',type:'kaffe',price:49,mva:25,fersk:false,lines:[{vareId:'k1',qty:18,unit:'g'},{vareId:'k2',qty:150,unit:'ml'},{vareId:'k4',qty:1,unit:'stk'}]},
-   {id:'p3',name:'Latte med havre',type:'kaffe',price:58,mva:25,fersk:false,lines:[{vareId:'k1',qty:18,unit:'g'},{vareId:'k3',qty:250,unit:'ml'},{vareId:'k4',qty:1,unit:'stk'}]},
+   {id:'p1',name:'Espresso',type:'kaffe',price:35,mva:25,fersk:false,lines:[{vareId:'k1',qty:10,unit:'g'},{vareId:'k4',qty:1,unit:'stk'}]},
+   {id:'p2',name:'Cappuccino',type:'kaffe',price:50,mva:25,fersk:false,lines:[{vareId:'k1',qty:20,unit:'g'},{vareId:'k2',qty:150,unit:'ml'},{vareId:'k4',qty:1,unit:'stk'}]},
+   {id:'p3',name:'Latte med havre',type:'kaffe',price:60,mva:25,fersk:false,lines:[{vareId:'k1',qty:20,unit:'g'},{vareId:'k3',qty:250,unit:'ml'},{vareId:'k4',qty:1,unit:'stk'}]},
    {id:'p4',name:'Varm sjokolade',type:'kaffe',price:55,mva:25,fersk:false,lines:[{vareId:'k7',qty:40,unit:'ml'},{vareId:'k2',qty:250,unit:'ml'},{vareId:'k4',qty:1,unit:'stk'}]},
-   {id:'p5',name:'Kanelbolle',type:'bakst',price:42,mva:25,fersk:true,lines:[{vareId:'k5',qty:1,unit:'stk'}]},
-   {id:'p6',name:'Croissant',type:'bakst',price:45,mva:25,fersk:true,lines:[{vareId:'k6',qty:1,unit:'stk'}]}];
-  var K=[{id:'c1',name:'Cappuccino og kanelbolle',price:79,mva:25,items:[{prodId:'p2',qty:1},{prodId:'p5',qty:1}]}];
-  var sv=[],d=new Date();for(var i=3;i>=1;i--){var x=new Date(d.getTime()-i*864e5);sv.push({id:'s'+i,dato:x.toISOString().slice(0,10),rows:{p5:{laget:24,solgt:19+i},p6:{laget:18,solgt:14+i}}})}
-  return {vare:vare,felles:[{id:'f1',avdelinger:['kjokken'],data:{id:'f1',name:'Smør',packPrice:90,packQty:1,packUnit:'kg'}}],prod:P,kombo:K,svinn:sv,set:{mal:28}};
+   {id:'p5',name:'Kanelbolle',type:'bakst',price:40,mva:25,fersk:true,lines:[{vareId:'k5',qty:1,unit:'stk'}]},
+   {id:'p6',name:'Croissant',type:'bakst',price:45,mva:25,fersk:true,lines:[{vareId:'k6',qty:1,unit:'stk'}]},
+   {id:'p7',name:'Te',type:'kaffe',price:40,mva:25,fersk:false,lines:[{vareId:'k8',qty:1,unit:'stk'},{vareId:'k4',qty:1,unit:'stk'}]}];
+  var K=[{id:'c1',name:'Cappuccino og kanelbolle',price:80,mva:25,items:[{prodId:'p2',qty:1},{prodId:'p5',qty:1}]},{id:'c2',name:'Latte og croissant',price:90,mva:25,items:[{prodId:'p3',qty:1},{prodId:'p6',qty:1}]}];
+  var sv=[],d=new Date();for(var i=3;i>=1;i--){var x=new Date(d.getTime()-i*864e5);sv.push({id:'s'+i,dato:x.toISOString().slice(0,10),rows:{p5:{laget:20,solgt:15+i},p6:{laget:20,solgt:15+i}}})}
+  return {vare:vare,felles:[{id:'f1',avdelinger:['kjokken'],data:{id:'f1',name:'Smør',packPrice:100,packQty:1,packUnit:'kg'}}],prod:P,kombo:K,svinn:sv,set:{mal:28}};
 }
 async function init(){
   var demo=q.get('demo')==='1';

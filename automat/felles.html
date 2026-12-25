@@ -90,6 +90,27 @@ function resetData(){S.vare=[];S.lev=[];S.bar={drinker:[],tell:[],sets:{}};S.kaf
 function tag(arr,id){return (arr||[]).map(function(x){return Object.assign({},x,{_i:id})})}
 function idsOf(t){return S.avds.filter(function(i){return S.types[i]===t})}
 function demoKey(id,t){return id===t?t+'-demo-v1':id+'-demo-v1'}
+
+function demoFill(){
+  if(lsGet('eks-felles-v3',null)||!S.kj.length)return false;
+  var K=function(n){var r=S.kj.filter(function(x){return x.navn.indexOf(n)===0})[0];return r?r.id:null};
+  var kj=idsOf('kjokken')[0],bar=idsOf('bar')[0],kafe=idsOf('kafe')[0],rest=idsOf('restaurant')[0];
+  var dag=function(n){var d=new Date();d.setDate(d.getDate()+n);return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)};
+  var pk=function(id,navn,n,tid,gj,pris,gangs,drikke,kal){return {id:id,navn:navn,dato:dag(n),tid:tid,gjester:gj,pris:pris,gangs:gangs,drikke:drikke||[],kal:{id:kal}}};
+  var cl=function(a){return a.filter(Boolean)};
+  var pakker={};
+  if(rest){
+    var M=[['Rekesalat','Forrett',250],['Ørretsalat','Forrett',250],['Vegetarsalat','Forrett',200],['Skagen sandwich','Hovedrett',200],['Reinsdyrsrull','Hovedrett',300],['Ørret taco','Hovedrett',250],['Eplekake','Dessert',100],['Gulrotkake','Dessert',100],['Brownie','Dessert',100]];
+    var meny=[];M.forEach(function(m){var id=K(m[0]);if(id)meny.push({id:'k:'+id,kat:m[1],pris:m[2]})});
+    [['d1',150],['d4',150],['d5',100]].forEach(function(m){meny.push({id:'b:'+m[0],kat:'Drikke',pris:m[1]})});
+    lsSet(demoKey(rest,'restaurant'),{meny:meny,set:{mal:30}});
+    pakker[rest]=[pk('eks-gm-rest','Festmeny, 3 retter',10,'18:00',20,600,[{navn:'Forrett',valg:cl([K('Rekesalat'),K('Vegetarsalat')]).map(function(x){return 'k:'+x})},{navn:'Hovedrett',valg:cl([K('Reinsdyrsrull'),K('Ørret taco')]).map(function(x){return 'k:'+x})},{navn:'Dessert',valg:cl([K('Eplekake')]).map(function(x){return 'k:'+x})}],[{id:'b:d4',antall:2}],'eks-n-rest')]}
+  if(kj)pakker[kj]=[pk('eks-gm-kj','Lunsjpakke',6,'12:00',30,250,[{navn:'Hovedrett',valg:cl([K('Skagen sandwich'),K('Rekesmørbrød')])},{navn:'Dessert',valg:cl([K('Gulrotkake')])}],[],'eks-n-kj')];
+  if(bar)pakker[bar]=[pk('eks-gm-bar','Drikkepakke, 3 drinker',13,'20:00',40,450,[],[{id:'d1',antall:1},{id:'d2',antall:1},{id:'d4',antall:1}],'eks-n-bar')];
+  if(kafe)pakker[kafe]=[pk('eks-gm-kafe','Møtepakke, kaffe og bolle',3,'09:00',15,100,[],[{id:'p2',antall:1},{id:'p5',antall:1}],'eks-n-kafe')];
+  pakker['alle']=[pk('eks-gm-alle','Julebord',17,'19:00',50,800,[{navn:'Forrett',valg:cl([K('Ørretsalat')])},{navn:'Hovedrett',valg:cl([K('Reinsdyrsrull')])},{navn:'Dessert',valg:cl([K('Eplekake')])}],[{id:'d1',antall:2}],'eks-n-alle')];
+  Object.keys(pakker).forEach(function(id){lsSet('gm-demo-'+id,pakker[id])});
+  lsSet('eks-felles-v3',1);return true}
 async function load(){
   resetData();S.err=null;
   if(S.demo){
@@ -102,6 +123,7 @@ async function load(){
       else{S.kafe.prod=S.kafe.prod.concat(tag(d.prod,id));S.kafe.kombo=S.kafe.kombo.concat(tag(d.kombo,id));S.kafe.svinn=S.kafe.svinn.concat(tag(d.svinn,id));S.kafe.sets[id]=d.set||{}}});
     idsOf('restaurant').forEach(function(id){var d=lsGet(demoKey(id,'restaurant'),null)||{meny:[],set:{}};S.rest.meny=S.rest.meny.concat(tag(d.meny,id));S.rest.sets[id]=d.set||{}});
     S.kj=tag(lsGet('kjokken-sammendrag-v1',[])||[],idsOf('kjokken')[0]||'kjokken');
+    if(demoFill())idsOf('restaurant').forEach(function(id){var d=lsGet(demoKey(id,'restaurant'),null)||{meny:[],set:{}};S.rest.meny=S.rest.meny.filter(function(m){return m._i!==id}).concat(tag(d.meny,id));S.rest.sets[id]=d.set||{}});
     S.avds.concat(['alle']).forEach(function(id){S.rest.gm=S.rest.gm.concat(tag(lsGet('gm-demo-'+id,[]),id))});
     S.loaded=true;return}
   try{

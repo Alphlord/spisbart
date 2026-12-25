@@ -237,21 +237,27 @@ function storedMods(m) { m = m || {}; return { husk: m.husk !== false, vakt: m.v
 /* ---------- demo-data (Styr) ---------- */
 function rnd(seed) { var x = Math.sin(seed * 9301 + 49297) * 233280; return x - Math.floor(x); }
 function demoDay(date) {
-  var d = parseYmd(date), seed = d.getFullYear() * 400 + d.getMonth() * 31 + d.getDate(), dow = isoDow(date);
-  var f = [0.62, 0.66, 0.74, 0.9, 1.25, 1.4, 0.82][dow - 1], oms = Math.round(33000 * f * (0.92 + rnd(seed) * 0.16) / 100) * 100;
-  var vk = oms * (0.27 + rnd(seed + 1) * 0.07), hours = [26, 26, 30, 36, 52, 58, 34][dow - 1] * (0.95 + rnd(seed + 2) * 0.1), rate = 232;
-  var rp = 14, missing = Math.floor(rnd(seed + 3) * 3.2);
-  return { date: date, omsetning: oms, varekost: Math.round(vk), svinn: Math.round(oms * 0.02 * rnd(seed + 4)), lonn_planlagt: Math.round(hours * rate), lonn_faktisk: Math.round(hours * rate * (0.98 + rnd(seed + 5) * 0.08)), timer_planlagt: Math.round(hours), timer_faktisk: Math.round(hours), rutiner_planlagt: rp, rutiner_utfort: rp - missing, avvik_apne: rnd(seed + 6) > 0.72 ? 1 + Math.floor(rnd(seed + 7) * 2) : 0, temp_utenfor: rnd(seed + 8) > 0.9 ? 1 : 0 };
+  var d = parseYmd(date), dow = isoDow(date), v = [1, 1.1, 0.9, 1][d.getDate() % 4];
+  var f = [0.6, 0.7, 0.8, 1, 1.3, 1.5, 0.9][dow - 1], oms = Math.round(30000 * f * v / 1000) * 1000;
+  var hours = [24, 24, 32, 40, 56, 64, 32][dow - 1], lonn = hours * 250;
+  var rp = 14, missing = (d.getDate() % 5 === 0) ? 2 : (d.getDate() % 3 === 0 ? 1 : 0);
+  return { date: date, omsetning: oms, varekost: Math.round(oms * 0.3 / 100) * 100, svinn: Math.round(oms * 0.02 / 100) * 100, lonn_planlagt: lonn, lonn_faktisk: lonn, timer_planlagt: hours, timer_faktisk: hours, rutiner_planlagt: rp, rutiner_utfort: rp - missing, avvik_apne: d.getDate() % 9 === 0 ? 1 : 0, temp_utenfor: d.getDate() % 13 === 0 ? 1 : 0 };
 }
 function demoNotes() {
-  var t = ymd(new Date());
-  return [{ id: uuid(), date: addDays(t, -3), text: 'Kjøleskapet i baren gikk 9 grader om morgenen. Sjekket og justert.', author_name: 'Kari', created_at: '' }, { id: uuid(), date: addDays(t, -1), text: 'Stort selskap på 40 i morgen kveld. Husk ekstra på kjøkkenet.', author_name: 'Kari', created_at: '' }, { id: uuid(), date: t, text: 'Ny leverandør av fisk i dag. Sjekk temperatur ved mottak.', author_name: 'Ola', created_at: '' }];
+  var t = ymd(new Date()), N = function (id, date, text, who, cal) { var n = { id: id, date: date, text: text, author_name: who, created_at: '' }; if (cal) n.cal = true; return n; };
+  return [N(uuid(), addDays(t, -3), 'Kjøleskapet i baren gikk 10 grader om morgenen. Sjekket og justert.', 'Kari'), N(uuid(), addDays(t, -1), 'Stort selskap på 40 i morgen kveld. Husk ekstra på kjøkkenet.', 'Kari'), N(uuid(), t, 'Ny leverandør av fisk i dag. Sjekk temperatur ved mottak.', 'Ola'),
+    N('eks-n-kafe', addDays(t, 3), 'Pakke «Møtepakke, kaffe og bolle», 15 gjester kl. 09:00', 'Kari', true), N('eks-n-kj', addDays(t, 6), 'Pakke «Lunsjpakke», 30 gjester kl. 12:00', 'Kari', true), N('eks-n-rest', addDays(t, 10), 'Pakke «Festmeny, 3 retter», 20 gjester kl. 18:00', 'Kari', true),
+    N('eks-n-bar', addDays(t, 13), 'Pakke «Drikkepakke, 3 drinker», 40 gjester kl. 20:00', 'Kari', true), N('eks-n-alle', addDays(t, 17), 'Pakke «Julebord», 50 gjester kl. 19:00', 'Kari', true)];
 }
 function startDemo() {
   var saved = lsGet('app-demo-v1', null);
+  if (!lsGet('eks-v3', null)) {  // første gang med nye eksempeldata: nullstill lokale eksempeler og fyll alle avdelinger
+    try { Object.keys(localStorage).filter(function (k) { return /^(automat_|bar-demo|kafe-demo|restaurant-demo|gm-demo|eks-felles|kjokken-sammendrag|vakt-demo|[a-z]+-demo-v1)/.test(k); }).forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
+    saved = null; lsSet('eks-v3', 1);
+  }
   S.mode = 'demo'; S.org = { id: 'demo', name: 'Eksempelkafé' }; S.me = { id: 'u1', role: 'eier', name: 'Kari Nordby' }; $('#demoRole').value = 'eier';
   S.mods = saved && saved.mods ? saved.mods : { husk: true, vakt: true, automat: true };
-  S.notes = saved && saved.notes ? saved.notes : demoNotes(); S.avd = storedAvd(saved && saved.avd);
+  S.notes = saved && saved.notes ? saved.notes : demoNotes(); S.avd = storedAvd(saved && saved.avd ? saved.avd : { kjokken: true, bar: true, kafe: true, restaurant: true });
   S.day = ymd(new Date()); $('#demoBar').hidden = false; loadData().then(render);
 }
 function saveDemo() { if (S.mode === 'demo') lsSet('app-demo-v1', { mods: S.mods, notes: S.notes, avd: S.avd }); }

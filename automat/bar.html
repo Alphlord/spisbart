@@ -58,14 +58,17 @@ var S={role:'eier',mode:null,org:null,vare:[],felles:[],drinker:[],tell:[],set:{
 var DEMO=AV+'-demo-v1';
 function demoSeed(){
   var v=function(id,n,t,p,qty,u,extra){return {id:id,avdelinger:[AV],data:Object.assign({id:id,name:n,packPrice:p,packQty:qty,packUnit:u,bar:{type:t}},extra||{})}};
-  var vare=[v('b1','Gin London Dry','sprit',289,700,'ml'),v('b2','Vodka','sprit',259,700,'ml'),v('b3','Rom, lys','sprit',249,700,'ml'),v('b4','Tonic','mixer',189,24,'stk'),v('b5','Limejuice','saft',48,1000,'ml'),v('b6','Sukkersirup','saft',35,1000,'ml'),v('b7','Hvitvin, hus','vin',89,750,'ml'),v('b8','Lime','frukt',32,10,'stk'),v('b9','Pils fat 30 l','ol',1650,30000,'ml')];
+  var vare=[v('b1','Gin London Dry','sprit',300,700,'ml'),v('b2','Vodka','sprit',250,700,'ml'),v('b3','Rom, lys','sprit',250,700,'ml'),v('b4','Tonic','mixer',200,24,'stk'),v('b5','Limejuice','saft',50,1000,'ml'),v('b6','Sukkersirup','saft',30,1000,'ml'),v('b7','Hvitvin, hus','vin',100,750,'ml'),v('b8','Lime','frukt',30,10,'stk'),v('b9','Pils fat 30 l','ol',1500,30000,'ml'),v('b10','Aperol','sprit',250,1000,'ml'),v('b11','Prosecco','vin',100,750,'ml'),v('b12','Rødvin, hus','vin',100,750,'ml')];
   var dr=[
-   {id:'d1',name:'Gin og tonic',type:'cocktail',price:155,mva:25,lines:[{vareId:'b1',qty:4,unit:'cl'},{vareId:'b4',qty:1,unit:'stk'},{vareId:'b8',qty:0.2,unit:'stk'}]},
-   {id:'d2',name:'Moscow mule',type:'cocktail',price:165,mva:25,lines:[{vareId:'b2',qty:4,unit:'cl'},{vareId:'b5',qty:2,unit:'cl'},{vareId:'b6',qty:1,unit:'cl'}]},
-   {id:'d3',name:'Daiquiri',type:'cocktail',price:149,mva:25,lines:[{vareId:'b3',qty:5,unit:'cl'},{vareId:'b5',qty:2.5,unit:'cl'},{vareId:'b6',qty:2,unit:'cl'}]},
-   {id:'d4',name:'Hvitvin, glass',type:'vin',price:125,mva:25,lines:[{vareId:'b7',qty:12,unit:'cl'}]},
-   {id:'d5',name:'Pils 0,4 l',type:'ol',price:98,mva:25,lines:[{vareId:'b9',qty:40,unit:'cl'}]},
-   {id:'d6',name:'Gin, 4 cl',type:'sprit',price:99,mva:25,lines:[{vareId:'b1',qty:4,unit:'cl'}]}];
+   {id:'d1',name:'Gin og tonic',type:'cocktail',price:150,mva:25,lines:[{vareId:'b1',qty:4,unit:'cl'},{vareId:'b4',qty:1,unit:'stk'},{vareId:'b8',qty:0.2,unit:'stk'}]},
+   {id:'d2',name:'Moscow mule',type:'cocktail',price:160,mva:25,lines:[{vareId:'b2',qty:4,unit:'cl'},{vareId:'b5',qty:2,unit:'cl'},{vareId:'b6',qty:1,unit:'cl'}]},
+   {id:'d3',name:'Daiquiri',type:'cocktail',price:150,mva:25,lines:[{vareId:'b3',qty:5,unit:'cl'},{vareId:'b5',qty:2.5,unit:'cl'},{vareId:'b6',qty:2,unit:'cl'}]},
+   {id:'d4',name:'Hvitvin, glass',type:'vin',price:120,mva:25,lines:[{vareId:'b7',qty:12,unit:'cl'}]},
+   {id:'d5',name:'Pils 0,4 l',type:'ol',price:100,mva:25,lines:[{vareId:'b9',qty:40,unit:'cl'}]},
+   {id:'d6',name:'Gin, 4 cl',type:'sprit',price:100,mva:25,lines:[{vareId:'b1',qty:4,unit:'cl'}]},
+   {id:'d7',name:'Aperol spritz',type:'cocktail',price:150,mva:25,lines:[{vareId:'b10',qty:6,unit:'cl'},{vareId:'b11',qty:9,unit:'cl'}]},
+   {id:'d8',name:'Prosecco, glass',type:'vin',price:120,mva:25,lines:[{vareId:'b11',qty:12,unit:'cl'}]},
+   {id:'d9',name:'Rødvin, glass',type:'vin',price:130,mva:25,lines:[{vareId:'b12',qty:12,unit:'cl'}]}];
   return {vare:vare,felles:[{id:'f1',avdelinger:['kjokken'],data:{id:'f1',name:'Sitron',packPrice:60,packQty:10,packUnit:'stk'}}],drinker:dr,tell:[],set:{mal:22}};
 }
 async function init(){

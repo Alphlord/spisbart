@@ -9644,6 +9644,17 @@ async function seedDemoData() {
     delete p._recalibrateInk;
   });
 
+  // Runde utsalgspriser: sett påslaget slik at pris inkl. mva blir et rundt tall (nærmeste 5 kr, minst 20)
+  products.forEach(p => {
+    if (isBase(p)) return;
+    const cost = getProductCost(p); if (!cost || cost <= 0) return;
+    const svinn = isFerdig(p) ? 0 : (p.svinn !== undefined ? p.svinn : 7);
+    const adjusted = cost * (1 + svinn / 100);
+    const cur = adjusted * (1 + (p.markup || 0) / 100) * (1 + MVA_RATE);
+    const target = Math.max(20, Math.round(cur / 5) * 5);
+    p.markup = (target / (1 + MVA_RATE) / adjusted - 1) * 100;
+  });
+
   // Eksempeltall for Fortjeneste (pr. måned) – råvarekost ≈ 30 % av omsetningen, i tråd med snittet i marginrapporten
   profitData = { omsetning:485000, andreInntekter:12000, raavare:145500, lonn:195000, husleie:48000, avgifter:6800, strom:14500, andreUtgifter:21000 };
 
