@@ -558,14 +558,14 @@ function viewWelcome(root) {
   if (!sb) body = h('p', { class: 'muted' }, 'Fikk ikke kontakt med innloggingstjenesten.');
   else if (AUTH.tab === 'ansatt') body = staffForm(say);
   else {
-    var up = AUTH.tab === 'ny', email = h('input', { type: 'email', autocomplete: 'username', required: true, placeholder: 'din@epost.no' }), pw = h('input', { type: 'password', autocomplete: up ? 'new-password' : 'current-password', required: true, minlength: up ? 8 : null }), btn = h('button', { class: 'btn', type: 'submit' }, up ? 'Opprett bruker' : 'Logg inn');
-    body = h('form', { class: 'stack', style: 'gap:12px', onsubmit: async function (e) {
+    var up = AUTH.tab === 'ny', email = h('input', { type: 'email', id: 'auth-email', name: 'email', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', inputmode: 'email', required: true, placeholder: 'din@epost.no', value: lsGet('fg-email', '') || null }), pw = h('input', { type: 'password', id: 'auth-pw', name: 'password', autocomplete: up ? 'new-password' : 'current-password', required: true, minlength: up ? 8 : null }), btn = h('button', { class: 'btn', type: 'submit' }, up ? 'Opprett bruker' : 'Logg inn');
+    body = h('form', { class: 'stack', style: 'gap:12px', method: 'post', onsubmit: async function (e) {
       e.preventDefault(); btn.disabled = true; say('');
       var r = up ? await sb.auth.signUp({ email: email.value.trim(), password: pw.value, options: { emailRedirectTo: location.origin + '/app/' } }) : await sb.auth.signInWithPassword({ email: email.value.trim(), password: pw.value });
       btn.disabled = false;
       if (r.error) { say(authErrText(r.error)); return; }
       if (up && !r.data.session) { say('Sjekk e-posten din og bekreft adressen. Deretter kan du logge inn.', true); return; }
-      lsSet('fg-pinsess', 0); afterAuth();
+      lsSet('fg-email', email.value.trim()); lsSet('fg-pinsess', 0); afterAuth();
     } }, h('label', { class: 'f' }, 'E-post', email), h('label', { class: 'f' }, up ? 'Passord (minst 8 tegn)' : 'Passord', pw), out, btn,
       up ? null : h('button', { class: 'btn alt small', type: 'button', onclick: async function () {
         if (!email.value.trim()) { say('Skriv inn e-postadressen din først.'); return; }
