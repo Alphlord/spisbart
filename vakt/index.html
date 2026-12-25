@@ -122,6 +122,28 @@ table.t th{font-size:13px;color:var(--muted)}
 .demo{background:var(--accent);color:#1B1A17;font-weight:600;font-size:14px;padding:6px 0}
 .demo .wrap{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 @media print{.top,.tabs,.toast,.demo,.noprint{display:none!important}}
+
+/* turnusverktøy */
+.pbar{height:10px;border-radius:5px;background:var(--band);overflow:hidden;border:1px solid var(--line)}.pbar i{display:block;height:100%;border-radius:5px;transition:width .2s}
+.bigp{font-family:var(--display);font-weight:800;font-size:44px;line-height:1}
+.tin{border:2px solid var(--line);border-radius:10px;padding:6px 10px;background:var(--bg);color:var(--fg);min-height:40px}
+.needgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
+.ncol{display:flex;flex-direction:column;gap:8px;background:var(--band);border-radius:12px;padding:8px}
+.blk{display:flex;flex-direction:column;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px}
+.blk input[type=time]{padding:4px 2px;font-size:14px}.blk input{width:100%;min-width:0;border:1px solid var(--line);border-radius:8px;padding:4px 6px;background:var(--bg);color:var(--fg);min-height:34px}
+.linebox{border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--bg)}
+.linebox select{border:2px solid var(--line);border-radius:8px;padding:4px 6px;background:var(--bg);color:var(--fg);min-height:36px}
+.tgrid{min-width:760px}.tgrid td{padding:3px}
+.tcell{min-height:54px;border-radius:8px;display:flex;flex-direction:column;justify-content:center;border:2px solid transparent}
+.tcell.over{border-color:var(--blue);background:var(--accent)}
+.tchip{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}.tchip.lifted{opacity:.35}
+.tadd{opacity:.55;width:100%}
+.ghost{position:fixed!important;z-index:300;pointer-events:none;opacity:.92;box-shadow:0 8px 20px rgba(0,0,0,.3);transform:rotate(-2deg)}
+body.dragging{user-select:none;-webkit-user-select:none;cursor:grabbing}
+.twpal{position:sticky;bottom:0;z-index:15;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;box-shadow:0 -4px 14px rgba(0,0,0,.12);display:flex;flex-direction:column;gap:8px}
+.palitem{min-width:130px;flex:none}
+.trash{border:2px dashed var(--line);border-radius:10px;text-align:center;font-size:13px;font-weight:600;color:var(--muted);padding:6px}.trash.over{border-color:var(--red);background:var(--red-bg);color:var(--red)}
+.sw{flex:none;width:52px;height:30px;border-radius:15px;border:2px solid var(--line);background:#ddd6c6;position:relative;padding:0}.sw::after{content:"";position:absolute;top:2px;left:2px;width:22px;height:22px;border-radius:50%;background:var(--fg);transition:transform .15s}.sw[aria-checked=true]{background:var(--fg);border-color:var(--fg)}.sw[aria-checked=true]::after{transform:translateX(22px);background:var(--bg)}
 </style></head>
 <body>
 <div class="demo" id="demoBar" hidden><div class="wrap"><span>Arbeidsversjon. Eksempeldata, lagres bare i denne nettleseren.</span><span class="row" style="gap:8px"><span>Vis som:</span><span class="seg" style="background:#fff"><button type="button" id="asLeder">Leder</button><button type="button" id="asSkift">Skiftleder</button><button type="button" id="asAnsatt">Ansatt</button></span></span></div></div>
@@ -410,7 +432,7 @@ function viewPlan(root) {
     h('div', { class: 'row', style: 'justify-content:space-between' }, weekBar(),
       leder ? h('div', { class: 'row noprint' },
         h('button', { class: 'btn soft small', type: 'button', onclick: copyPrev }, 'Kopier forrige uke'),
-        h('button', { class: 'btn soft small', type: 'button', onclick: function () { applyTurnusDlg(); } }, 'Bruk turnus'),
+        h('button', { class: 'btn soft small', type: 'button', onclick: function () { S.tab = 'turnus'; S.tw = null; render(); } }, 'Turnusverktøy'),
         h('button', { class: 'btn small', type: 'button', disabled: !drafts, onclick: publishWeek }, drafts ? 'Publiser (' + drafts + ')' : 'Publisert')) : null),
     swapBanner(), absBanner(),
     statsRow(st, vio),
@@ -704,16 +726,231 @@ function exportCsv(rows) {
 }
 
 /* ---------- turnus og vaktkoder ---------- */
+var NORMS = [[33.6, '33,6 t (helkontinuerlig)'], [35.5, '35,5 t (turnus med helg)'], [37.5, '37,5 t (dag og ukedager)'], [40, '40 t (lovens grense)']];
+function fh(x) { return (Math.round(x * 10) / 10).toString().replace('.', ','); }
+function spanMin(a, b) { var s = mins(a), e = mins(b); return e > s ? e - s : e + 1440 - s; }
+function blockH(b) { return spanMin(b.start, b.end) / 60 * (b.n || 1); }
+function codeH(c) { return c ? Math.max(0, spanMin(c.start_time, c.end_time) - (c.break_min || 0)) / 60 : 0; }
+function rcls(role) { return 'r-' + String(role || '').toLowerCase().replace(/ø/g, 'o').replace(/å/g, 'a').replace(/æ/g, 'e'); }
+function defaultNeed() {
+  var oh = (S.org && S.org.opening_hours) || {}, out = [];
+  for (var d = 1; d <= 7; d++) out.push(oh[d] ? [{ id: uuid(), name: 'Åpent', start: hhmm(oh[d][0]), end: hhmm(oh[d][1]), n: 1 }] : []);
+  return out;
+}
+function tv2(t) {
+  if (t.v === 2) return t;
+  var wk = (t.weeks && t.weeks.length ? t.weeks : [[null, null, null, null, null, null, null]]);
+  return { id: t.id, v: 2, name: t.name, season: '', need: defaultNeed(), lines: [{ id: uuid(), name: 'Linje 1', pct: 100, norm: null, weeks: JSON.parse(JSON.stringify(wk)) }] };
+}
+function tRot(t) { return t.lines.length ? t.lines[0].weeks.length : 1; }
+function tNeedDay(t, d) { return t.need[d].reduce(function (a, b) { return a + blockH(b); }, 0); }
+function tNeedWeek(t) { var s = 0; for (var d = 0; d < 7; d++) s += tNeedDay(t, d); return s; }
+function tPlan(t, w, d) { return t.lines.reduce(function (a, l) { return a + codeH(codeBy(l.weeks[w][d])); }, 0); }
+function tPlanWeek(t, w) { var s = 0; for (var d = 0; d < 7; d++) s += tPlan(t, w, d); return s; }
+function tPlanAll(t) { var s = 0, r = tRot(t); for (var w = 0; w < r; w++) s += tPlanWeek(t, w); return s; }
+function lineHasWeekend(l) { return l.weeks.some(function (w) { return w[5] || w[6]; }); }
+function lineNormBase(l) { return l.norm != null ? l.norm : (lineHasWeekend(l) ? 35.5 : 37.5); }
+function lineTarget(l) { return lineNormBase(l) * (l.pct || 100) / 100; }
+function lineAvg(l) { var s = 0; l.weeks.forEach(function (w) { w.forEach(function (c) { s += codeH(codeBy(c)); }); }); return s / l.weeks.length; }
+function lineRest(l) {
+  var seq = [], r = l.weeks.length;
+  l.weeks.forEach(function (w, wi) { w.forEach(function (cid, d) { var c = cid && codeBy(cid); if (!c) return; var st = (wi * 7 + d) * 1440 + mins(c.start_time); seq.push({ st: st, en: st + spanMin(c.start_time, c.end_time) }); }); });
+  if (seq.length < 2) return 0;
+  var bad = 0, per = r * 7 * 1440;
+  for (var i = 0; i < seq.length; i++) { var a = seq[i], b = seq[(i + 1) % seq.length], nx = i + 1 < seq.length ? b.st : b.st + per; if (nx - a.en < 660) bad++; }
+  return bad;
+}
+function pctOf(a, b) { return b > 0 ? Math.round(a / b * 100) : 0; }
+function fillColor(p) { return p > 105 ? 'var(--amber)' : p >= 98 ? 'var(--green)' : p >= 70 ? 'var(--blue)' : 'var(--muted)'; }
+function bar(p, color) { return h('div', { class: 'pbar', role: 'progressbar', 'aria-valuenow': String(Math.min(100, p)), 'aria-valuemin': '0', 'aria-valuemax': '100' }, h('i', { style: 'width:' + Math.min(100, p) + '%;background:' + (color || fillColor(p)) })); }
+
 function viewTurnus(root) {
   if (!isLeder()) { add(root, h('div', { class: 'note' }, 'Bare leder setter opp turnus og vaktkoder.')); return; }
+  if (S.tw) { viewTurnusEdit(root); return; }
   add(root, h('div', { class: 'cols' },
+    h('div', { class: 'card stack' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('h3', null, 'Turnuser'), h('button', { class: 'btn small', type: 'button', onclick: function () { twOpen(null); } }, 'Ny turnus')),
+      h('div', { class: 'small muted' }, 'Sett opp behovet med åpnings- og stengeblokker, dra vaktene på plass og se hvor mange prosent av timene som er dekket. Lag gjerne flere, for eksempel for lavsesong og høysesong.'),
+      h('div', { class: 'list' }, S.turnus.length ? S.turnus.map(function (t0) {
+        var t = tv2(t0), need = tNeedWeek(t) * tRot(t), pl = tPlanAll(t), p = pctOf(pl, need);
+        return h('div', { class: 'it', style: 'align-items:stretch' }, h('div', { class: 'grow', style: 'min-width:200px' }, h('b', null, t.name + (t.season ? ' · ' + t.season : '')), h('div', { class: 'small muted' }, tRot(t) + (tRot(t) === 1 ? ' uke' : ' uker') + ' i rotasjonen · ' + t.lines.length + (t.lines.length === 1 ? ' linje' : ' linjer') + ' · ' + fh(pl) + ' av ' + fh(need) + ' timer'), bar(p), h('div', { class: 'small', style: 'font-weight:700' }, need ? p + ' % dekket' : 'Ingen behov lagt inn')),
+          h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', onclick: function () { twOpen(t); } }, 'Åpne'), h('button', { class: 'btn alt small', type: 'button', onclick: function () { rolloutDlg(t); } }, 'Rull ut'), h('button', { class: 'btn alt small', type: 'button', onclick: async function () { var c = JSON.parse(JSON.stringify(t)); c.id = uuid(); c.name = t.name + ' (kopi)'; c.need.forEach(function (d) { d.forEach(function (b) { b.id = uuid(); }); }); c.lines.forEach(function (l) { l.id = uuid(); }); S.turnus.push(c); await saveSettings(); render(); toast('Turnusen er kopiert'); } }, 'Kopier')));
+      }) : h('p', { class: 'muted' }, 'Ingen turnuser ennå.'))),
     h('div', { class: 'card stack' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('h3', null, 'Vaktkoder'), h('button', { class: 'btn small', type: 'button', onclick: function () { codeDlg(null); } }, 'Ny kode')),
-      h('div', { class: 'small muted' }, 'En vaktkode er en ferdig vakt med tider og pause. Den brukes når du setter opp vakter og turnus.'),
-      h('div', { class: 'list' }, S.codes.map(function (c) { return h('div', { class: 'it' }, h('div', null, h('b', null, c.name), h('div', { class: 'small muted' }, hhmm(c.start_time) + '–' + hhmm(c.end_time) + ' · pause ' + c.break_min + ' min · ' + c.role)), h('button', { class: 'btn alt small', type: 'button', onclick: function () { codeDlg(c); } }, 'Endre')); }))),
-    h('div', { class: 'card stack' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('h3', null, 'Turnuser'), h('button', { class: 'btn small', type: 'button', onclick: function () { turnusDlg(null); } }, 'Ny turnus')),
-      h('div', { class: 'small muted' }, 'En turnus er et mønster over én eller flere uker som gjentar seg. Bruk det på en ansatt, så lages vaktene som utkast.'),
-      h('div', { class: 'list' }, S.turnus.length ? S.turnus.map(function (t) { return h('div', { class: 'it' }, h('div', null, h('b', null, t.name), h('div', { class: 'small muted' }, t.weeks.length + (t.weeks.length === 1 ? ' uke' : ' uker') + ' i rotasjonen')),
-        h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', onclick: function () { applyTurnusDlg(t); } }, 'Bruk'), h('button', { class: 'btn alt small', type: 'button', onclick: function () { turnusDlg(t); } }, 'Endre'))); }) : h('p', { class: 'muted' }, 'Ingen turnuser ennå.')))));
+      h('div', { class: 'small muted' }, 'En vaktkode er en ferdig vakt med tider og pause. Den dras inn i turnusen.'),
+      h('div', { class: 'list' }, S.codes.map(function (c) { return h('div', { class: 'it' }, h('div', null, h('b', null, c.name), h('div', { class: 'small muted' }, hhmm(c.start_time) + '–' + hhmm(c.end_time) + ' · pause ' + c.break_min + ' min · ' + fh(codeH(c)) + ' t · ' + c.role)), h('button', { class: 'btn alt small', type: 'button', onclick: function () { codeDlg(c); } }, 'Endre')); })))));
+}
+function twOpen(t) {
+  if (t) { S.tw = JSON.parse(JSON.stringify(tv2(t))); S.twNew = false; }
+  else { var wk = []; S.tw = { id: uuid(), v: 2, name: 'Ny turnus', season: '', need: defaultNeed(), lines: [{ id: uuid(), name: 'Linje 1', pct: 100, norm: null, weeks: [[null, null, null, null, null, null, null]] }] }; S.twNew = true; }
+  S.twDirty = !t; twRefresh();
+}
+function twRefresh() { var y = window.scrollY; render(); window.scrollTo(0, y); }
+function twTouch() { S.twDirty = true; }
+async function twSave() {
+  var n = JSON.parse(JSON.stringify(S.tw)); if (n.name.trim().length < 2) { toast('Gi turnusen et navn'); return false; } n.name = n.name.trim();
+  var i = -1; S.turnus.forEach(function (x, k) { if (x.id === n.id) i = k; }); if (i >= 0) S.turnus[i] = n; else S.turnus.push(n);
+  await saveSettings(); S.tw = n; S.twDirty = false; S.twNew = false; toast('Turnusen er lagret'); return true;
+}
+function twClose() { S.tw = null; S.twDirty = false; twRefresh(); }
+
+/* dra og slipp: peker-hendelser, så det virker med mus og berøring */
+function twDrag(e, el, payload) {
+  if (e.button != null && e.button > 0) return;
+  var sx = e.clientX, sy = e.clientY, ghost = null, over = null, moved = false;
+  function target(x, y) { if (ghost) ghost.style.display = 'none'; var t = document.elementFromPoint(x, y); if (ghost) ghost.style.display = ''; return t; }
+  function mv(ev) {
+    if (!moved && Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) < 8) return;
+    if (!moved) { moved = true; ghost = el.cloneNode(true); ghost.className += ' ghost'; ghost.style.width = el.offsetWidth + 'px'; document.body.appendChild(ghost); document.body.classList.add('dragging'); if (payload.cell) el.classList.add('lifted'); }
+    ev.preventDefault(); ghost.style.left = (ev.clientX - 20) + 'px'; ghost.style.top = (ev.clientY - 16) + 'px';
+    var t = target(ev.clientX, ev.clientY), c = t && t.closest ? t.closest('.tcell') : null, tr = t && t.closest ? t.closest('#twTrash') : null;
+    if (over && over !== c) over.classList.remove('over'); over = c; if (c) c.classList.add('over');
+    var tz = $('#twTrash'); if (tz) tz.classList.toggle('over', !!tr);
+  }
+  function up(ev) {
+    window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+    if (ghost) ghost.remove(); document.body.classList.remove('dragging'); el.classList.remove('lifted');
+    if (!moved) { if (payload.cell) twPick(payload.cell); return; }
+    var t = document.elementFromPoint(ev.clientX, ev.clientY), c = t && t.closest ? t.closest('.tcell') : null, tr = t && t.closest ? t.closest('#twTrash') : null;
+    if (over) over.classList.remove('over'); var tz = $('#twTrash'); if (tz) tz.classList.remove('over');
+    if (ev.type === 'pointercancel') return;
+    if (c) {
+      var to = { w: +c.dataset.w, l: +c.dataset.l, d: +c.dataset.d }, tl = S.tw.lines[to.l].weeks[to.w], old = tl[to.d];
+      if (payload.cell) { var fr = payload.cell, fl = S.tw.lines[fr.l].weeks[fr.w]; if (fr.w === to.w && fr.l === to.l && fr.d === to.d) return; var code = fl[fr.d]; if (!(ev.altKey || ev.ctrlKey)) fl[fr.d] = old || null; tl[to.d] = code; }
+      else tl[to.d] = payload.code;
+      twTouch(); twRefresh();
+    } else if (tr && payload.cell) { S.tw.lines[payload.cell.l].weeks[payload.cell.w][payload.cell.d] = null; twTouch(); twRefresh(); }
+  }
+  window.addEventListener('pointermove', mv, { passive: false }); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+}
+function twPick(c) {
+  var wk = S.tw.lines[c.l].weeks[c.w];
+  openDlg([h('h2', null, S.tw.lines[c.l].name + ' · uke ' + (c.w + 1) + ' · ' + WDL[c.d]), h('div', { class: 'stack', style: 'gap:8px' }, S.codes.map(function (k) {
+    return h('button', { class: 'btn soft', type: 'button', style: 'text-align:left', onclick: function () { wk[c.d] = k.id; twTouch(); closeDlg(); twRefresh(); } }, k.name + ' · ' + hhmm(k.start_time) + '–' + hhmm(k.end_time) + ' · ' + fh(codeH(k)) + ' t'); }),
+    h('button', { class: 'btn alt', type: 'button', onclick: function () { wk[c.d] = null; twTouch(); closeDlg(); twRefresh(); } }, 'Fri')), h('button', { class: 'btn alt', type: 'button', onclick: closeDlg }, 'Lukk')]);
+}
+function twChip(code, cellRef) {
+  var c = codeBy(code); if (!c) return null;
+  var el = h('div', { class: 'chip tchip ' + rcls(c.role), tabindex: '0', role: 'button', 'aria-label': c.name + ' ' + hhmm(c.start_time) + ' til ' + hhmm(c.end_time) + (cellRef ? '. Trykk for å bytte, dra for å flytte' : '. Dra til en dag') }, c.name, h('small', null, hhmm(c.start_time) + '–' + hhmm(c.end_time) + ' · ' + fh(codeH(c)) + ' t'));
+  el.addEventListener('pointerdown', function (e) { twDrag(e, el, cellRef ? { cell: cellRef, code: code } : { code: code }); });
+  if (cellRef) el.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); twPick(cellRef); } });
+  return el;
+}
+function viewTurnusEdit(root) {
+  var t = S.tw, rot = tRot(t), needW = tNeedWeek(t), needAll = needW * rot, plAll = tPlanAll(t), p = pctOf(plAll, needAll);
+  var head = h('div', { class: 'card stack' },
+    h('div', { class: 'row', style: 'justify-content:space-between' },
+      h('div', { class: 'row grow' }, h('button', { class: 'btn alt small', type: 'button', onclick: function () { if (S.twDirty && !confirm2()) return; twClose(); } }, '‹ Turnuser'),
+        h('input', { type: 'text', value: t.name, maxlength: 60, 'aria-label': 'Navn på turnusen', class: 'tin', style: 'font-weight:800;font-size:18px;min-width:180px', oninput: function () { t.name = this.value; twTouch(); } }),
+        h('input', { type: 'text', value: t.season || '', maxlength: 40, placeholder: 'Sesong (valgfri)', 'aria-label': 'Sesong', class: 'tin', style: 'width:150px', oninput: function () { t.season = this.value; twTouch(); } })),
+      h('div', { class: 'row' }, !S.twNew ? h('button', { class: 'btn danger small', type: 'button', onclick: async function () { if (!window.confirm('Slette turnusen «' + t.name + '»?')) return; S.turnus = S.turnus.filter(function (x) { return x.id !== t.id; }); await saveSettings(); S.tw = null; twRefresh(); } }, 'Slett') : null,
+        h('button', { class: 'btn alt small', type: 'button', onclick: async function () { if (await twSave()) rolloutDlg(S.tw); } }, 'Lagre og rull ut'),
+        h('button', { class: 'btn small', type: 'button', onclick: async function () { if (await twSave()) twRefresh(); } }, S.twDirty ? 'Lagre' : 'Lagret'))),
+    h('div', { class: 'row', style: 'align-items:flex-end;gap:18px' },
+      h('div', { class: 'grow', style: 'min-width:240px' }, h('div', { class: 'small muted', style: 'font-weight:600' }, 'Dekning av behovet'), h('div', { class: 'bigp', style: 'color:' + fillColor(p) }, needAll ? p + ' %' : '–'), bar(p), h('div', { class: 'small' }, fh(plAll) + ' av ' + fh(needAll) + ' timer er satt opp' + (needAll && plAll > needAll ? ' · ' + fh(plAll - needAll) + ' t over behovet' : needAll && plAll < needAll ? ' · mangler ' + fh(needAll - plAll) + ' t' : ''))),
+      h('div', null, h('div', { class: 'small muted', style: 'font-weight:600' }, 'Uker i rotasjonen'), h('div', { class: 'row', style: 'gap:6px' },
+        h('button', { class: 'btn soft small', type: 'button', 'aria-label': 'Færre uker', disabled: rot <= 1, onclick: function () { t.lines.forEach(function (l) { l.weeks.pop(); }); twTouch(); twRefresh(); } }, '−'), h('b', { style: 'min-width:26px;text-align:center;font-size:18px' }, String(rot)),
+        h('button', { class: 'btn soft small', type: 'button', 'aria-label': 'Flere uker', disabled: rot >= 12, onclick: function () { t.lines.forEach(function (l) { l.weeks.push([null, null, null, null, null, null, null]); }); twTouch(); twRefresh(); } }, '+'),
+        h('button', { class: 'btn soft small', type: 'button', disabled: rot >= 12, onclick: function () { t.lines.forEach(function (l) { l.weeks.push(l.weeks[l.weeks.length - 1].slice()); }); twTouch(); twRefresh(); } }, 'Kopier siste uke')))));
+  // behov: blokker per dag
+  var needCols = h('div', { class: 'needgrid' }, WD.map(function (dn, d) {
+    var bl = t.need[d];
+    return h('div', { class: 'ncol' }, h('div', { class: 'row', style: 'justify-content:space-between;gap:4px' }, h('b', null, dn), h('span', { class: 'small muted' }, bl.length ? fh(tNeedDay(t, d)) + ' t' : 'Stengt')),
+      bl.map(function (b, bi) {
+        return h('div', { class: 'blk' }, h('input', { type: 'text', value: b.name, maxlength: 24, 'aria-label': 'Navn på blokk', oninput: function () { b.name = this.value; twTouch(); } }),
+          h('div', { class: 'row', style: 'gap:4px;flex-wrap:nowrap' }, h('input', { type: 'time', value: b.start, 'aria-label': 'Fra', onchange: function () { b.start = this.value || b.start; twTouch(); twRefresh(); } }), h('input', { type: 'time', value: b.end, 'aria-label': 'Til', onchange: function () { b.end = this.value || b.end; twTouch(); twRefresh(); } })),
+          h('div', { class: 'row', style: 'gap:4px;flex-wrap:nowrap;justify-content:space-between' }, h('label', { class: 'small row', style: 'gap:4px;flex-wrap:nowrap' }, 'Antall', h('input', { type: 'number', min: 1, max: 30, value: b.n, style: 'width:56px', onchange: function () { b.n = Math.max(1, Math.min(30, parseInt(this.value, 10) || 1)); twTouch(); twRefresh(); } })), h('button', { class: 'btn alt small', type: 'button', 'aria-label': 'Fjern blokken', onclick: function () { bl.splice(bi, 1); twTouch(); twRefresh(); } }, '×')),
+          h('div', { class: 'small muted' }, fh(blockH(b)) + ' timer'));
+      }),
+      h('button', { class: 'btn soft small', type: 'button', onclick: function () { var o = ((S.org && S.org.opening_hours) || {})[d + 1]; bl.push({ id: uuid(), name: bl.length ? 'Blokk ' + (bl.length + 1) : 'Åpent', start: o ? hhmm(o[0]) : '11:00', end: o ? hhmm(o[1]) : '22:00', n: 1 }); twTouch(); twRefresh(); } }, '+ Blokk'));
+  }));
+  var needCard = h('div', { class: 'card stack' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('h3', null, 'Behov: åpning og stenging'), h('b', null, fh(needW) + ' timer i uka')),
+    h('div', { class: 'small muted' }, 'Legg inn blokker med klokkeslett og hvor mange som trengs. Timene i blokkene er det turnusen skal dekke.'),
+    needCols, h('div', { class: 'row' },
+      h('button', { class: 'btn soft small', type: 'button', onclick: function () { t.need = defaultNeed(); twTouch(); twRefresh(); } }, 'Hent fra åpningstidene'),
+      h('button', { class: 'btn soft small', type: 'button', onclick: function () { for (var d = 1; d < 5; d++) t.need[d] = JSON.parse(JSON.stringify(t.need[0])).map(function (b) { b.id = uuid(); return b; }); twTouch(); twRefresh(); } }, 'Kopier mandag til tir–fre'),
+      h('button', { class: 'btn soft small', type: 'button', onclick: function () { t.need[6] = JSON.parse(JSON.stringify(t.need[5])).map(function (b) { b.id = uuid(); return b; }); twTouch(); twRefresh(); } }, 'Kopier lørdag til søndag')));
+  // linjer
+  var lineCard = h('div', { class: 'card stack' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('h3', null, 'Linjer'), h('button', { class: 'btn small', type: 'button', onclick: function () { t.lines.push({ id: uuid(), name: 'Linje ' + (t.lines.length + 1), pct: 100, norm: null, weeks: Array.apply(null, Array(rot)).map(function () { return [null, null, null, null, null, null, null]; }) }); twTouch(); twRefresh(); } }, '+ Linje')),
+    h('div', { class: 'small muted' }, 'En linje er én stilling i rotasjonen. Normen er 35,5 timer i uka når linjen har lørdag eller søndag, og 37,5 timer når den bare har ukedager. Den kan endres per linje, og regnes av stillingsprosenten.'),
+    h('div', { class: 'stack', style: 'gap:10px' }, t.lines.map(function (l, li) {
+      var avg = lineAvg(l), tg = lineTarget(l), pp = pctOf(avg, tg), rest = lineRest(l);
+      return h('div', { class: 'linebox' }, h('div', { class: 'row', style: 'gap:8px' },
+        h('input', { type: 'text', value: l.name, maxlength: 30, 'aria-label': 'Navn på linjen', class: 'tin', style: 'font-weight:700;width:130px', oninput: function () { l.name = this.value; twTouch(); } }),
+        h('label', { class: 'small row', style: 'gap:4px' }, 'Stilling', h('select', { 'aria-label': 'Stillingsprosent', onchange: function () { l.pct = +this.value; twTouch(); twRefresh(); } }, [100, 90, 80, 75, 60, 50, 40, 25, 20].map(function (x) { return h('option', { value: x, selected: x === (l.pct || 100) }, x + ' %'); }))),
+        h('label', { class: 'small row', style: 'gap:4px' }, 'Norm', h('select', { 'aria-label': 'Ukentlig norm', onchange: function () { l.norm = this.value === '' ? null : +this.value; twTouch(); twRefresh(); } }, [h('option', { value: '' }, 'Auto: ' + fh(lineNormBase(Object.assign({}, l, { norm: null }))) + ' t')].concat(NORMS.map(function (n) { return h('option', { value: n[0], selected: l.norm === n[0] }, n[1]); })))),
+        t.lines.length > 1 ? h('button', { class: 'btn alt small', type: 'button', 'aria-label': 'Fjern ' + l.name, onclick: function () { t.lines.splice(li, 1); twTouch(); twRefresh(); } }, 'Fjern') : null),
+        h('div', { class: 'row', style: 'gap:10px;flex-wrap:nowrap;margin-top:6px' }, h('div', { class: 'grow' }, bar(pp, avg > tg + 0.05 ? 'var(--amber)' : null)), h('div', { class: 'small', style: 'font-weight:700;white-space:nowrap' }, fh(avg) + ' av ' + fh(tg) + ' t i snitt')),
+        avg > tg + 0.05 ? h('div', { class: 'small', style: 'color:var(--amber);font-weight:600' }, 'Over normen med ' + fh(avg - tg) + ' timer i uka.') : avg < tg - 0.05 ? h('div', { class: 'small muted' }, 'Mangler ' + fh(tg - avg) + ' timer i uka for full stilling.') : h('div', { class: 'small', style: 'color:var(--green);font-weight:600' }, 'Treffer normen.'),
+        rest ? h('div', { class: 'small', style: 'color:var(--red);font-weight:600' }, rest + (rest === 1 ? ' hvile' : ' hviler') + ' under 11 timer mellom vakter.') : null);
+    })));
+  // ukegrid
+  var weeksEl = h('div', { class: 'stack' }, Array.apply(null, Array(rot)).map(function (_, w) {
+    var wp = tPlanWeek(t, w), wpp = pctOf(wp, needW);
+    return h('div', { class: 'card stack', style: 'gap:8px' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('h3', null, 'Uke ' + (w + 1)), h('span', { class: 'small', style: 'font-weight:700;color:' + fillColor(wpp) }, fh(wp) + ' av ' + fh(needW) + ' t · ' + (needW ? wpp + ' %' : '–'))), bar(wpp),
+      h('div', { style: 'overflow-x:auto' }, h('table', { class: 'grid tgrid' }, h('thead', null, h('tr', null, h('th', { class: 'nm' }, 'Linje'), WD.map(function (dn, d) {
+        var np = tNeedDay(t, d), pl = tPlan(t, w, d), dp = pctOf(pl, np);
+        return h('th', null, h('div', { class: 'd' }, dn), h('div', { class: 'small', style: 'font-weight:700;color:' + (np ? fillColor(dp) : 'var(--muted)') }, np ? fh(pl) + ' / ' + fh(np) + ' t' : (pl ? fh(pl) + ' t' : 'Stengt')));
+      }))), h('tbody', null, t.lines.map(function (l, li) {
+        return h('tr', null, h('td', { class: 'nm' }, l.name, h('small', null, (l.pct || 100) + ' %')), WD.map(function (dn, d) {
+          var td = h('td', null, h('div', { class: 'tcell', 'data-w': w, 'data-l': li, 'data-d': d }, l.weeks[w][d] ? twChip(l.weeks[w][d], { w: w, l: li, d: d }) : h('button', { class: 'addc tadd', type: 'button', 'aria-label': 'Velg vakt ' + l.name + ' ' + WDL[d] + ' uke ' + (w + 1), onclick: function () { twPick({ w: w, l: li, d: d }); } }, '+')));
+          return td;
+        }));
+      })))));
+  }));
+  var pal = h('div', { class: 'twpal' }, h('div', { class: 'row', style: 'gap:8px;flex-wrap:nowrap;overflow-x:auto;align-items:stretch' }, h('div', { class: 'small', style: 'font-weight:700;white-space:nowrap;align-self:center' }, 'Dra en vakt til en dag:'),
+    S.codes.map(function (c) { return h('div', { class: 'palitem' }, twChip(c.id, null)); }), h('button', { class: 'btn soft small', type: 'button', onclick: function () { codeDlg(null); } }, '+ Kode')),
+    h('div', { id: 'twTrash', class: 'trash' }, 'Slipp her for å fjerne en vakt'));
+  add(root, h('div', { class: 'stack' }, head, needCard, lineCard, weeksEl, pal));
+}
+function confirm2() { return window.confirm('Du har endringer som ikke er lagret. Forlate turnusen likevel?'); }
+
+/* rull ut: lag vakter fra turnusen, med helligdager som kan stenges */
+function rolloutDlg(t0) {
+  var t = tv2(t0); if (!t.lines.some(function (l) { return l.weeks.some(function (w) { return w.some(function (c) { return c; }); }); })) { toast('Sett opp noen vakter i turnusen først'); return; }
+  var rot = tRot(t), start = h('input', { type: 'date', value: addDays(mondayOf(S.week), 7) }), cnt = h('input', { type: 'number', min: 1, max: 52, value: Math.max(rot, 4), style: 'width:80px' }), out = h('div'), hol = h('div', { class: 'stack', style: 'gap:6px' }), sum = h('div', { class: 'small', style: 'font-weight:600' });
+  var whoS = [], offS = [], closed = {}, BIG = { 'Første nyttårsdag': 1, 'Første påskedag': 1, 'Første pinsedag': 1, 'Første juledag': 1 }, seen = {};
+  var linesEl = h('div', { class: 'stack', style: 'gap:8px' }, t.lines.map(function (l, li) {
+    var who = h('select', { 'aria-label': 'Ansatt på ' + l.name, onchange: calc }, [h('option', { value: '' }, 'Åpne vakter')].concat(S.staff.map(function (p) { return h('option', { value: p.id }, p.name); }))), off = h('select', { 'aria-label': 'Starter i uke', onchange: calc }, Array.apply(null, Array(rot)).map(function (_, i) { return h('option', { value: i }, 'Starter i uke ' + (i + 1)); }));
+    whoS.push(who); offS.push(off);
+    return h('div', { class: 'row', style: 'gap:8px;flex-wrap:nowrap' }, h('b', { style: 'min-width:70px' }, l.name), who, rot > 1 ? off : null);
+  }));
+  function span0() { var p0 = mondayOf(start.value || S.week), n = Math.max(1, Math.min(52, parseInt(cnt.value, 10) || 1)); return { p0: p0, n: n, end: addDays(p0, n * 7 - 1) }; }
+  function drawHol() {
+    var s = span0(), found = [];
+    for (var d = s.p0; d <= s.end; d = addDays(d, 1)) { var nm = holName(d); if (nm) found.push([d, nm]); }
+    found.forEach(function (x) { if (seen[x[0]] === undefined) { seen[x[0]] = 1; closed[x[0]] = !!BIG[x[1]]; } });
+    clear(hol);
+    if (!found.length) { hol.appendChild(h('div', { class: 'small muted' }, 'Ingen helligdager i perioden.')); return; }
+    found.forEach(function (x) {
+      var sw = h('button', { type: 'button', class: 'sw', role: 'switch', 'aria-checked': closed[x[0]] ? 'true' : 'false', 'aria-label': 'Stengt ' + x[1], onclick: function () { closed[x[0]] = !closed[x[0]]; sw.setAttribute('aria-checked', closed[x[0]] ? 'true' : 'false'); lab.textContent = closed[x[0]] ? 'Stengt' : 'Åpent'; calc(); } }), lab = h('span', { class: 'small', style: 'font-weight:700;min-width:46px' }, closed[x[0]] ? 'Stengt' : 'Åpent');
+      hol.appendChild(h('div', { class: 'row', style: 'gap:10px;flex-wrap:nowrap' }, sw, lab, h('div', null, h('b', null, x[1]), h('span', { class: 'small muted' }, ' · ' + fmtDate(x[0])))));
+    });
+  }
+  function plan() {
+    var s = span0(), res = [], skip = { closed: 0, dup: 0, abs: 0 };
+    for (var w = 0; w < s.n; w++) t.lines.forEach(function (l, li) {
+      var pat = l.weeks[(w + (+offS[li].value || 0)) % rot], uid = whoS[li].value || null;
+      for (var d = 0; d < 7; d++) {
+        var c = pat[d] && codeBy(pat[d]); if (!c) continue; var date = addDays(s.p0, w * 7 + d);
+        if (closed[date]) { skip.closed++; continue; }
+        if (uid && S.shifts.some(function (x) { return x.date === date && x.user_id === uid; })) { skip.dup++; continue; }
+        if (uid && absOn(uid, date)) { skip.abs++; continue; }
+        res.push({ date: date, c: c, uid: uid });
+      }
+    });
+    return { res: res, skip: skip };
+  }
+  function calc() { drawHolIfNeeded(); var p = plan(); sum.textContent = p.res.length + ' vakter lages som utkast' + (p.skip.closed ? ' · ' + p.skip.closed + ' hoppes over på stengte dager' : '') + (p.skip.dup ? ' · ' + p.skip.dup + ' finnes fra før' : '') + (p.skip.abs ? ' · ' + p.skip.abs + ' under fravær' : '') + '.'; }
+  var lastKey = ''; function drawHolIfNeeded() { var s = span0(), k = s.p0 + '|' + s.n; if (k !== lastKey) { lastKey = k; drawHol(); } }
+  start.addEventListener('change', calc); cnt.addEventListener('change', calc);
+  openDlg([h('h2', null, 'Rull ut «' + t.name + '»'), h('div', { class: 'row', style: 'gap:12px' }, h('label', { class: 'f grow' }, 'Første uke (velg en dato i uka)', start), h('label', { class: 'f' }, 'Antall uker', cnt)),
+    h('div', { style: 'font-weight:700' }, 'Hvem tar hver linje'), linesEl, h('div', { style: 'font-weight:700' }, 'Helligdager i perioden'), h('div', { class: 'small muted' }, 'Slå på «Stengt» for dager dere holder stengt. Da lages det ingen vakter den dagen.'), hol, sum, out,
+    h('div', { class: 'row' }, h('button', { class: 'btn alt', type: 'button', onclick: closeDlg }, 'Avbryt'), h('button', { class: 'btn grow', type: 'button', onclick: async function () {
+      var p = plan(), made = 0; if (!p.res.length) { out.className = 'err'; out.textContent = 'Ingen vakter å lage.'; return; }
+      for (var i = 0; i < p.res.length; i++) { var x = p.res[i], n = { id: uuid(), date: x.date, user_id: x.uid, start_time: x.c.start_time, end_time: x.c.end_time, break_min: x.c.break_min, role: x.c.role, note: '', status: 'utkast' }; if (!(await dbSave('vakt_shifts', withOrg(Object.assign({}, n))))) return; S.shifts.push(n); made++; }
+      saveDemo(); S.week = span0().p0; S.tab = 'plan'; S.tw = null; closeDlg(); render(); toast(made + ' vakter laget som utkast');
+    } }, 'Rull ut'))]);
+  calc();
 }
 function codeDlg(c) {
   var n = c || { id: uuid(), name: '', start_time: '10:00', end_time: '18:00', break_min: 30, role: 'Kjøkken' };
@@ -726,47 +963,6 @@ function codeDlg(c) {
         if (!(await dbSave('vakt_codes', withOrg({ id: n.id, name: n.name, start_time: n.start_time, end_time: n.end_time, break_min: n.break_min, role: n.role })))) return;
         if (!c) S.codes.push(n); saveDemo(); closeDlg(); render();
       } }, 'Lagre'))]);
-}
-function turnusDlg(t) {
-  var n = t ? JSON.parse(JSON.stringify(t)) : { id: uuid(), name: '', weeks: [[null, null, null, null, null, null, null]] }, nm = h('input', { type: 'text', value: n.name, maxlength: 60, placeholder: 'For eksempel Helgerotasjon' }), box = h('div', { class: 'stack', style: 'gap:10px' }), out = h('div');
-  function draw() {
-    clear(box);
-    n.weeks.forEach(function (w, wi) {
-      box.appendChild(h('div', { class: 'card stack', style: 'gap:8px;padding:12px' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, 'Uke ' + (wi + 1)), n.weeks.length > 1 ? h('button', { class: 'btn alt small', type: 'button', onclick: function () { n.weeks.splice(wi, 1); draw(); } }, 'Fjern uke') : null),
-        h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px' }, WD.map(function (d, di) {
-          return h('label', { class: 'f small' }, d, h('select', { onchange: function (e) { n.weeks[wi][di] = e.target.value || null; } }, h('option', { value: '' }, 'Fri'), S.codes.map(function (c) { return h('option', { value: c.id, selected: c.id === w[di] }, c.name); })));
-        }))));
-    });
-    box.appendChild(h('button', { class: 'btn soft small', type: 'button', onclick: function () { n.weeks.push([null, null, null, null, null, null, null]); draw(); } }, 'Legg til uke'));
-  }
-  draw();
-  openDlg([h('h2', null, t ? 'Endre turnus' : 'Ny turnus'), h('label', { class: 'f' }, 'Navn', nm), box, out, h('div', { class: 'row' }, h('button', { class: 'btn alt', type: 'button', onclick: closeDlg }, 'Avbryt'),
-    t ? h('button', { class: 'btn danger', type: 'button', onclick: async function () { S.turnus = S.turnus.filter(function (x) { return x.id !== t.id; }); await saveSettings(); closeDlg(); render(); } }, 'Slett') : null,
-    h('button', { class: 'btn grow', type: 'button', onclick: async function () {
-      if (nm.value.trim().length < 2) { out.className = 'err'; out.textContent = 'Gi turnusen et navn.'; return; }
-      n.name = nm.value.trim(); if (t) S.turnus = S.turnus.map(function (x) { return x.id === t.id ? n : x; }); else S.turnus.push(n);
-      await saveSettings(); closeDlg(); render(); toast('Turnusen er lagret');
-    } }, 'Lagre'))]);
-}
-function applyTurnusDlg(t0) {
-  if (!S.turnus.length) { toast('Lag en turnus først, under fanen Turnus'); return; }
-  var tsel = h('select', null, S.turnus.map(function (x) { return h('option', { value: x.id, selected: t0 && x.id === t0.id }, x.name); })), who = h('select', null, S.staff.map(function (p) { return h('option', { value: p.id }, p.name); })),
-    start = h('input', { type: 'date', value: S.week }), cnt = h('input', { type: 'number', min: 1, max: 12, value: 4 }), out = h('div');
-  openDlg([h('h2', null, 'Bruk turnus'), h('label', { class: 'f' }, 'Turnus', tsel), h('label', { class: 'f' }, 'Ansatt', who), h('label', { class: 'f' }, 'Første uke (velg en dato i uka)', start), h('label', { class: 'f' }, 'Antall uker', cnt), out,
-    h('div', { class: 'small muted' }, 'Vaktene lages som utkast. Eksisterende vakter for samme ansatt på samme dag beholdes.'),
-    h('div', { class: 'row' }, h('button', { class: 'btn alt', type: 'button', onclick: closeDlg }, 'Avbryt'), h('button', { class: 'btn grow', type: 'button', onclick: async function () {
-      var t = S.turnus.filter(function (x) { return x.id === tsel.value; })[0], p0 = mondayOf(start.value || S.week), made = 0, nweeks = Math.max(1, Math.min(12, parseInt(cnt.value, 10) || 1));
-      for (var w = 0; w < nweeks; w++) {
-        var pat = t.weeks[w % t.weeks.length];
-        for (var d = 0; d < 7; d++) {
-          var c = pat[d] && codeBy(pat[d]); if (!c) continue; var date = addDays(p0, w * 7 + d);
-          if (S.shifts.some(function (x) { return x.date === date && x.user_id === who.value; })) continue;
-          var n = { id: uuid(), date: date, user_id: who.value, start_time: c.start_time, end_time: c.end_time, break_min: c.break_min, role: c.role, note: '', status: 'utkast' };
-          if (!(await dbSave('vakt_shifts', withOrg(Object.assign({}, n))))) return; S.shifts.push(n); made++;
-        }
-      }
-      saveDemo(); S.week = p0; S.tab = 'plan'; closeDlg(); render(); toast(made + ' vakter laget som utkast');
-    } }, 'Lag vakter'))]);
 }
 
 /* ---------- ansatte ---------- */
