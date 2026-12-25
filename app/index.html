@@ -102,7 +102,7 @@ iframe.mod{position:fixed;left:0;right:0;bottom:0;width:100%;border:0;background
 @media (max-width:560px){.nav button{font-size:18px;padding:12px 9px 8px}.top .right .hide-s{display:none}}
 </style></head>
 <body>
-<div class="demo" id="demoBar" hidden><div class="wrap row" style="justify-content:space-between"><span>Demo med oppdiktede tall. Ingenting lagres på nett.</span><button class="btn small alt" type="button" id="demoOut" style="min-height:30px;padding:2px 10px">Avslutt demo</button></div></div>
+<div class="demo" id="demoBar" hidden><div class="wrap row" style="justify-content:space-between"><span>Demo med oppdiktede tall. Ingenting lagres på nett.</span><label class="row" style="gap:6px;font-size:13px">Vis som <select id="demoRole" aria-label="Vis som rolle" style="min-height:30px;padding:2px 6px;width:auto"><option value="eier">Eier</option><option value="leder">Leder</option><option value="skiftleder">Skiftleder</option><option value="ansatt">Ansatt</option></select></label><button class="btn small alt" type="button" id="demoOut" style="min-height:30px;padding:2px 10px">Avslutt demo</button></div></div>
 <header class="top" id="top"><div class="wrap">
   <div class="brandbox"><span class="logo"><svg viewBox="0 0 120 120" aria-hidden="true"><rect x="0" y="0" width="36" height="36" rx="4" fill="#F2B544"/><rect x="42" y="0" width="36" height="36" rx="4" fill="#C25A2E"/><rect x="84" y="0" width="36" height="36" rx="4" fill="#C25A2E"/><rect x="0" y="42" width="36" height="36" rx="4" fill="#66794D"/><rect x="42" y="42" width="36" height="36" rx="4" fill="#F2B544"/><rect x="84" y="42" width="36" height="36" rx="4" fill="#C25A2E"/><rect x="0" y="84" width="36" height="36" rx="4" fill="#66794D"/><rect x="42" y="84" width="36" height="36" rx="4" fill="#66794D"/><rect x="84" y="84" width="36" height="36" rx="4" fill="#F2B544"/></svg></span><button class="wordmark" type="button" id="home" aria-label="Spisbart, gå til Drift">Spisbart</button></div>
   <nav class="nav" id="nav" aria-label="Moduler"></nav>
@@ -166,7 +166,13 @@ var COMBOS = [
 ];
 var S = { mode: null, org: null, me: null, mods: { husk: true, vakt: false, automat: false }, tab: 'styr', day: null, notes: [], data: {}, frames: {} };
 function modOn(k) { return !!S.mods[k]; }
-function isLeder() { return S.me && S.me.role === 'leder'; }
+function isLeder() { return !!S.me && (S.me.role === 'leder' || S.me.role === 'eier'); }
+function isEier() { return !!S.me && S.me.role === 'eier'; }
+function isSkift() { return !!S.me && S.me.role === 'skiftleder'; }
+var ROLES = [['eier', 'Eier'], ['leder', 'Leder'], ['skiftleder', 'Skiftleder'], ['ansatt', 'Ansatt']];
+function roleName(r) { var x = ROLES.filter(function (q) { return q[0] === r; })[0]; return x ? x[1] : 'Ansatt'; }
+function visible(k) { return modOn(k) && (k !== 'automat' || isLeder()); }
+function seesDrift() { return isLeder() || isSkift(); }
 function modByKey(k) { return MODS.filter(function (m) { return m.k === k; })[0]; }
 function storedMods(m) { m = m || {}; return { husk: m.husk !== false, vakt: m.vakt === true, automat: m.automat === true }; }
 
@@ -185,7 +191,7 @@ function demoNotes() {
 }
 function startDemo() {
   var saved = lsGet('app-demo-v1', null);
-  S.mode = 'demo'; S.org = { id: 'demo', name: 'Kafedemo' }; S.me = { id: 'u1', role: 'leder', name: 'Kari Nordby' };
+  S.mode = 'demo'; S.org = { id: 'demo', name: 'Kafedemo' }; S.me = { id: 'u1', role: 'eier', name: 'Kari Nordby' }; $('#demoRole').value = 'eier';
   S.mods = saved && saved.mods ? saved.mods : { husk: true, vakt: true, automat: true };
   S.notes = saved && saved.notes ? saved.notes : demoNotes();
   S.day = ymd(new Date()); $('#demoBar').hidden = false; loadData().then(render);
@@ -210,8 +216,8 @@ async function loadData() {
     S.data = data; return;
   }
   S.dataError = null; S.notes = [];
-  var a = await sb.from('drift_dag').select('*').eq('org_id', S.org.id).gte('date', from).lte('date', t);
-  if (a.error) { S.dataError = a.error.message; } else (a.data || []).forEach(function (r) { data[r.date] = r; });
+  var a = isLeder() ? await sb.from('drift_dag').select('*').eq('org_id', S.org.id).gte('date', from).lte('date', t) : isSkift() ? await sb.rpc('drift_dag_uten_lonn', { p_org: S.org.id, p_from: from }) : { data: [] };
+  if (a.error) { S.dataError = a.error.message; } else (a.data || []).forEach(function (r) { if (r.date <= t) data[r.date] = r; });
   var n = await sb.from('drift_notat').select('*').eq('org_id', S.org.id).gte('date', from);
   if (!n.error) S.notes = n.data || [];
   S.data = data;
@@ -222,7 +228,7 @@ function dayMetrics(r) {
   if (!r) return null;
   var m = {}, on = modOn;
   if (on('automat') && r.omsetning != null) { m.oms = r.omsetning; m.vk = r.varekost != null && r.omsetning ? r.varekost / r.omsetning * 100 : null; }
-  if (on('vakt') && r.lonn_planlagt != null) { m.lonn = r.lonn_faktisk != null ? r.lonn_faktisk : r.lonn_planlagt; m.timer = r.timer_faktisk != null ? r.timer_faktisk : r.timer_planlagt; }
+  if (on('vakt') && isLeder() && r.lonn_planlagt != null) { m.lonn = r.lonn_faktisk != null ? r.lonn_faktisk : r.lonn_planlagt; m.timer = r.timer_faktisk != null ? r.timer_faktisk : r.timer_planlagt; }
   if (on('vakt') && on('automat') && m.oms && m.lonn != null) m.lpct = m.lonn / m.oms * 100;
   if (on('husk') && r.rutiner_planlagt != null) { m.rp = r.rutiner_planlagt; m.ru = r.rutiner_utfort; m.avvik = r.avvik_apne || 0; m.temp = r.temp_utenfor || 0; }
   return m;
@@ -234,7 +240,7 @@ function gaugeHtml(p, target) {
   return '<svg viewBox="0 0 200 124" role="img" aria-label="Lønn av omsetning ' + Math.round(p * 10) / 10 + ' prosent, mål ' + target + ' prosent" width="100%" style="max-width:260px"><path d="M18 100A82 82 0 0 1 182 100" fill="none" stroke="var(--line)" stroke-width="16" stroke-linecap="round"/><path d="M18 100A82 82 0 0 1 182 100" fill="none" stroke="' + lcolor(p) + '" stroke-width="16" stroke-linecap="round" stroke-dasharray="' + (len * frac).toFixed(1) + ' ' + len.toFixed(1) + '"/><line x1="' + tx1.toFixed(1) + '" y1="' + ty1.toFixed(1) + '" x2="' + tx2.toFixed(1) + '" y2="' + ty2.toFixed(1) + '" stroke="var(--fg)" stroke-width="3"/><text x="100" y="92" text-anchor="middle" font-family="Barlow Condensed,Arial Narrow,sans-serif" font-weight="800" font-size="38" fill="var(--fg)">' + (Math.round(p * 10) / 10 + '').replace('.', ',') + ' %</text><text x="100" y="114" text-anchor="middle" font-size="12" fill="var(--muted)">lønn av omsetning, mål ' + target + ' %</text></svg>';
 }
 function tile(color, k, v, s) { return h('div', { class: 'tile', style: '--tc:' + color }, h('div', { class: 'k' }, k), h('div', { class: 'v' }, v), s ? h('div', { class: 's' }, s) : null); }
-function ghost(text, mod) { return h('div', { class: 'tile ghost' }, h('div', { class: 'k' }, 'Slått av'), h('div', { class: 's', style: 'margin:4px 0 8px;font-size:15px;color:var(--fg)' }, text), isLeder() ? h('button', { class: 'btn small soft', type: 'button', onclick: modulesDlg }, 'Slå på ' + mod) : null); }
+function ghost(text, mod) { return h('div', { class: 'tile ghost' }, h('div', { class: 'k' }, 'Slått av'), h('div', { class: 's', style: 'margin:4px 0 8px;font-size:15px;color:var(--fg)' }, text), isEier() ? h('button', { class: 'btn small soft', type: 'button', onclick: modulesDlg }, 'Slå på ' + mod) : null); }
 function viewStyr(root) {
   var t = ymd(new Date()), days = []; for (var i = 0; i < 14; i++) days.push(addDays(t, i - 13));
   var sel = S.day || t, r = S.data[sel], m = dayMetrics(r), leder = isLeder();
@@ -369,6 +375,36 @@ async function delNote(n) {
   S.notes = S.notes.filter(function (x) { return x.id !== n.id; }); saveDemo(); render();
 }
 
+/* ---------- roller ---------- */
+function rolesDlg() {
+  var list = h('div', { class: 'stack', style: 'gap:8px' }), out = h('div', { role: 'status' });
+  function say(t) { out.className = t ? 'err' : ''; out.textContent = t || ''; }
+  var info = h('div', { class: 'card stack', style: 'gap:6px' }, h('b', null, 'Hva rollene ser'),
+    [['Eier', 'Alt, også lønn, moduler og abonnement.'], ['Leder', 'Alt i driften, også lønn og frister. Ikke moduler og abonnement.'], ['Skiftleder', 'Dagens drift uten lønn. Kvitterer, følger opp avvik og godkjenner vaktbytter.'], ['Ansatt', 'Egne rutiner, egne vakter og egne timer.']].map(function (x) { return h('div', { class: 'small' }, h('b', null, x[0] + ': '), x[1]); }));
+  openDlg([h('h2', null, 'Roller'), info, list, out, h('p', { class: 'small muted' }, 'Nye ansatte og pinkoder legges inn i Husk, under «Ansatte».'), h('button', { class: 'btn alt', type: 'button', onclick: closeDlg }, 'Lukk')]);
+  async function draw() {
+    clear(list); say('');
+    var rows;
+    if (S.mode === 'demo') rows = [{ user_id: 'u1', display_name: 'Kari Nordby', role: S.me.role }, { user_id: 'u3', display_name: 'Emil Dahl', role: 'skiftleder' }, { user_id: 'u4', display_name: 'Mia Strand', role: 'ansatt' }];
+    else { var r = await sb.from('members').select('user_id,role,display_name').eq('org_id', S.org.id); if (r.error) { say(r.error.message); return; } rows = r.data || []; }
+    rows.sort(function (a, b) { return ROLES.map(function (q) { return q[0]; }).indexOf(a.role) - ROLES.map(function (q) { return q[0]; }).indexOf(b.role) || String(a.display_name || '').localeCompare(String(b.display_name || ''), 'nb'); });
+    rows.forEach(function (m) {
+      var mine = S.mode === 'demo' ? m.user_id !== 'u1' : m.user_id === S.me.id, can = !mine && (isEier() || m.role === 'skiftleder' || m.role === 'ansatt');
+      var opts = isEier() ? ROLES : ROLES.filter(function (q) { return q[0] === 'skiftleder' || q[0] === 'ansatt'; });
+      var ctl;
+      if (can) {
+        ctl = h('select', { 'aria-label': 'Rolle for ' + (m.display_name || 'bruker') }, opts.map(function (q) { return h('option', { value: q[0] }, q[1]); })); ctl.value = m.role;
+        ctl.addEventListener('change', async function () {
+          if (S.mode === 'live') { var e = await sb.from('members').update({ role: ctl.value }).eq('org_id', S.org.id).eq('user_id', m.user_id); if (e.error) { say(e.error.message); ctl.value = m.role; return; } }
+          m.role = ctl.value; toast('Rollen er endret');
+        });
+      } else ctl = h('span', { class: 'small muted' }, roleName(m.role) + (mine ? ' (deg)' : ''));
+      list.appendChild(h('div', { class: 'row', style: 'justify-content:space-between;gap:8px' }, h('span', { style: 'font-weight:600' }, m.display_name || 'Uten navn'), ctl));
+    });
+  }
+  draw();
+}
+
 /* ---------- moduldialog ---------- */
 function modulesDlg() {
   var draft = Object.assign({}, S.mods), list = h('div', { class: 'stack', style: 'gap:10px' }), preview = h('div');
@@ -394,23 +430,25 @@ function modulesDlg() {
 /* ---------- skall ---------- */
 function go(tab) { S.tab = tab; render(); }
 function frameFor(k) {
-  if (!S.frames[k]) { var mo = modByKey(k), f = h('iframe', { class: 'mod', title: mo.name, src: S.mode === 'demo' ? mo.demo : mo.live, hidden: true }); $('#mods').appendChild(f); S.frames[k] = f; }
+  if (!S.frames[k]) { var mo = modByKey(k), f = h('iframe', { class: 'mod', title: mo.name, src: S.mode === 'demo' ? mo.demo + (k === 'vakt' ? '&som=' + ({ skiftleder: 'skift', ansatt: 'ansatt' }[S.me.role] || 'leder') : '') : mo.live, hidden: true }); $('#mods').appendChild(f); S.frames[k] = f; }
   return S.frames[k];
 }
 function layoutFrames() {
   var hh = $('#top').getBoundingClientRect().height + ($('#demoBar').hidden ? 0 : $('#demoBar').getBoundingClientRect().height);
-  Object.keys(S.frames).forEach(function (k) { var f = S.frames[k]; var tp = Math.max(0, Math.round($('#top').getBoundingClientRect().bottom)); f.style.top = tp + 'px'; f.style.height = Math.max(200, window.innerHeight - tp) + 'px'; f.hidden = !(S.tab === k && modOn(k)); });
+  Object.keys(S.frames).forEach(function (k) { var f = S.frames[k]; var tp = Math.max(0, Math.round($('#top').getBoundingClientRect().bottom)); f.style.top = tp + 'px'; f.style.height = Math.max(200, window.innerHeight - tp) + 'px'; f.hidden = !(S.tab === k && visible(k)); });
 }
 function render() {
   var nav = clear($('#nav')), right = clear($('#right')), root = clear($('#app'));
   if (!S.mode) { nav.hidden = true; viewWelcome(root); layoutFrames(); return; }
   nav.hidden = false;
-  var items = (isLeder() ? [{ k: 'styr', name: 'Drift', color: 'var(--c-styr)' }] : []).concat(MODS.filter(function (m) { return modOn(m.k); }));
-  if (!isLeder() && S.tab === 'styr') { var fm = MODS.filter(function (m) { return modOn(m.k); })[0]; if (fm) S.tab = fm.k; }
+  var items = (seesDrift() ? [{ k: 'styr', name: 'Drift', color: 'var(--c-styr)' }] : []).concat(MODS.filter(function (m) { return visible(m.k); }));
+  if (!seesDrift() && S.tab === 'styr') { var fm = MODS.filter(function (m) { return visible(m.k); })[0]; if (fm) S.tab = fm.k; }
   items.forEach(function (it) { nav.appendChild(h('button', { type: 'button', 'aria-current': S.tab === it.k ? 'page' : null, style: S.tab === it.k ? 'border-bottom-color:' + it.color : '', onclick: function () { go(it.k); } }, h('i', { class: 'sq', style: 'background:' + it.color }), it.name)); });
-  if (isLeder()) right.appendChild(h('button', { class: 'btn soft small', type: 'button', onclick: modulesDlg }, 'Moduler'));
+  if (isLeder()) right.appendChild(h('button', { class: 'btn soft small', type: 'button', onclick: rolesDlg }, 'Roller'));
+  if (isEier()) right.appendChild(h('button', { class: 'btn soft small', type: 'button', onclick: modulesDlg }, 'Moduler'));
+  right.appendChild(h('span', { class: 'small muted', style: 'align-self:center' }, S.me ? roleName(S.me.role) : ''));
   if (S.mode === 'live') right.appendChild(h('button', { class: 'btn alt small', type: 'button', onclick: logout }, 'Logg ut'));
-  if (S.tab === 'styr' || !modOn(S.tab)) { S.tab = 'styr'; $('#app').hidden = false; if (isLeder()) viewStyr(root); else add(root, h('p', { class: 'muted', style: 'margin:24px' }, 'Ingen moduler er slått på for deg ennå. Be lederen slå på Husk.')); }
+  if (S.tab === 'styr' || !visible(S.tab)) { S.tab = 'styr'; $('#app').hidden = false; if (seesDrift()) viewStyr(root); else add(root, h('p', { class: 'muted', style: 'margin:24px' }, 'Ingen moduler er slått på for deg ennå. Be lederen slå på Husk.')); }
   else { $('#app').hidden = true; frameFor(S.tab); }
   layoutFrames();
 }
@@ -517,7 +555,8 @@ function viewNoOrg(root) {
   add(root, h('div', { class: 'stack', style: 'max-width:720px;margin:24px auto' }, h('h1', null, 'Opprett virksomheten din'), h('p', { class: 'muted' }, 'Du er logget inn, men har ingen virksomhet ennå. Fyll ut under, og trykk så «Fortsett».'), fr,
     h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', onclick: async function () { if (await startLive()) { AUTH.noOrg = false; render(); } else toast('Virksomheten er ikke opprettet ennå'); } }, 'Fortsett'), h('button', { class: 'btn alt', type: 'button', onclick: logout }, 'Logg ut'))));
 }
-$('#home').addEventListener('click', function () { if (S.mode) go(isLeder() ? 'styr' : S.tab); });
+$('#home').addEventListener('click', function () { if (S.mode) go(seesDrift() ? 'styr' : S.tab); });
+$('#demoRole').addEventListener('change', function () { if (S.mode !== 'demo') return; S.me.role = this.value; S.frames = {}; clear($('#mods')); if (!seesDrift() || S.tab === 'automat') S.tab = 'styr'; render(); });
 $('#demoOut').addEventListener('click', function () { S.mode = null; S.frames = {}; clear($('#mods')); $('#demoBar').hidden = true; render(); });
 window.addEventListener('resize', layoutFrames);
 (async function init() {

@@ -23,7 +23,17 @@ async function requireLeader(req: Request, org: unknown): Promise<string | null>
   const { data: u } = await admin.auth.getUser(token);
   if (!u || !u.user) return null;
   const { data: m } = await admin.from("members").select("role").eq("org_id", org).eq("user_id", u.user.id).maybeSingle();
-  return m && m.role === "leder" ? org : null;
+  if (!m || (m.role !== "leder" && m.role !== "eier")) return null;
+  (req as unknown as { callerRole?: string; callerId?: string }).callerRole = m.role;
+  (req as unknown as { callerId?: string }).callerId = u.user.id;
+  return org;
+}
+// Leder kan bare styre pinkode for skiftleder og ansatte (og seg selv). Eier kan styre alle.
+async function canManage(req: Request, org: string, target: string): Promise<boolean> {
+  const r = req as unknown as { callerRole?: string; callerId?: string };
+  if (r.callerRole === "eier" || r.callerId === target) return true;
+  const { data } = await admin.from("members").select("role").eq("org_id", org).eq("user_id", target).maybeSingle();
+  return !!data && data.role !== "eier" && data.role !== "leder";
 }
 // Alle med pinkode (ansatte og ledere) vises ved pinkode-innlogging.
 async function staffList(org: string) {
@@ -85,7 +95,8 @@ Deno.serve(async (req: Request) => {
         const name = typeof b.name === "string" ? b.name.trim() : "";
         if (!name || name.length > 120) return json({ error: "bad_name" }, 400);
         if (typeof b.pin !== "string" || !/^[0-9]{4}$/.test(b.pin)) return json({ error: "bad_pin" }, 400);
-        const role = b.role === "leder" ? "leder" : "ansatt";
+        const callerRole = (req as unknown as { callerRole?: string }).callerRole;
+        const role = b.role === "leder" && callerRole === "eier" ? "leder" : b.role === "skiftleder" ? "skiftleder" : "ansatt";
         const existing = await staffList(org);
         if (existing.length >= 200) return json({ error: "too_many" }, 400);
         if (existing.some((s: { name: string }) => s.name.toLowerCase() === name.toLowerCase())) return json({ error: "duplicate" }, 409);
@@ -107,6 +118,7 @@ Deno.serve(async (req: Request) => {
         if (typeof b.user_id !== "string" || !UUID.test(b.user_id)) return json({ error: "bad_request" }, 400);
         if (typeof b.pin !== "string" || !/^[0-9]{4}$/.test(b.pin)) return json({ error: "bad_pin" }, 400);
         if (!(await isMember(org, b.user_id))) return json({ error: "not_found" }, 404);
+        if (!(await canManage(req, org, b.user_id))) return json({ error: "forbidden" }, 403);
         const { error } = await admin.rpc("staff_set_pin", { p_org: org, p_user: b.user_id, p_pin: b.pin });
         if (error) return json({ error: "server" }, 500);
         return json({ ok: true });
@@ -115,6 +127,7 @@ Deno.serve(async (req: Request) => {
         const org = await requireLeader(req, b.org_id);
         if (!org) return json({ error: "forbidden" }, 403);
         if (typeof b.user_id !== "string" || !UUID.test(b.user_id)) return json({ error: "bad_request" }, 400);
+        if (!(await canManage(req, org, b.user_id))) return json({ error: "forbidden" }, 403);
         await admin.from("staff_pins").delete().eq("org_id", org).eq("user_id", b.user_id);
         return json({ ok: true });
       }
@@ -124,6 +137,7 @@ Deno.serve(async (req: Request) => {
         if (typeof b.user_id !== "string" || !UUID.test(b.user_id)) return json({ error: "bad_request" }, 400);
         const { data: has } = await admin.from("staff_pins").select("user_id").eq("org_id", org).eq("user_id", b.user_id).maybeSingle();
         if (!has) return json({ error: "not_found" }, 404);
+        if (!(await canManage(req, org, b.user_id))) return json({ error: "forbidden" }, 403);
         await admin.from("members").delete().eq("org_id", org).eq("user_id", b.user_id);
         await admin.from("staff_pins").delete().eq("org_id", org).eq("user_id", b.user_id);
         await admin.auth.admin.signOut(b.user_id).catch(() => {});

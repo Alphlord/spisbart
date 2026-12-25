@@ -122,7 +122,7 @@ table.t th{font-size:13px;color:var(--muted)}
 @media print{.top,.tabs,.toast,.demo,.noprint{display:none!important}}
 </style></head>
 <body>
-<div class="demo" id="demoBar" hidden><div class="wrap"><span>Demo med oppdiktede tall. Ingenting lagres på nett.</span><span class="row" style="gap:8px"><span>Vis som:</span><span class="seg" style="background:#fff"><button type="button" id="asLeder">Leder</button><button type="button" id="asAnsatt">Ansatt</button></span></span></div></div>
+<div class="demo" id="demoBar" hidden><div class="wrap"><span>Demo med oppdiktede tall. Ingenting lagres på nett.</span><span class="row" style="gap:8px"><span>Vis som:</span><span class="seg" style="background:#fff"><button type="button" id="asLeder">Leder</button><button type="button" id="asSkift">Skiftleder</button><button type="button" id="asAnsatt">Ansatt</button></span></span></div></div>
 <header class="top"><div class="wrap">
   <div class="brandbox">
     <span class="logo"><svg viewBox="0 0 120 120" aria-hidden="true"><rect x="0" y="0" width="36" height="36" rx="4" fill="#F2B544"/><rect x="42" y="0" width="36" height="36" rx="4" fill="#C25A2E"/><rect x="84" y="0" width="36" height="36" rx="4" fill="#C25A2E"/><rect x="0" y="42" width="36" height="36" rx="4" fill="#66794D"/><rect x="42" y="42" width="36" height="36" rx="4" fill="#F2B544"/><rect x="84" y="42" width="36" height="36" rx="4" fill="#C25A2E"/><rect x="0" y="84" width="36" height="36" rx="4" fill="#66794D"/><rect x="42" y="84" width="36" height="36" rx="4" fill="#66794D"/><rect x="84" y="84" width="36" height="36" rx="4" fill="#F2B544"/></svg></span>
@@ -198,7 +198,9 @@ var ROLES = ['Kjøkken', 'Servering', 'Bar', 'Oppvask', 'Leder'];
 
 /* ---------- tilstand ---------- */
 var S = { mode: null, tab: 'plan', week: mondayOf(today()), org: null, me: null, staff: [], codes: [], shifts: [], avail: [], swaps: [], time: [], turnus: [], settings: { target_pct: 30, markup_pct: 25, week_revenue: 0 } };
-function isLeder() { return S.me && S.me.role === 'leder'; }
+function isLeder() { return !!S.me && (S.me.role === 'leder' || S.me.role === 'eier'); }
+function isSkift() { return !!S.me && S.me.role === 'skiftleder'; }
+function roleName(r) { return { eier: 'Eier', leder: 'Leder', skiftleder: 'Skiftleder' }[r] || 'Ansatt'; }
 function staffBy(id) { for (var i = 0; i < S.staff.length; i++) if (S.staff[i].id === id) return S.staff[i]; return null; }
 function nameOf(id) { var s = staffBy(id); return s ? s.name : 'Åpen vakt'; }
 function codeBy(id) { for (var i = 0; i < S.codes.length; i++) if (S.codes[i].id === id) return S.codes[i]; return null; }
@@ -225,7 +227,7 @@ function withOrg(o) { if (S.mode === 'live') o.org_id = S.org.id; return o; }
 function seedDemo() {
   var ws = mondayOf(today());
   var staff = [
-    ['u1', 'Kari Nordby', 'leder', 'Kjøkken', 280, 37.5], ['u2', 'Ola Berg', 'ansatt', 'Kjøkken', 235, 37.5], ['u3', 'Emil Dahl', 'ansatt', 'Kjøkken', 225, 30],
+    ['u1', 'Kari Nordby', 'leder', 'Kjøkken', 280, 37.5], ['u2', 'Ola Berg', 'ansatt', 'Kjøkken', 235, 37.5], ['u3', 'Emil Dahl', 'skiftleder', 'Kjøkken', 225, 30],
     ['u4', 'Mia Strand', 'ansatt', 'Servering', 215, 25], ['u5', 'Jonas Vik', 'ansatt', 'Servering', 215, 30], ['u6', 'Sara Lund', 'ansatt', 'Bar', 235, 37.5],
     ['u7', 'Ida Moen', 'ansatt', 'Servering', 215, 25], ['u8', 'Noah Aas', 'ansatt', 'Oppvask', 210, 20]
   ].map(function (a) { return { id: a[0], name: a[1], role: a[2], main: a[3], hourly_rate: a[4], weekly_hours: a[5], roles: a[3] === 'Servering' ? ['Servering', 'Bar'] : [a[3]] }; });
@@ -473,7 +475,7 @@ function tallDlg() {
 
 /* ---------- bytte og ledige vakter ---------- */
 function swapBanner() {
-  if (!isLeder()) return null;
+  if (!isLeder() && !isSkift()) return null;
   var open = S.swaps.filter(function (x) { return x.status === 'forespurt'; });
   if (!open.length) return null;
   return h('div', { class: 'card stack', style: 'border-color:var(--amber)' }, h('h3', null, 'Forespørsler (' + open.length + ')'), open.map(function (x) {
@@ -485,6 +487,12 @@ function swapBanner() {
   }));
 }
 async function resolveSwap(x, sh, ok, to) {
+  if (S.mode === 'live' && isSkift()) {
+    var rr = await sb.rpc('vakt_swap_resolve', { p_swap: x.id, p_ok: ok, p_to: x.kind === 'ta' ? null : (to || null) });
+    if (rr.error) { toast('Kunne ikke lagre: ' + rr.error.message); return; }
+    x.status = ok ? 'godkjent' : 'avslatt'; if (ok) sh.user_id = x.kind === 'ta' ? x.user_id : (to || null);
+    render(); toast(ok ? 'Godkjent' : 'Avslått'); return;
+  }
   x.status = ok ? 'godkjent' : 'avslatt';
   if (ok) { sh.user_id = x.kind === 'ta' ? x.user_id : (to || null); if (!(await dbSave('vakt_shifts', withOrg({ id: sh.id, date: sh.date, user_id: sh.user_id, start_time: sh.start_time, end_time: sh.end_time, break_min: sh.break_min, role: sh.role, note: sh.note, status: sh.status })))) return; }
   await dbSave('vakt_swaps', withOrg({ id: x.id, shift_id: x.shift_id, user_id: x.user_id, kind: x.kind, note: x.note, status: x.status, to_user: ok ? sh.user_id : null }));
@@ -640,7 +648,7 @@ function viewStaff(root) {
   var leder = isLeder();
   add(root, h('div', { class: 'stack' }, h('div', { class: 'note' }, 'Ansatte og tilgang styres i ', h('a', { href: '../ikmat/' }, 'FORTGJORT'), '. Alle som er lagt inn der dukker opp her. Her setter du timelønn, kontraktstimer og hvilke roller de kan fylle.'),
     h('div', { class: 'card' }, h('div', { class: 'list' }, S.staff.map(function (p) {
-      return h('div', { class: 'it' }, h('div', null, h('b', null, p.name), h('div', { class: 'small muted' }, (p.role === 'leder' ? 'Leder' : 'Ansatt') + (p.roles && p.roles.length ? ' · ' + p.roles.join(', ') : ''))),
+      return h('div', { class: 'it' }, h('div', null, h('b', null, p.name), h('div', { class: 'small muted' }, roleName(p.role) + (p.roles && p.roles.length ? ' · ' + p.roles.join(', ') : ''))),
         leder ? h('div', { class: 'row' }, h('span', { class: 'small' }, kr(p.hourly_rate || 0) + ' per time · ' + String(p.weekly_hours || 0).replace('.', ',') + ' t per uke'), h('button', { class: 'btn alt small', type: 'button', onclick: function () { staffDlg(p); } }, 'Endre')) : null);
     })))));
 }
@@ -670,9 +678,9 @@ function render() {
   var root = clear($('#app'));
   if (!S.mode) { viewWelcome(root); $('#tabs').hidden = true; return; }
   $('#tabs').hidden = false;
-  add(root, h('div', { class: 'row', style: 'justify-content:space-between;margin-bottom:12px' }, h('div', { class: 'small muted' }, S.org.name + ' · ' + (isLeder() ? 'Leder' : 'Ansatt') + ' · ' + S.me.name), S.mode === 'live' ? h('button', { class: 'btn alt small noprint', type: 'button', onclick: logout }, 'Logg ut') : null));
+  add(root, h('div', { class: 'row', style: 'justify-content:space-between;margin-bottom:12px' }, h('div', { class: 'small muted' }, S.org.name + ' · ' + roleName(S.me.role) + ' · ' + S.me.name), S.mode === 'live' ? h('button', { class: 'btn alt small noprint', type: 'button', onclick: logout }, 'Logg ut') : null));
   if (S.tab === 'plan') viewPlan(root); else if (S.tab === 'mine') viewMine(root); else if (S.tab === 'time') viewTime(root); else if (S.tab === 'turnus') viewTurnus(root); else viewStaff(root);
-  var bar = $('#demoBar'); if (S.mode === 'demo') { $('#asLeder').setAttribute('aria-pressed', isLeder() ? 'true' : 'false'); $('#asAnsatt').setAttribute('aria-pressed', isLeder() ? 'false' : 'true'); }
+  var bar = $('#demoBar'); if (S.mode === 'demo') { $('#asLeder').setAttribute('aria-pressed', isLeder() ? 'true' : 'false'); $('#asAnsatt').setAttribute('aria-pressed', !isLeder() && !isSkift() ? 'true' : 'false'); $('#asSkift').setAttribute('aria-pressed', isSkift() ? 'true' : 'false'); }
 }
 function viewWelcome(root) {
   var email = h('input', { type: 'email', autocomplete: 'username', required: true, placeholder: 'din@epost.no' }), pw = h('input', { type: 'password', autocomplete: 'current-password', required: true }), out = h('div'), go = h('button', { class: 'btn', type: 'submit' }, 'Logg inn');
@@ -697,6 +705,7 @@ function viewWelcome(root) {
 }
 async function logout() { try { await sb.auth.signOut(); } catch (e) { /* ingenting */ } try { localStorage.setItem('fg-pinsess', '0'); } catch (e) { /* ingenting */ } S.mode = null; S.org = null; S.me = null; render(); }
 $('#asLeder').addEventListener('click', function () { if (S.mode === 'demo') { S.me = staffBy('u1'); saveDemo(); render(); } });
+$('#asSkift').addEventListener('click', function () { if (S.mode === 'demo') { S.me = staffBy('u3'); if (S.tab === 'turnus') S.tab = 'plan'; saveDemo(); render(); } });
 $('#asAnsatt').addEventListener('click', function () { if (S.mode === 'demo') { S.me = staffBy('u4'); if (S.tab === 'turnus') S.tab = 'plan'; saveDemo(); render(); } });
 $('#home').addEventListener('click', function () { S.tab = 'plan'; render(); });
 
@@ -704,7 +713,7 @@ $('#home').addEventListener('click', function () { S.tab = 'plan'; render(); });
 if (sb) sb.auth.onAuthStateChange(function (ev) { if (ev === 'SIGNED_OUT' && S.mode === 'live') { S.mode = null; render(); } });
 (async function init() {
   var q = new URLSearchParams(location.search);
-  if (q.get('demo') === '1') { startDemo(q.get('som') === 'ansatt' ? 'u4' : 'u1'); return; }
+  if (q.get('demo') === '1') { startDemo(q.get('som') === 'ansatt' ? 'u4' : q.get('som') === 'skift' ? 'u3' : 'u1'); return; }
   render();
   try { if (await startLive()) { render(); return; } } catch (e) { /* ingen innlogging */ }
   render();

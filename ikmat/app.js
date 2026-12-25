@@ -69,7 +69,10 @@ var S = {
   user: null, mems: [], org: null, role: 'ansatt', areas: [], tasks: [], units: [], names: {},
   day: ymd(new Date()), area: 'all', month: null, devFilter: 'alle', devs: [], dayRows: [], overdue: [], screen: 'auth', cameFrom: 'more'
 };
-function isLeder() { return S.role === 'leder'; }
+function isLeder() { return S.role === 'leder' || S.role === 'eier'; }
+function isEier() { return S.role === 'eier'; }
+var ROLES = [['eier', 'Eier'], ['leder', 'Leder'], ['skiftleder', 'Skiftleder'], ['ansatt', 'Ansatt']];
+function roleName(r) { var x = ROLES.filter(function (q) { return q[0] === r; })[0]; return x ? x[1] : 'Ansatt'; }
 function nameOf(id) { return (id && S.names[id]) || 'Ukjent'; }
 
 /* ---------- navigasjon ---------- */
@@ -215,7 +218,7 @@ async function pinAdminDialog() {
   var out = h('div', { role: 'status' }), list = h('div', { class: 'stack' }), codeBox = h('div', { class: 'stack' });
   var nm = h('input', { type: 'text', maxlength: 120, placeholder: 'Navn', 'aria-label': 'Navn på ansatt' }), pn = h('input', { type: 'text', inputmode: 'numeric', pattern: '[0-9]*', maxlength: 4, placeholder: 'Pinkode (4 siffer)', 'aria-label': 'Pinkode, fire siffer' });
   var warnBox = h('div');
-  var fullCb = h('input', { type: 'checkbox', style: 'width:22px;height:22px;flex:none' });
+  var roleSel = h('select', { 'aria-label': 'Rolle' }, [['ansatt', 'Ansatt'], ['skiftleder', 'Skiftleder']].concat(isEier() ? [['leder', 'Leder']] : []).map(function (x) { return h('option', { value: x[0] }, x[1]); }));
   async function mailCall(action) {
     try {
       var r = await fetch(SB_URL + '/functions/v1/send-mail', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SB_KEY, Authorization: 'Bearer ' + (await sb.auth.getSession()).data.session.access_token }, body: JSON.stringify({ action: action, org_id: S.org.id }) });
@@ -234,13 +237,13 @@ async function pinAdminDialog() {
     } }, 'Lagre'))]);
   }
   openDlg([h('h2', null, 'Ansatte'),
-    h('p', { class: 'muted' }, 'Alle kan få pinkode og logge inn med navn. Du bestemmer hvem som får full tilgang: den kan endre rutiner, moduler, ansatte og se alt. Vanlig tilgang kan bare kvittere og melde avvik. Velg pinkoder som ikke er enkle å gjette (ikke 1234 eller fødselsår). Etter fem feil låses navnet i 15 minutter.'),
-    warnBox, list, h('div', { class: 'card stack' }, h('h3', null, 'Ny ansatt med pinkode'), nm, pn, h('label', { class: 'row', style: 'gap:10px;align-items:center' }, fullCb, h('span', null, 'Full tilgang (leder)')), h('button', { class: 'btn', type: 'button', onclick: async function () {
+    h('p', { class: 'muted' }, 'Alle kan få pinkode og logge inn med navn. Rollen bestemmer hva de ser. Eier og leder kan endre rutiner og ansatte, og ser lønn. Skiftleder ser dagens drift uten lønn og godkjenner vaktbytter. Ansatt kvitterer og melder avvik. Velg pinkoder som ikke er enkle å gjette (ikke 1234 eller fødselsår). Etter fem feil låses navnet i 15 minutter.'),
+    warnBox, list, h('div', { class: 'card stack' }, h('h3', null, 'Ny ansatt med pinkode'), nm, pn, h('label', { class: 'f' }, 'Rolle', roleSel), h('button', { class: 'btn', type: 'button', onclick: async function () {
       var nmv = nm.value.trim();
       if (nmv.length < 2) { msg(out, 'err', 'Skriv navnet på den ansatte.'); out.scrollIntoView({ block: 'nearest' }); nm.focus(); return; }
       if (!/^[0-9]{4}$/.test(pn.value)) { msg(out, 'err', 'Pinkoden må være fire siffer.'); out.scrollIntoView({ block: 'nearest' }); pn.focus(); return; }
       if (/^(0000|1111|2222|3333|4444|5555|6666|7777|8888|9999|1234|4321)$/.test(pn.value)) { msg(out, 'err', 'Velg en pinkode som er vanskeligere å gjette.'); out.scrollIntoView({ block: 'nearest' }); pn.focus(); return; }
-      try { await staffCall({ action: 'create_staff', org_id: S.org.id, name: nmv, pin: pn.value, role: fullCb.checked ? 'leder' : 'ansatt' }, true); toast('Ansatt lagt til'); await selectOrg(S.mems.filter(function (x) { return x.org_id === S.org.id; })[0]); reopen(); }
+      try { await staffCall({ action: 'create_staff', org_id: S.org.id, name: nmv, pin: pn.value, role: roleSel.value }, true); toast('Ansatt lagt til'); await selectOrg(S.mems.filter(function (x) { return x.org_id === S.org.id; })[0]); reopen(); }
       catch (e) { msg(out, 'err', staffErr(e)); }
     } }, 'Legg til')),
     h('div', { class: 'card stack' }, h('h3', null, 'Inviter med egen bruker'), h('p', { class: 'muted' }, 'Lag en kode og gi den til den som skal få tilgang. Koden virker én gang og i sju dager. Personen oppretter bruker og skriver koden under «Bli med på et sted».'),
@@ -253,16 +256,21 @@ async function pinAdminDialog() {
     var mr = await sb.from('members').select('user_id, role, display_name').eq('org_id', S.org.id), mem = mr.data || [];
     function refresh() { return selectOrg(S.mems.filter(function (x) { return x.org_id === S.org.id; })[0]).then(reopen); }
     if (!mem.length) list.appendChild(h('div', { class: 'note' }, 'Ingen ansatte ennå.'));
-    if (mem.filter(function (x) { return x.role === 'leder'; }).length < 2) warnBox.appendChild(h('div', { class: 'note' }, 'Bare én person har full tilgang. Gi full tilgang til en til, så stedet ikke står uten leder om den ene slutter eller blir borte.'));
-    mem.sort(function (x, y) { return (x.role === 'leder' ? 0 : 1) - (y.role === 'leder' ? 0 : 1) || String(x.display_name || '').localeCompare(String(y.display_name || ''), 'nb'); }).forEach(function (m) {
+    if (mem.filter(function (x) { return x.role === 'leder' || x.role === 'eier'; }).length < 2) warnBox.appendChild(h('div', { class: 'note' }, 'Bare én person har full tilgang. Gi full tilgang til en til, så stedet ikke står uten leder om den ene slutter eller blir borte.'));
+    mem.sort(function (x, y) { return ROLES.map(function (q) { return q[0]; }).indexOf(x.role) - ROLES.map(function (q) { return q[0]; }).indexOf(y.role) || String(x.display_name || '').localeCompare(String(y.display_name || ''), 'nb'); }).forEach(function (m) {
       var pin = pinIds[m.user_id], nameTxt = m.display_name || (pin && pin.name) || 'Uten navn';
-      var row = h('div', { class: 'trow', style: 'flex-wrap:wrap;gap:8px' }, h('div', { style: 'flex:1 1 100%' }, h('div', { style: 'font-weight:600' }, nameTxt), h('div', { class: 'small muted' }, (m.role === 'leder' ? 'Full tilgang' : 'Vanlig tilgang') + (pin ? ' · pinkode' : ' · ingen pinkode ennå'))));
+      var row = h('div', { class: 'trow', style: 'flex-wrap:wrap;gap:8px' }, h('div', { style: 'flex:1 1 100%' }, h('div', { style: 'font-weight:600' }, nameTxt), h('div', { class: 'small muted' }, roleName(m.role) + (pin ? ' · pinkode' : ' · ingen pinkode ennå'))));
       row.appendChild(h('button', { class: 'btn soft small', type: 'button', onclick: function () { ask((pin ? 'Ny pinkode til ' : 'Pinkode til ') + nameTxt, function (p) { return staffCall({ action: 'set_pin', org_id: S.org.id, user_id: m.user_id, pin: p }, true); }); } }, pin ? 'Ny pinkode' : 'Gi pinkode'));
       if (m.user_id !== S.user.id) {
-        row.appendChild(h('button', { class: 'btn soft small', type: 'button', onclick: async function () {
-          var e = await sb.from('members').update({ role: m.role === 'leder' ? 'ansatt' : 'leder' }).eq('org_id', S.org.id).eq('user_id', m.user_id);
-          if (e.error) msg(out, 'err', errText(e.error)); else refresh();
-        } }, m.role === 'leder' ? 'Fjern full tilgang' : 'Gi full tilgang'));
+        var opts = isEier() ? ROLES : ROLES.filter(function (q) { return q[0] === 'skiftleder' || q[0] === 'ansatt'; });
+        if (isEier() || m.role === 'skiftleder' || m.role === 'ansatt') {
+          var rs = h('select', { 'aria-label': 'Rolle for ' + nameTxt }, opts.map(function (q) { return h('option', { value: q[0] }, q[1]); })); rs.value = m.role;
+          rs.addEventListener('change', async function () {
+            var e = await sb.from('members').update({ role: rs.value }).eq('org_id', S.org.id).eq('user_id', m.user_id);
+            if (e.error) { msg(out, 'err', errText(e.error)); rs.value = m.role; } else refresh();
+          });
+          row.appendChild(rs);
+        }
         row.appendChild(h('button', { class: 'btn danger small', type: 'button', onclick: async function () {
           if (!confirm('Fjerne ' + nameTxt + ' fra stedet? Tidligere kvitteringer beholdes.')) return;
           try {
@@ -1030,7 +1038,7 @@ function renderMore() {
   if (hasMod('mat')) { l.appendChild(moreItem('IK-mat-plan', 'HACCP-planen for stedet', showPlan));
   l.appendChild(moreItem('Tilsynsmappe', 'Plan, kvitteringer og avvik for en periode. Skriv ut eller last ned.', showFolder)); }
   if (isLeder()) {
-    l.appendChild(moreItem('Moduler og abonnement', 'Hva dere bruker og hva det koster. Sett kommune og foretaksform.', modulesDialog));
+    if (isEier()) l.appendChild(moreItem('Moduler og abonnement', 'Hva dere bruker og hva det koster. Sett kommune og foretaksform.', modulesDialog));
     l.appendChild(moreItem('Kjøleskap og frysere', S.units.filter(function (u) { return u.active; }).length + ' registrert. Gi dem navn og mål hver for seg.', unitsDialog));
     
     l.appendChild(moreItem('Endringslogg', 'Hvem som endret hva, og når', showAudit));
@@ -1971,8 +1979,8 @@ function drawHmsToday() {
     if (!S.org) return;
     var box = panel;
     function add(title, sub, fn) { box.appendChild(item(title, sub, fn)); }
-    box.appendChild(h('div', { class: 'mh' }, h('b', null, S.org.name), h('span', { class: 'small muted' }, isLeder() ? 'Leder' : 'Ansatt')));
-    if (isLeder()) add('Moduler og abonnement', 'Hva dere bruker og hva det koster', modulesDialog);
+    box.appendChild(h('div', { class: 'mh' }, h('b', null, S.org.name), h('span', { class: 'small muted' }, roleName(S.role))));
+    if (isEier()) add('Moduler og abonnement', 'Hva dere bruker og hva det koster', modulesDialog);
     if (hasMod('rut')) add('Planlegging', 'Rutiner og kalender', function () { S.mod = 'rut'; go('mod'); });
     if (hasMod('frister')) add('Frister', 'Skatt, regnskap og kommune', function () { S.mod = 'frister'; go('mod'); });
     if (hasMod('mat')) { add('IK-mat-plan', 'HACCP-planen for stedet', showPlan); add('Tilsynsmappe', 'Plan, kvitteringer og avvik', showFolder); }
@@ -2258,7 +2266,7 @@ async function modulesDialog() {
     h('label', { class: 'f' }, 'Stedets e-post', oem), h('p', { class: 'small muted' }, 'Bruk en bedriftsadresse, ikke en privat. Rapporter og invitasjonskoder sendes hit, så stedet ikke mister tilgangen om lederen slutter.'), out,
     h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', onclick: async function () {
       var mods = {}; MODS.forEach(function (m) { mods[m[0]] = !!on[m[0]]; });
-      if (!isLeder()) { msg(out, 'err', 'Bare leder kan endre moduler.'); return; }
+      if (!isEier()) { msg(out, 'err', 'Bare eier kan endre moduler.'); return; }
       var wasMat = (S.org.modules || {}).mat !== false, patch = { modules: mods, municipality: kom.value.trim() || null, company_form: form, org_email: oem.value.trim() || null };
       if (patch.org_email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(patch.org_email)) { msg(out, 'err', 'Stedets e-post ser ikke riktig ut.'); return; }
       var r = await sb.from('organizations').update(patch).eq('id', S.org.id);
