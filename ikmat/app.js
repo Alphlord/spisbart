@@ -100,7 +100,7 @@ function go(name) {
   if (name === 'more') renderMore();
 }
 $$('#tabs button[data-go]').forEach(function (b) { b.addEventListener('click', function () { go(b.dataset.go); }); });
-$('#fristNav').addEventListener('click', function () { S.mod = 'frister'; go('mod'); });
+if ($('#fristNav')) $('#fristNav').addEventListener('click', function () { S.mod = 'frister'; go('mod'); });
 
 /* ---------- dialog ---------- */
 var dlg = $('#dlg');
