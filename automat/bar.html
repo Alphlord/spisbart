@@ -69,7 +69,7 @@ function demoSeed(){
 }
 async function init(){
   var demo=q.get('demo')==='1';
-  if(demo){var d=lsGet(DEMO,null)||demoSeed();S.mode='demo';S.role=q.get('som')==='leder'?'leder':'eier';S.vare=d.vare;S.felles=d.felles;S.drinker=d.drinker;S.tell=d.tell||[];S.set=d.set||{mal:22};$('#demoBar').hidden=false;render();return}
+  if(demo){var d=lsGet(DEMO,null)||demoSeed();if(!lsGet(DEMO,null))lsSet(DEMO,d);S.mode='demo';S.role=q.get('som')==='leder'?'leder':'eier';S.vare=d.vare;S.felles=d.felles;S.drinker=d.drinker;S.tell=d.tell||[];S.set=d.set||{mal:22};$('#demoBar').hidden=false;render();return}
   render();
   try{
     if(!sb)throw new Error('Fikk ikke kontakt med tjenesten.');

@@ -429,12 +429,18 @@ async function delNote(n) {
 }
 
 /* ---------- avdelinger i Beregn ---------- */
+var AVTOOLS = [['kalkyle', 'Kalkyle'], ['margin', 'Marginrapport'], ['svinn', 'Svinn'], ['bestilling', 'Bestilling'], ['allergener', 'Allergener og meny']];
 function automatBar() {
   var sn = clear($('#subnav')), act = activeAvd();
   if (!act.some(function (a) { return a[0] === S.avdTab; })) S.avdTab = act.length ? act[0][0] : null;
   sn.hidden = false;
-  act.forEach(function (a) { sn.appendChild(h('button', { type: 'button', class: 'btn small ' + (S.avdTab === a[0] ? '' : 'alt'), 'aria-pressed': S.avdTab === a[0] ? 'true' : 'false', onclick: function () { S.avdTab = a[0]; render(); } }, a[1])); });
+  act.forEach(function (a) { sn.appendChild(h('button', { type: 'button', class: 'btn small ' + (S.avdTab === a[0] ? '' : 'alt'), 'aria-pressed': S.avdTab === a[0] ? 'true' : 'false', onclick: function () { S.avdTab = a[0]; S.avdTool = 'kalkyle'; render(); } }, a[1])); });
   if (isLeder()) sn.appendChild(h('button', { type: 'button', class: 'btn soft small', onclick: avdDlg }, act.length ? 'Velg avdelinger' : 'Velg avdelinger å bruke'));
+  if (S.avdTab && S.avdTab !== 'kjokken') {
+    if (!S.avdTool) S.avdTool = 'kalkyle';
+    sn.appendChild(h('div', { style: 'flex-basis:100%;height:0' }));
+    AVTOOLS.forEach(function (t) { sn.appendChild(h('button', { type: 'button', class: 'btn small ' + (S.avdTool === t[0] ? 'soft' : 'alt'), style: S.avdTool === t[0] ? 'border-color:var(--c-beregn);' : '', 'aria-pressed': S.avdTool === t[0] ? 'true' : 'false', onclick: function () { S.avdTool = t[0]; render(); } }, t[1])); });
+  }
 }
 function viewAvd(root) {
   var a = AVD.filter(function (x) { return x[0] === S.avdTab; })[0];
@@ -521,7 +527,12 @@ function frameForAvd(a) {
   if (!S.frames[key]) { var f = h('iframe', { class: 'mod', title: a === 'bar' ? 'Bar' : 'Kafé', src: '../automat/' + file + (S.mode === 'demo' ? '?demo=1&embed=1' : '?embed=1'), hidden: true }); $('#mods').appendChild(f); S.frames[key] = f; }
   return S.frames[key];
 }
-function frameShown(k) { if (k === 'automat') return S.tab === 'automat' && visible('automat') && S.avdTab === 'kjokken'; if (k.indexOf('automat:') === 0) return S.tab === 'automat' && visible('automat') && S.avdTab === k.slice(8); return S.tab === k && visible(k); }
+function frameForFelles(tool, avd) {
+  var key = 'felles:' + tool + ':' + avd;
+  if (!S.frames[key]) { var f = h('iframe', { class: 'mod', title: 'Beregn, ' + tool, src: '../automat/felles.html?embed=1&verktoy=' + tool + '&avd=' + avd + (S.mode === 'demo' ? '&demo=1' : ''), hidden: true }); $('#mods').appendChild(f); S.frames[key] = f; }
+  return S.frames[key];
+}
+function frameShown(k) { if (k.indexOf('felles:') === 0) { var pp = k.split(':'); return S.tab === 'automat' && visible('automat') && S.avdTab === pp[2] && S.avdTool === pp[1] && S.avdTab !== 'kjokken'; } if (k === 'automat') return S.tab === 'automat' && visible('automat') && S.avdTab === 'kjokken'; if (k.indexOf('automat:') === 0) return S.tab === 'automat' && visible('automat') && S.avdTab === k.slice(8) && (S.avdTool || 'kalkyle') === 'kalkyle'; return S.tab === k && visible(k); }
 function layoutFrames() {
   var hh = $('#top').getBoundingClientRect().height + ($('#demoBar').hidden ? 0 : $('#demoBar').getBoundingClientRect().height);
   Object.keys(S.frames).forEach(function (k) { var f = S.frames[k]; var tp = Math.max(0, Math.round($('#top').getBoundingClientRect().bottom)); f.style.top = tp + 'px'; f.style.height = Math.max(200, window.innerHeight - tp) + 'px'; f.hidden = !frameShown(k); });
@@ -538,7 +549,7 @@ function render() {
   right.appendChild(h('span', { class: 'small muted', style: 'align-self:center' }, S.me ? roleName(S.me.role) : ''));
   if (S.mode === 'live') right.appendChild(h('button', { class: 'btn alt small', type: 'button', onclick: logout }, 'Logg ut'));
   if (S.tab === 'styr' || !visible(S.tab)) { S.tab = 'styr'; $('#app').hidden = false; if (seesDrift()) viewStyr(root); else add(root, h('p', { class: 'muted', style: 'margin:24px' }, 'Ingen moduler er slått på for deg ennå. Be lederen slå på Husk.')); }
-  else if (S.tab === 'automat') { automatBar(); if (S.avdTab === 'kjokken') { $('#app').hidden = true; frameFor('automat'); } else if (S.avdTab === 'bar' || S.avdTab === 'kafe') { $('#app').hidden = true; frameForAvd(S.avdTab); } else { $('#app').hidden = false; viewAvd(root); } }
+  else if (S.tab === 'automat') { automatBar(); if (S.avdTab === 'kjokken') { $('#app').hidden = true; frameFor('automat'); } else if (S.avdTab !== 'kjokken' && S.avdTool && S.avdTool !== 'kalkyle') { $('#app').hidden = true; frameForFelles(S.avdTool, S.avdTab); } else if (S.avdTab === 'bar' || S.avdTab === 'kafe') { $('#app').hidden = true; frameForAvd(S.avdTab); } else { $('#app').hidden = false; viewAvd(root); } }
   else { $('#app').hidden = true; frameFor(S.tab); }
   if (S.tab !== 'automat') { $('#subnav').hidden = true; clear($('#subnav')); }
   layoutFrames();
