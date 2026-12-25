@@ -545,6 +545,8 @@ function render() {
 }
 async function logout() { lsSet('fg-pinsess', 0); AUTH.noOrg = false; try { await sb.auth.signOut(); } catch (e) { /* ingenting */ } S.mode = null; S.org = null; S.me = null; S.frames = {}; clear($('#mods')); render(); }
 var AUTH = { tab: 'epost', noOrg: false, authed: null };
+var WORK = new URLSearchParams(location.search).get('arbeid') === '1'; /* arbeidsversjon: innloggingen godtar hva som helst, ingenting går mot databasen */
+function workIn(role) { startDemo(); if (role && role !== 'eier') { S.me.role = role; $('#demoRole').value = role; S.frames = {}; clear($('#mods')); if (!seesDrift() || S.tab === 'automat') S.tab = 'styr'; render(); } }
 var PAIR_RE = /[0-9A-Fa-f]{14}/, PIN_IDLE_MS = 5 * 60 * 1000;
 function pairCode() { return lsGet('fg-pair', null); }
 async function staffCall(body) {
@@ -584,12 +586,13 @@ function viewWelcome(root) {
   function say(t, ok) { out.className = t ? (ok ? 'ok' : 'err') : ''; out.textContent = t || ''; }
   function tabBtn(k, label) { return h('button', { type: 'button', class: 'btn small ' + (AUTH.tab === k ? '' : 'alt'), 'aria-pressed': AUTH.tab === k ? 'true' : 'false', onclick: function () { AUTH.tab = k; render(); } }, label); }
   var body;
-  if (!sb) body = h('p', { class: 'muted' }, 'Fikk ikke kontakt med innloggingstjenesten.');
+  if (WORK && AUTH.tab === 'ansatt') body = h('div', { class: 'stack', style: 'gap:12px' }, h('p', { class: 'muted' }, 'Arbeidsversjon: velg hvem du vil se appen som.'), h('div', { class: 'row' }, [['skiftleder', 'Skiftleder'], ['ansatt', 'Ansatt']].map(function (r) { return h('button', { class: 'btn', type: 'button', onclick: function () { workIn(r[0]); } }, r[1]); })));
+  else if (!sb && !WORK) body = h('p', { class: 'muted' }, 'Fikk ikke kontakt med innloggingstjenesten.');
   else if (AUTH.tab === 'ansatt') body = staffForm(say);
   else {
-    var up = AUTH.tab === 'ny', email = h('input', { type: 'email', id: 'auth-email', name: 'email', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', inputmode: 'email', required: true, placeholder: 'din@epost.no', value: lsGet('fg-email', '') || null }), pw = h('input', { type: 'password', id: 'auth-pw', name: 'password', autocomplete: up ? 'new-password' : 'current-password', required: true, minlength: up ? 8 : null }), btn = h('button', { class: 'btn', type: 'submit' }, up ? 'Opprett bruker' : 'Logg inn');
+    var up = AUTH.tab === 'ny', email = h('input', { type: WORK ? 'text' : 'email', id: 'auth-email', name: 'email', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', inputmode: 'email', required: !WORK, placeholder: 'din@epost.no', value: lsGet('fg-email', '') || null }), pw = h('input', { type: 'password', id: 'auth-pw', name: 'password', autocomplete: up ? 'new-password' : 'current-password', required: !WORK, minlength: up && !WORK ? 8 : null }), btn = h('button', { class: 'btn', type: 'submit' }, up ? 'Opprett bruker' : 'Logg inn');
     body = h('form', { class: 'stack', style: 'gap:12px', method: 'post', onsubmit: async function (e) {
-      e.preventDefault(); btn.disabled = true; say(''); lsSet('fg-email', email.value.trim());
+      e.preventDefault(); lsSet('fg-email', email.value.trim()); if (WORK) { workIn('eier'); return; } btn.disabled = true; say('');
       var r = up ? await sb.auth.signUp({ email: email.value.trim(), password: pw.value, options: { emailRedirectTo: location.origin + '/app/' } }) : await sb.auth.signInWithPassword({ email: email.value.trim(), password: pw.value });
       btn.disabled = false;
       if (r.error) { say(authErrText(r.error)); return; }
@@ -661,7 +664,7 @@ window.addEventListener('resize', layoutFrames);
   });
   ['pointerdown', 'keydown', 'touchstart'].forEach(function (ev) { window.addEventListener(ev, function () { if (lsGet('fg-pinsess', 0)) lsSet('fg-last', Date.now()); }, { passive: true }); });
   setInterval(function () { if (S.mode === 'live' && lsGet('fg-pinsess', 0) && Date.now() - lsGet('fg-last', 0) > PIN_IDLE_MS) { logout(); toast('Låst etter 5 minutter uten bruk'); } }, 10000);
-  if (q.get('arbeid') === '1') { if (q.get('tab')) S.tab = q.get('tab'); startDemo(); return; }
+  if (WORK) { if (q.get('tab')) S.tab = q.get('tab'); if (q.get('direkte') === '1') { startDemo(); return; } render(); return; }
   render();
   try { if (await startLive()) render(); } catch (e) { /* ingen innlogging */ }
 })();
