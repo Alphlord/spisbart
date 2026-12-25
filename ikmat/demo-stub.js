@@ -9,6 +9,8 @@
       var m = {};
       return { getItem: function (k) { return Object.prototype.hasOwnProperty.call(m, k) ? m[k] : null; }, setItem: function (k, v) { m[k] = String(v); }, removeItem: function (k) { delete m[k]; }, clear: function () { m = {}; }, key: function (i) { return Object.keys(m)[i] || null; }, get length() { return Object.keys(m).length; } };
     }
+    var realLS = null; try { realLS = window.localStorage; } catch (e) {}
+    window.__appDemoRaw = (function () { try { return realLS && realLS.getItem('app-demo-v1'); } catch (e) { return null; } })();
     ['localStorage', 'sessionStorage'].forEach(function (n) { try { Object.defineProperty(window, n, { value: mem(), configurable: true }); } catch (e) { /* appen tåler å mangle lagring */ } });
   })();
 
@@ -34,6 +36,7 @@
   function mk(id, area, block, routine, domain, title, kind, extra) {
     T.tasks.push(Object.assign({ id: id, org_id: ORG, area_id: area, block_id: block, domain: domain, routine: routine, title: title, hint: null, kind: kind || 'check', unit: null, min_value: null, max_value: null, unit_id: null, recurrence: { freq: 'daily' }, source: 'mal', sort: T.tasks.length * 10, active: true, created_at: addDays(TODAY, -80).toISOString() }, extra || {}));
   }
+  try { var ap = JSON.parse(window.__appDemoRaw || 'null'); ((ap && ap.notes) || []).forEach(function (n) { if (n.cal && n.event) T.tasks.push({ id: 'ev-' + n.id, org_id: ORG, area_id: null, block_id: null, domain: 'mat', routine: 'annet', title: n.text, hint: null, kind: 'check', unit: null, min_value: null, max_value: null, unit_id: null, recurrence: { freq: 'once', date: n.date, time: n.time || null, slutt: n.slutt || null, event: 1 }, source: 'egen', active: true, sort: 9000, created_at: addDays(TODAY, -5).toISOString() }); }); } catch (e) {}
   mk('t1', 'a1', 'b1', 'apning', 'mat', 'Ansatte er friske og har rent arbeidstøy', 'check', { hint: 'Ingen jobber med mat ved oppkast eller diaré. Meld fra til leder.' });
   mk('t2', 'a1', 'b1', 'apning', 'mat', 'Temperatur i kjøleskap kjøkken', 'measure', { unit: '°C', max_value: 4, unit_id: 'k1', hint: 'Mål og skriv inn. Grensen er 4 °C.' });
   mk('t3', 'a1', 'b1', 'apning', 'mat', 'Temperatur i fryser kjøkken', 'measure', { unit: '°C', max_value: -18, unit_id: 'f1' });
@@ -72,6 +75,22 @@
   }
 
   /* Historikk de siste tre ukene */
+  /* Avdelingene fra Beregn styrer avdelingene i Husk: av/på, navn og ekstra kjøkken, barer, kafeer osv. */
+  (function () {
+    var ap = null; try { ap = JSON.parse(window.__appDemoRaw || 'null'); } catch (e) {}
+    var avd = ap && ap.avd; if (!avd) return;
+    var BASE = { kjokken: 'a1', bar: 'a2', kafe: 'a3' }, nm = avd._navn || {};
+    Object.keys(BASE).forEach(function (t) { var a = T.areas.filter(function (x) { return x.id === BASE[t]; })[0]; if (!a) return; a.active = !!avd[t]; if (nm[t]) a.name = nm[t]; });
+    function clone(newId, kind, name, from) {
+      T.areas.push({ id: newId, org_id: ORG, kind: kind, name: name, active: true, created_at: String(T.areas.length + 1) });
+      var bm = {}, um = {};
+      T.routine_blocks.filter(function (b) { return b.area_id === from; }).forEach(function (b) { var id = b.id + '-' + newId; bm[b.id] = id; T.routine_blocks.push(Object.assign({}, b, { id: id, area_id: newId, name: b.name.replace(/^(Kjøkken|Bar|Kafé)/, name) })); });
+      T.units.filter(function (u) { return u.area_id === from; }).forEach(function (u) { var id = u.id + '-' + newId; um[u.id] = id; T.units.push(Object.assign({}, u, { id: id, area_id: newId, name: u.name.replace(/(kjøkken|bar)$/i, name.toLowerCase()) })); });
+      T.tasks.filter(function (t) { return t.area_id === from && t.id.indexOf('ev-') !== 0; }).slice().forEach(function (t) { T.tasks.push(Object.assign({}, t, { id: t.id + '-' + newId, area_id: newId, block_id: t.block_id ? bm[t.block_id] || null : null, unit_id: t.unit_id ? um[t.unit_id] || null : null, title: t.title.replace(/ (kjøkken|bar)$/, ' ' + name.toLowerCase()) })); });
+    }
+    if (avd.restaurant) clone('av-restaurant', 'annet', nm.restaurant || 'Restaurant', BASE.kjokken);
+    (avd._ekstra || []).forEach(function (e) { clone('av-' + e.id, e.type === 'restaurant' ? 'annet' : e.type, e.navn || e.id, BASE[e.type === 'restaurant' ? 'kjokken' : e.type]); });
+  })();
   var doers = ['u-ola', 'u-kari', 'u-jonas', 'u-mina', 'u-anna'];
   function addRun(t, day, status, value) {
     var d = new Date(day); d.setHours(t.routine === 'stenging' ? 22 : 8, Math.floor(rnd() * 50), 0, 0);

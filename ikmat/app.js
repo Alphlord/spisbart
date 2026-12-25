@@ -497,7 +497,8 @@ function drawToday() {
   var open = [], mid = [], close = [], blocked = {};
   (S.blocks || []).filter(function (b) { return carry[b.id]; }).forEach(function (b) { var g = gFor(b.name + ' · fra i går · ' + blockSpan(b), 'c' + b.id); g.rows = carry[b.id]; g.now = true; g.carry = true; });
   var nowM = new Date().getHours() * 60 + new Date().getMinutes(), isToday = S.day === ymd(new Date());
-  rows.forEach(function (r) { var t = tById[r.task_id], b = blockOf(t); if (b) { (blocked[b.id] = blocked[b.id] || []).push(r); } else (r.routine === 'apning' ? open : r.routine === 'stenging' ? close : mid).push(r); });
+  var evs = [];
+  rows.forEach(function (r) { var t = tById[r.task_id], b = blockOf(t); if (t && t.recurrence && t.recurrence.event) { evs.push(r); return; } if (b) { (blocked[b.id] = blocked[b.id] || []).push(r); } else (r.routine === 'apning' ? open : r.routine === 'stenging' ? close : mid).push(r); });
   (S.blocks || []).filter(function (b) { return blocked[b.id]; }).sort(function (a, b) { return (a.start_time || '') < (b.start_time || '') ? -1 : 1; }).forEach(function (b) {
     var arn = b.area_id ? ((S.areas.filter(function (a) { return a.id === b.area_id; })[0] || {}).name || '') : '';
     var g = gFor(b.name + (arn && b.name.indexOf(arn) < 0 ? ' · ' + arn : '') + ' · ' + blockSpan(b), 'b' + b.id); g.rows = blocked[b.id]; g.block = b;
@@ -519,6 +520,12 @@ function drawToday() {
     if (rs.length) { var g = gFor('Faste kontroller · ' + DOMAIN_LABEL[dm], 'm' + dm); g.rows = rs; }
   });
   perArea(close, 'Stenging', 's');
+  if (evs.length) {
+    evs.sort(function (x, y) { return ((tById[x.task_id].recurrence.time || '99') < (tById[y.task_id].recurrence.time || '99')) ? -1 : 1; });
+    var eg = { key: 'ev', title: 'Event i dag', rows: evs, evt: true };
+    eg.now = isToday && evs.some(function (r) { var rc = tById[r.task_id].recurrence, st = rc.time ? +rc.time.slice(0, 2) * 60 + +rc.time.slice(3, 5) : null; if (st == null) return false; var en = rc.slutt ? +rc.slutt.slice(0, 2) * 60 + +rc.slutt.slice(3, 5) : st + 240; if (en <= st) en += 1440; return nowM >= st && nowM <= en; });
+    groups.unshift(eg);
+  }
   if (!groups.length) list.appendChild(h('div', { class: 'note' }, 'Ingen oppgaver er planlagt denne dagen. Trykk «Ny rutine» for å legge til.'));
   groups.forEach(function (g) {
     var d = g.rows.filter(function (r) { return r.run_status && r.run_status !== 'missed'; }).length;
@@ -527,6 +534,10 @@ function drawToday() {
     g.rows.forEach(function (r) { box.appendChild(taskRow(r, r.overdueDay || S.day)); });
     list.appendChild(box);
   });
+  (function () {
+    var up = (S.tasks || []).filter(function (t) { return t.active && t.recurrence && t.recurrence.event && t.recurrence.date > S.day; }).sort(function (x, y) { return (x.recurrence.date + (x.recurrence.time || '')) < (y.recurrence.date + (y.recurrence.time || '')) ? -1 : 1; }).slice(0, 4);
+    if (up.length) list.appendChild(h('div', { class: 'note' }, h('b', null, 'Kommende event: '), up.map(function (t) { return fmtShort(t.recurrence.date) + (t.recurrence.time ? ' kl. ' + t.recurrence.time.slice(0, 5) : '') + ' ' + t.title.replace(/^Event\s*/, ''); }).join(' · ')));
+  })();
   if (otherRows.length) {
     var od2 = otherRows.filter(function (r) { return r.run_status && r.run_status !== 'missed'; }).length, det = h('details', { class: 'other' }, h('summary', null, 'Andre rutiner · ' + od2 + ' av ' + otherRows.length));
     otherRows.forEach(function (r) { det.appendChild(taskRow(r, S.day)); });

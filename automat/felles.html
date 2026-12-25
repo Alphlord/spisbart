@@ -93,7 +93,7 @@ function idsOf(t){return S.avds.filter(function(i){return S.types[i]===t})}
 function demoKey(id,t){return id===t?t+'-demo-v1':id+'-demo-v1'}
 
 function demoFill(){
-  if(lsGet('eks-felles-v5',null)||!S.kj.length)return false;
+  if(lsGet('eks-felles-v6',null)||!S.kj.length)return false;
   var K=function(n){var r=S.kj.filter(function(x){return x.navn.indexOf(n)===0})[0];return r?r.id:null};
   var kj=idsOf('kjokken')[0],bar=idsOf('bar')[0],kafe=idsOf('kafe')[0],rest=idsOf('restaurant')[0];
   var dag=function(n){var d=new Date();d.setDate(d.getDate()+n);return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)};
@@ -110,10 +110,10 @@ function demoFill(){
     pakker[rest]=[pk('eks-gm-rest','Festmiddag, Bergs Bygg',10,'18:00','23:00',20,'Salen, 1. etasje',{navn:'Bergs Bygg AS',kontakt:'Lise Berg',epost:'lise@bergsbygg.no',tlf:'900 00 100',adresse:'Industriveien 5, 2000 Lillestrøm',orgnr:'999 888 777'},'To gjester er vegetarianere. Én har nøtteallergi. Kunden tar med egen blomsterpynt.',P([[kk('Rekesalat'),1],[kk('Reinsdyrsrull'),1],[kk('Eplekake'),1],['b:d4',2]]).concat([F('Leie av lokale',3000,'fast',25),F('Pynt og lys',50,'pp',25,10)]),[{tid:'14:00',hva:'MEP og forberedelser starter',ansvar:'Kjøkken'},{tid:'16:00',hva:'Dekking og oppsett i salen',ansvar:'Servering'},{tid:'17:45',hva:'Brifing: allergier og rekkefølge',ansvar:'Skiftleder'},{tid:'18:00',hva:'Gjestene ankommer. Velkomstdrink',ansvar:'Servering'},{tid:'18:30',hva:'Forrett ut',ansvar:'Kjøkken'},{tid:'23:00',hva:'Slutt. Rydding og oppvask',ansvar:'Alle'}],'eks-n-rest','Bekreftet')]}
   if(kj)pakker[kj]=[pk('eks-gm-kj','Lunsjevent, Nordby Regnskap',6,'12:00','14:00',30,'Kantinen',{navn:'Nordby Regnskap AS',kontakt:'Per Nordby',epost:'per@nordbyregnskap.no',tlf:'900 00 200'},'Servering i kantinen. Kunden henter selv kaffe.',P([[K('Skagen sandwich'),1],[K('Gulrotkake'),1]]).concat([F('Kaffe og te',40,'pp',25,8)]),[],'eks-n-kj','Tilbud')];
   if(bar)pakker[bar]=[pk('eks-gm-bar','Drinkskveld, 40 gjester',13,'20:00','00:00',40,'Baren',{navn:'Tromsø Tech',kontakt:'Mia Hansen',epost:'mia@tromsotech.no',tlf:'900 00 300'},'Bardisken åpner 20:00. Kunden dekker tre drinker pr. gjest.',P([['d1',1],['d2',1],['d4',1]]),[],'eks-n-bar','Forespørsel')];
-  if(kafe)pakker[kafe]=[pk('eks-gm-kafe','Møte med kaffe og bolle',3,'09:00','11:00',15,'Møterom 2',{navn:'Solli Eiendom',kontakt:'Ola Solli',epost:'ola@solli.no',tlf:'900 00 400'},'',P([['p2',1],['p5',1]]),[],'eks-n-kafe','Bekreftet')];
+  if(kafe)pakker[kafe]=[pk('eks-gm-kafe','Møte med kaffe og bolle',0,'16:00','18:00',15,'Møterom 2',{navn:'Solli Eiendom',kontakt:'Ola Solli',epost:'ola@solli.no',tlf:'900 00 400'},'',P([['p2',1],['p5',1]]),[],'eks-n-kafe','Bekreftet')];
   pakker['alle']=[pk('eks-gm-alle','Julebord, 50 gjester',17,'19:00','01:00',50,'Hele lokalet',{navn:'Havn og Fjord AS',kontakt:'Eva Havn',epost:'eva@havnfjord.no',tlf:'900 00 500',adresse:'Kaigata 10, 9008 Tromsø',orgnr:'999 777 555'},'Forrett, hovedrett, dessert og to drinker pr. gjest. DJ fra 22:00.',P([['k:'+K('Ørretsalat'),1],['k:'+K('Reinsdyrsrull'),1],['k:'+K('Eplekake'),1],['d1',2]]).concat([F('DJ',5000,'fast',25),F('Garderobe',20,'pp',25)]),[],'eks-n-alle','Tilbud')];
   Object.keys(pakker).forEach(function(id){lsSet('gm-demo-'+id,pakker[id])});
-  lsSet('eks-felles-v5',1);return true}
+  lsSet('eks-felles-v6',1);return true}
 async function load(){
   resetData();S.err=null;
   if(S.demo){
@@ -333,7 +333,7 @@ var KALW={};
 window.addEventListener('message',function(ev){var d=ev.data;if(ev.origin!==location.origin||!d||d.spisbart!=='kal-svar')return;var f=KALW[d.ref];if(f){delete KALW[d.ref];f(d)}});
 function kalSend(msg){return new Promise(function(res){if(window.parent===window){res(null);return}var ref=rid();msg.spisbart='kal';msg.ref=ref;KALW[ref]=res;window.parent.postMessage(msg,location.origin);setTimeout(function(){if(KALW[ref]){delete KALW[ref];res(null)}},8000)})}
 async function gmKal(g){
-  if(g.dato&&g.navn){var r=await kalSend({op:g.kal?'endre':'ny',date:g.dato,text:gmTekst(g),title:gmTekst(g),id:g.kal&&g.kal.id});if(r&&r.id){g.kal={id:r.id,task_id:r.task_id};await saveGm()}}
+  if(g.dato&&g.navn){var r=await kalSend({op:g.kal?'endre':'ny',date:g.dato,time:g.tid||null,slutt:g.slutt||null,text:gmTekst(g),title:gmTekst(g),id:g.kal&&g.kal.id});if(r&&r.id){g.kal={id:r.id,task_id:r.task_id};await saveGm()}}
   else if(g.kal){await kalSend({op:'slett',id:g.kal.id});g.kal=null;await saveGm()}
 }
 async function gmSave(g){if(!(await saveGm()))return false;await gmKal(g);return true}

@@ -226,6 +226,7 @@ var AVD = [
   ['restaurant', 'Restaurant', 'Meny som setter sammen retter fra kjøkken og drikke fra bar, med menyanalyse, omsetning per kuvert og gruppemeny.']];
 function storedAvd(v) { var o = {}; try { o = typeof v === 'string' ? JSON.parse(v) : (v || {}); } catch (e) { o = {}; } var r = {}; AVD.forEach(function (a) { r[a[0]] = o[a[0]] === undefined ? a[0] === 'kjokken' : o[a[0]] === true; });
   r._ekstra = Array.isArray(o._ekstra) ? o._ekstra.filter(function (e) { return e && /^[a-z]{2,20}$/.test(e.id) && AVD.some(function (a) { return a[0] === e.type; }); }).map(function (e) { return { id: e.id, type: e.type, navn: String(e.navn || '').slice(0, 40) }; }) : [];
+  r._area = {}; if (o._area && typeof o._area === 'object') Object.keys(o._area).forEach(function (k) { if (typeof o._area[k] === 'string') r._area[k] = o._area[k]; });
   r._navn = {}; if (o._navn && typeof o._navn === 'object') Object.keys(o._navn).forEach(function (k) { if (typeof o._navn[k] === 'string') r._navn[k] = o._navn[k].slice(0, 40); });
   return r; }
 function activeAvd() { var out = [], ext = (S.avd && S.avd._ekstra) || [], nm = (S.avd && S.avd._navn) || {};
@@ -243,22 +244,23 @@ function demoDay(date) {
   var rp = 14, missing = (d.getDate() % 5 === 0) ? 2 : (d.getDate() % 3 === 0 ? 1 : 0);
   return { date: date, omsetning: oms, varekost: Math.round(oms * 0.3 / 100) * 100, svinn: Math.round(oms * 0.02 / 100) * 100, lonn_planlagt: lonn, lonn_faktisk: lonn, timer_planlagt: hours, timer_faktisk: hours, rutiner_planlagt: rp, rutiner_utfort: rp - missing, avvik_apne: d.getDate() % 9 === 0 ? 1 : 0, temp_utenfor: d.getDate() % 13 === 0 ? 1 : 0 };
 }
+var EVT = { 'eks-n-kafe': ['16:00', '18:00'], 'eks-n-kj': ['12:00', '14:00'], 'eks-n-rest': ['18:00', '23:00'], 'eks-n-bar': ['20:00', '00:00'], 'eks-n-alle': ['19:00', '01:00'] };
 function demoNotes() {
-  var t = ymd(new Date()), N = function (id, date, text, who, cal) { var n = { id: id, date: date, text: text, author_name: who, created_at: '' }; if (cal) n.cal = true; return n; };
+  var t = ymd(new Date()), N = function (id, date, text, who, cal) { var n = { id: id, date: date, text: text, author_name: who, created_at: '' }; if (cal) { n.cal = true; if (EVT[id]) { n.event = true; n.time = EVT[id][0]; n.slutt = EVT[id][1]; } } return n; };
   return [N(uuid(), addDays(t, -3), 'Kjøleskapet i baren gikk 10 grader om morgenen. Sjekket og justert.', 'Kari'), N(uuid(), addDays(t, -1), 'Stort selskap på 40 i morgen kveld. Husk ekstra på kjøkkenet.', 'Kari'), N(uuid(), t, 'Ny leverandør av fisk i dag. Sjekk temperatur ved mottak.', 'Ola'),
-    N('eks-n-kafe', addDays(t, 3), 'Event «Møte med kaffe og bolle», 15 gjester kl. 09:00', 'Kari', true), N('eks-n-kj', addDays(t, 6), 'Event «Lunsjevent, Nordby Regnskap», 30 gjester kl. 12:00', 'Kari', true), N('eks-n-rest', addDays(t, 10), 'Event «Festmiddag, Bergs Bygg», 20 gjester kl. 18:00', 'Kari', true),
+    N('eks-n-kafe', t, 'Event «Møte med kaffe og bolle», 15 gjester kl. 16:00', 'Kari', true), N('eks-n-kj', addDays(t, 6), 'Event «Lunsjevent, Nordby Regnskap», 30 gjester kl. 12:00', 'Kari', true), N('eks-n-rest', addDays(t, 10), 'Event «Festmiddag, Bergs Bygg», 20 gjester kl. 18:00', 'Kari', true),
     N('eks-n-bar', addDays(t, 13), 'Event «Drinkskveld, 40 gjester», 40 gjester kl. 20:00', 'Kari', true), N('eks-n-alle', addDays(t, 17), 'Event «Julebord, 50 gjester», 50 gjester kl. 19:00', 'Kari', true)];
 }
 function startDemo() {
   var saved = lsGet('app-demo-v1', null);
-  if (!lsGet('eks-v5', null)) {  // første gang med nye eksempeldata: nullstill lokale eksempeler og fyll alle avdelinger
+  if (!lsGet('eks-v6', null)) {  // første gang med nye eksempeldata: nullstill lokale eksempeler og fyll alle avdelinger
     try { Object.keys(localStorage).filter(function (k) { return /^(automat_|bar-demo|kafe-demo|restaurant-demo|gm-demo|eks-felles|kjokken-sammendrag|vakt-demo|[a-z]+-demo-v1)/.test(k); }).forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
-    saved = null; lsSet('eks-v5', 1);
+    saved = null; lsSet('eks-v6', 1);
   }
   S.mode = 'demo'; S.org = { id: 'demo', name: 'Eksempelkafé' }; S.me = { id: 'u1', role: 'eier', name: 'Kari Nordby' }; $('#demoRole').value = 'eier';
   S.mods = saved && saved.mods ? saved.mods : { husk: true, vakt: true, automat: true };
   S.notes = saved && saved.notes ? saved.notes : demoNotes(); S.avd = storedAvd(saved && saved.avd ? saved.avd : { kjokken: true, bar: true, kafe: true, restaurant: true });
-  S.day = ymd(new Date()); $('#demoBar').hidden = false; loadData().then(render);
+  S.day = ymd(new Date()); $('#demoBar').hidden = false; saveDemo(); loadData().then(render);
 }
 function saveDemo() { if (S.mode === 'demo') lsSet('app-demo-v1', { mods: S.mods, notes: S.notes, avd: S.avd }); }
 
@@ -407,28 +409,29 @@ function parseNoteDate(text, today) {
   }
   return null;
 }
-function reloadHusk() { try { if (S.mode === 'live' && S.frames.husk) S.frames.husk.contentWindow.location.reload(); } catch (e) {} }
-async function addNote(date, text, toCal, calTitle) {
+function reloadHusk() { try { if (S.frames.husk) S.frames.husk.contentWindow.location.reload(); } catch (e) {} }
+async function addNote(date, text, toCal, calTitle, ev) {
   text = (text || '').trim(); if (!text) { toast('Skriv noe først'); return null; }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) { toast('Velg en dato'); return null; }
   var n = { id: uuid(), date: date, text: text, author: S.me.id, author_name: (S.me.name || '').split(' ')[0], created_at: new Date().toISOString() };
   var calMsg = '';
   if (toCal) {
     if (S.mode === 'live') {
-      var tid = uuid(), tr = await sb.from('tasks').insert({ id: tid, org_id: S.org.id, domain: 'mat', routine: 'annet', title: (calTitle || text).slice(0, 200), kind: 'check', recurrence: { freq: 'once', date: date }, source: 'egen', area_id: null });
+      var tid = uuid(), tr = await sb.from('tasks').insert({ id: tid, org_id: S.org.id, domain: 'mat', routine: 'annet', title: (calTitle || text).slice(0, 200), kind: 'check', recurrence: evRec(date, ev), source: 'egen', area_id: null });
       if (tr.error) { calMsg = ' Men kalenderen sa nei: ' + tr.error.message; } else { n.task_id = tid; }
     }
-    if (!calMsg) { n.cal = true; calMsg = ' og lagt i kalenderen'; }
+    if (!calMsg) { n.cal = true; if (ev) { n.event = true; n.time = ev.time || null; n.slutt = ev.slutt || null; } calMsg = ' og lagt i kalenderen'; }
   }
   if (S.mode === 'live') { var r = await sb.from('drift_notat').insert({ id: n.id, org_id: S.org.id, date: date, text: text, author_name: n.author_name, task_id: n.task_id || null }); if (r.error) { toast('Kunne ikke lagre: ' + r.error.message); return null; } }
   if (n.cal) reloadHusk();
   S.notes.push(n); var t = ymd(new Date()); if (date <= t && date >= addDays(t, -13)) S.day = date; saveDemo(); render(); toast('Notatet er lagret til ' + fmtDate(date) + calMsg);
   return n;
 }
-async function updNote(n, date, text, title) {
+function evRec(date, ev) { var r = { freq: 'once', date: date }; if (ev) { r.event = 1; r.time = ev.time || null; r.slutt = ev.slutt || null; } return r; }
+async function updNote(n, date, text, title, ev) {
   if (S.mode === 'live') { var r = await sb.from('drift_notat').update({ date: date, text: text }).eq('id', n.id); if (r.error) { toast('Kunne ikke endre: ' + r.error.message); return false; }
-    if (n.task_id) { var tu = await sb.from('tasks').update({ title: (title || text).slice(0, 200), recurrence: { freq: 'once', date: date } }).eq('id', n.task_id); if (!tu.error) reloadHusk(); } }
-  n.date = date; n.text = text; saveDemo(); render(); return true;
+    if (n.task_id) { var tu = await sb.from('tasks').update({ title: (title || text).slice(0, 200), recurrence: evRec(date, ev) }).eq('id', n.task_id); if (!tu.error) reloadHusk(); } }
+  n.date = date; n.text = text; if (ev) { n.event = true; n.time = ev.time || null; n.slutt = ev.slutt || null; } saveDemo(); if (n.cal) reloadHusk(); render(); return true;
 }
 window.addEventListener('message', function (ev) {
   var d = ev.data; if (ev.origin !== location.origin || !d || d.spisbart !== 'nav') return;
@@ -440,8 +443,8 @@ window.addEventListener('message', async function (ev) {
   var n = d.id ? S.notes.filter(function (x) { return x.id === d.id; })[0] : null, out = { spisbart: 'kal-svar', ref: d.ref, id: null, task_id: null };
   try {
     if (d.op === 'slett') { if (n) await delNote(n); }
-    else if (n) { if (await updNote(n, d.date, d.text, d.title)) { out.id = n.id; out.task_id = n.task_id || null; } }
-    else { var nn = await addNote(d.date, d.text, true, d.title); if (nn) { out.id = nn.id; out.task_id = nn.task_id || null; } }
+    else if (n) { if (await updNote(n, d.date, d.text, d.title, { time: d.time, slutt: d.slutt })) { out.id = n.id; out.task_id = n.task_id || null; } }
+    else { var nn = await addNote(d.date, d.text, true, d.title, { time: d.time, slutt: d.slutt }); if (nn) { out.id = nn.id; out.task_id = nn.task_id || null; } }
   } catch (e) {}
   try { ev.source.postMessage(out, location.origin); } catch (e) {}
 });
@@ -478,12 +481,41 @@ function viewAvd(root) {
 var AVLBL = { kjokken: 'Kjøkken', bar: 'Bar', kafe: 'Kafé', restaurant: 'Restaurant' }, AVCOL = { kjokken: '#C8376A', bar: '#1B4F7A', kafe: '#E8B84B', restaurant: '#5C7A39' };
 var AVINFO = { kjokken: 'Oppskrifter og produksjon', bar: 'Drinker og telling', kafe: 'Produkter og dagsfersk', restaurant: 'Meny av retter og drikke' };
 function avdItems() { return activeAvd().map(function (a) { var ex = (S.avd._ekstra || []).filter(function (e) { return e.id === a[0]; })[0]; return { id: a[0], type: a[3], navn: (S.avd._navn || {})[a[0]] || (ex ? ex.navn : '') }; }); }
+/* Avdelingene i Beregn speiles som avdelinger (areas) i Husk. Nye avdelinger får kopi av rutinene til samme type. */
+async function syncAreas(draft) {
+  try {
+    var ar = await sb.from('areas').select('*').eq('org_id', S.org.id); if (ar.error) throw ar.error;
+    var rows = ar.data, map = draft._area || (draft._area = {}), insts = [], used = {};
+    AVD.forEach(function (a) { var t = a[0]; insts.push({ id: t, type: t, navn: (draft._navn || {})[t] || a[1], on: !!draft[t] }); (draft._ekstra || []).forEach(function (e) { if (e.type === t) insts.push({ id: e.id, type: t, navn: e.navn || a[1], on: true }); }); });
+    var kindOf = function (t) { return t === 'restaurant' ? 'annet' : t; };
+    Object.keys(map).forEach(function (k) { used[map[k]] = 1; });
+    var baseOf = function (t) { var bt = t === 'restaurant' ? 'kjokken' : t, id = map[bt]; return rows.filter(function (r) { return r.id === id; })[0] || rows.filter(function (r) { return r.kind === bt && !r.name.match(/\d$/); })[0] || null; };
+    for (var i = 0; i < insts.length; i++) {
+      var it = insts[i], kind = kindOf(it.type), row = rows.filter(function (r) { return r.id === map[it.id]; })[0];
+      if (!row && it.id === it.type) row = rows.filter(function (r) { return r.kind === kind && !used[r.id] && (kind !== 'annet' || r.name === it.navn); })[0] || null;
+      if (row) { used[row.id] = 1; map[it.id] = row.id; if (row.name !== it.navn || row.active !== it.on) { var u = await sb.from('areas').update({ name: it.navn, active: it.on }).eq('id', row.id); if (u.error) throw u.error; } }
+      else if (it.on) {
+        var ins = await sb.from('areas').insert({ org_id: S.org.id, kind: kind, name: it.navn, active: true }).select().single(); if (ins.error) throw ins.error;
+        map[it.id] = ins.data.id; used[ins.data.id] = 1; rows.push(ins.data);
+        var base = baseOf(it.type);
+        if (base && base.id !== ins.data.id) {
+          var bl = await sb.from('routine_blocks').select('*').eq('org_id', S.org.id).eq('area_id', base.id), bm = {};
+          if (!bl.error) for (var b = 0; b < bl.data.length; b++) { var o = bl.data[b], nb = Object.assign({}, o, { area_id: ins.data.id, name: o.name.replace(/^(Kjøkken|Bar|Kafé)/, it.navn) }); delete nb.id; delete nb.created_at; var bi = await sb.from('routine_blocks').insert(nb).select().single(); if (!bi.error) bm[o.id] = bi.data.id; }
+          var ts = await sb.from('tasks').select('*').eq('org_id', S.org.id).eq('area_id', base.id).eq('active', true).eq('kind', 'check');
+          if (!ts.error && ts.data.length) { var copy = ts.data.map(function (o) { var nt = Object.assign({}, o, { area_id: ins.data.id, block_id: o.block_id ? bm[o.block_id] || null : null }); delete nt.id; delete nt.created_at; return nt; }); var ti = await sb.from('tasks').insert(copy); if (ti.error) throw ti.error; }
+        }
+      }
+    }
+    var ids = insts.map(function (x) { return x.id; });
+    for (var k in map) { if (ids.indexOf(k) < 0) { await sb.from('areas').update({ active: false }).eq('id', map[k]); delete map[k]; } }
+  } catch (e) { toast('Husk ble ikke oppdatert: ' + (e && e.message || e)); }
+}
 async function avdSave(items) {
-  var draft = { _ekstra: [], _navn: {} };
+  var draft = { _ekstra: [], _navn: {}, _area: Object.assign({}, (S.avd && S.avd._area) || {}) };
   AVD.forEach(function (a) { draft[a[0]] = items.some(function (x) { return x.id === a[0]; }); });
   items.forEach(function (x) { var nm = (x.navn || '').trim(); if (x.id === x.type) { if (nm && nm !== AVLBL[x.type]) draft._navn[x.id] = nm; } else draft._ekstra.push({ id: x.id, type: x.type, navn: nm || AVLBL[x.type] }); });
-  if (S.mode === 'live') { var r = await sb.from('am_store').upsert({ org_id: S.org.id, key: 'felles/avdelinger', value: JSON.stringify(draft) }); if (r.error) { toast('Kunne ikke lagre: ' + r.error.message); return false; } }
-  S.avd = draft; saveDemo(); return true;
+  if (S.mode === 'live') { await syncAreas(draft); var r = await sb.from('am_store').upsert({ org_id: S.org.id, key: 'felles/avdelinger', value: JSON.stringify(draft) }); if (r.error) { toast('Kunne ikke lagre: ' + r.error.message); return false; } }
+  S.avd = draft; saveDemo(); reloadHusk(); return true;
 }
 function avdDlg() {
   var type = null, types = h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px' }), nm = h('input', { type: 'text', maxlength: 40, 'aria-label': 'Navn på avdelingen', style: 'width:100%;min-height:46px;border:2px solid var(--line);border-radius:10px;padding:6px 10px;background:var(--card)' }), go = h('button', { class: 'btn grow', type: 'button', disabled: true }, 'Legg til');
