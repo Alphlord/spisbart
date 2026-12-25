@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#1A7A6E">
 <link rel="preload" href="../fonts/barlow-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="../fonts/fonts.css">
 <title>Auto·Mat – Spisbart</title>
+<script>if(/[?&](embed|spis)=1/.test(location.search))document.documentElement.classList.add('spis');</script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;}
 html,body{height:100%;}
@@ -778,6 +779,76 @@ select.form-input{appearance:none;background:url("data:image/svg+xml,%3Csvg xmln
   /* Hamburgermeny i header er redundant nar sidemenyen finnes */
   .header-actions{display:none;}
 }
+
+/* ══════════════════════════════════════════════════════════
+   SPISBART-STIL (inne i Spisbart-appen, ?embed=1)
+   Samme uttrykk som Husk og Vakt: kremfarget bunn, rolige kort,
+   mørke knapper, overskrifter i Barlow Condensed og Beregns oransje.
+   Gjelder bare med html.spis, den åpne Auto·Mat er uendret.
+   ══════════════════════════════════════════════════════════ */
+html.spis{--sx-bg:#FFFDF8;--sx-fg:#1B1A17;--sx-muted:#5E5A50;--sx-line:#E6E0D2;--sx-card:#FFFFFF;--sx-band:#F4EFE2;--sx-accent:#E9D09A;--sx-c:#C25A2E;--bg:var(--sx-bg);--text:var(--sx-fg);--muted:var(--sx-muted);--border:var(--sx-line);--light:var(--sx-band);}
+@media (prefers-color-scheme:dark){html.spis{--sx-bg:#16150F;--sx-fg:#F3EFE4;--sx-muted:#B5AF9F;--sx-line:#34312A;--sx-card:#201E17;--sx-band:#1D1B14;color-scheme:dark}}
+html.spis body{background:var(--sx-bg);color:var(--sx-fg);padding-top:0;padding-bottom:0;padding-right:0}
+@media (min-width:600px){html.spis body{padding:0}html.spis .phone{max-width:none;width:100%;height:100vh;height:100dvh;max-height:none;border-radius:0;box-shadow:none}}
+@media (min-width:1000px){html.spis body{padding:0 0 0 232px}}
+html.spis .phone{background:var(--sx-bg)}
+/* topplinjer */
+html.spis .app-header,html.spis .home2-logobar{background:var(--sx-bg)!important;border-bottom:1px solid var(--sx-line)}
+html.spis .logo-sqs{display:none}
+html.spis .logo-text{color:var(--sx-fg)!important}html.spis .logo-sub{color:var(--sx-muted)!important}
+html.spis .hdr-btn,html.spis .home2-btn{background:var(--sx-band)!important;border:1px solid var(--sx-line)!important;color:var(--sx-fg)!important}
+@media (min-width:1000px){html.spis .app-header,html.spis .home2-logobar{display:none!important}}
+html.spis .list-bar,html.spis .detail-bar{background:var(--sx-bg)!important;border-bottom:1px solid var(--sx-line);border-left:6px solid var(--sx-c)}
+html.spis .list-title{color:var(--sx-fg)!important;font-size:22px;letter-spacing:.02em}
+html.spis .list-bar *,html.spis .detail-bar *{color:inherit}
+html.spis .list-bar,html.spis .detail-bar{color:var(--sx-fg)}
+html.spis .detail-bar button:not(.detail-act):not(.add-btn){background:var(--sx-band)!important;border:1px solid var(--sx-line)!important;color:var(--sx-fg)!important}
+html.spis .add-btn,html.spis .detail-act{background:var(--sx-fg)!important;color:var(--sx-bg)!important}
+/* sidemeny */
+html.spis .app-sidebar{background:var(--sx-card);border-right:1px solid var(--sx-line);width:232px}
+html.spis .sidebar-logo-text{color:var(--sx-fg)}
+html.spis .sidebar-section-lbl{color:var(--sx-muted)}
+html.spis .sidebar-item{color:var(--sx-muted);padding:9px 20px;border-left-width:4px}
+html.spis .sidebar-item:hover{background:var(--sx-band);color:var(--sx-fg)}
+html.spis .sidebar-item.active{background:var(--sx-band);border-left-color:var(--sx-c);color:var(--sx-fg)}
+/* hjem */
+html.spis .home2-greet,html.spis .home2-stats,html.spis .home-dash-wrap{background:var(--sx-bg);border-bottom:0}
+html.spis .home2-greet{padding:22px 16px 6px}
+html.spis .home2-greet-title{color:var(--sx-fg);font-size:34px}
+html.spis .home2-greet-date{color:var(--sx-muted);font-size:14px}
+html.spis .home2-stats{gap:10px;padding:12px 16px}
+html.spis .home2-stat,html.spis .home2-pending{background:var(--sx-card);border:1px solid var(--sx-line);border-left:6px solid var(--sx-c);border-radius:14px;text-align:left;padding:12px 14px}
+html.spis .home2-stat-num{color:var(--sx-fg);font-size:30px}
+html.spis .home2-pending{margin:12px 16px 0}
+html.spis .home2-pending-title{color:var(--sx-fg)}
+html.spis .home2-pending-go{background:var(--sx-fg);color:var(--sx-bg);border-radius:10px}
+html.spis .home2-section-lbl{color:var(--sx-muted);font-size:12px;padding:16px 16px 6px}
+html.spis .home2{background:var(--sx-bg)}
+html.spis .home2-bands{background:none!important;display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px;padding:4px 16px 28px;align-content:start}
+html.spis .home2-band{background:var(--sx-card)!important;border:1px solid var(--sx-line);border-left:6px solid var(--sx-c);border-radius:14px;min-height:72px}
+html.spis .home2-band:hover{filter:none;background:var(--sx-band)!important}
+html.spis .home2-band-title,html.spis .home2-band-arrow{color:var(--sx-fg)!important}
+html.spis .home2-band-sub{color:var(--sx-muted)!important;font-size:13px}
+html.spis .home2-band.b-vare{border-left-color:#C8376A}html.spis .home2-band.b-best{border-left-color:#E8B84B}html.spis .home2-band.b-svinn{border-left-color:#1A7A6E}html.spis .home2-band.b-fort{border-left-color:#1B4F7A}html.spis .home2-band.b-margin{border-left-color:#722F37}html.spis .home2-band.b-allerg{border-left-color:#E8730C}html.spis .home2-band.b-meny{border-left-color:#5C7A39}
+/* lister, søk, felter */
+html.spis .prod-list-search-wrap,html.spis .order-action-bar,html.spis .menu-theme-bar,html.spis .menu-img-bar,html.spis .menu-name-bar{background:var(--sx-bg);border-color:var(--sx-line)}
+html.spis .prod-list-item:hover,html.spis .ing-reg-row:hover{background:var(--sx-band)}
+html.spis .prod-list-search,html.spis .markup-input,html.spis .price-input,html.spis .yield-input,html.spis .yield-unit,html.spis .base-select,html.spis .order-qty-input,html.spis .shop-qty-input,html.spis .shop-sup-select,html.spis .prof-input-field,html.spis .form-input,html.spis .allerg-transl-input,html.spis input[type=text],html.spis input[type=number],html.spis input[type=date],html.spis input[type=tel],html.spis input[type=email],html.spis select,html.spis textarea{background:var(--sx-card);color:var(--sx-fg);border:2px solid var(--sx-line)!important;border-radius:10px}
+html.spis input:focus,html.spis select:focus,html.spis textarea:focus{outline:3px solid #1B4F7A;outline-offset:1px}
+html.spis .prod-list-search{background:var(--sx-card)}
+html.spis .ing-reg-name,html.spis .prod-list-name{color:var(--sx-fg)}
+/* knapper */
+html.spis .form-submit,html.spis .form-submit.green,html.spis .form-submit.blue,html.spis .form-submit.yellow,html.spis .order-action-btn,html.spis .svinn-reconcile-btn,html.spis .best-pdf,html.spis .best-xlsx,html.spis .logo-upload-btn,html.spis .shop-sup-add,html.spis .add-row-btn,html.spis .allerg-pdf{background:var(--sx-fg)!important;color:var(--sx-bg)!important;border-radius:10px}
+html.spis .unit-btn.active,html.spis .ing-source-btn.active,html.spis .prod-type-btn.active{background:var(--sx-fg);border-color:var(--sx-fg);color:var(--sx-bg)}
+html.spis .unit-btn,html.spis .prod-type-btn,html.spis .ing-source-btn{background:var(--sx-card);color:var(--sx-fg);border-color:var(--sx-line)}
+/* dialoger */
+html.spis .modal,html.spis .home2-menu,html.spis .settings-menu{background:var(--sx-bg);color:var(--sx-fg);border:1px solid var(--sx-line)}
+html.spis .home2-menu-opt,html.spis .settings-opt{background:var(--sx-bg);color:var(--sx-fg)}
+html.spis .home2-menu-opt:hover,html.spis .settings-opt:hover{background:var(--sx-band)}
+html.spis .modal-hdr{border-bottom:1px solid var(--sx-line)}
+html.spis .toast{background:var(--sx-fg);color:var(--sx-bg)}
+html.spis .dash-list-hdr{background:var(--sx-band)!important;color:var(--sx-fg)!important;border-bottom:1px solid var(--sx-line)}
+html.spis .dash-list,html.spis .dash-card,html.spis .dash-list-box{background:var(--sx-card);border:1px solid var(--sx-line)}
 </style>
 </head>
 <body>
