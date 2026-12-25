@@ -461,6 +461,35 @@ async function renderToday() {
   } catch (e) { clear($('#taskList')).appendChild(h('div', { class: 'err' }, errText(e))); return; }
   drawToday();
 }
+/* ---------- Fremover: alt som ligger på tidslinjen fra i dag ---------- */
+async function renderAhead(list) {
+  var box = $('#ahead'); if (!box) { box = h('div', { id: 'ahead', class: 'stack' }); list.insertAdjacentElement('afterend', box); }
+  clear(box);
+  var today = ymd(new Date()); if (S.day !== today || !S.org) return;
+  var N = S.aheadDays || 14, to = addDays(today, N), by = {};
+  function put(date, o) { (by[date] = by[date] || []).push(o); }
+  (S.tasks || []).forEach(function (t) { var rc = t.recurrence || {}; if (t.active && rc.freq === 'once' && rc.date >= today && rc.date <= to) put(rc.date, { tag: rc.event ? 'Event' : 'Oppgave', time: rc.time ? rc.time.slice(0, 5) : '', slutt: rc.slutt ? rc.slutt.slice(0, 5) : '', text: rc.event ? t.title.replace(/^Event\s*/, '') : t.title, cls: rc.event ? 'ev' : 'op' }); });
+  (S.devDue || []).forEach(function (d) { if (d.due_date >= today && d.due_date <= to) put(d.due_date, { tag: 'Avvik', time: '', text: 'Skal være utbedret: ' + d.title, cls: 'av' }); });
+  try { var nr = await sb.from('drift_notat').select('id,date,text,author_name,task_id').eq('org_id', S.org.id).gte('date', today).lte('date', to).order('date').limit(500);
+    if (!nr.error) nr.data.forEach(function (n) { if (!n.task_id) put(n.date, { tag: 'Notat', time: '', text: n.text + (n.author_name ? ' (' + n.author_name + ')' : ''), cls: 'no' }); }); } catch (e) {}
+  var days = Object.keys(by).sort();
+  box.appendChild(h('h2', { style: 'margin-top:18px' }, 'Fremover'));
+  box.appendChild(h('p', { class: 'small muted' }, 'Event, oppgaver, notater og avvik som er lagt inn fra i dag og de neste ' + N + ' dagene.'));
+  if (!days.length) box.appendChild(h('div', { class: 'note' }, 'Ingenting er planlagt de neste ' + N + ' dagene.'));
+  days.forEach(function (dt) {
+    var rel = dt === today ? 'I dag' : dt === addDays(today, 1) ? 'I morgen' : '';
+    var g = h('div', { class: 'group' }, h('header', null, h('h3', null, (rel ? rel + ' · ' : '') + fmtDate(dt)), h('span', { class: 'pill' }, by[dt].length)));
+    by[dt].sort(function (a, b) { return (a.time || '99') < (b.time || '99') ? -1 : 1; }).forEach(function (o) {
+      g.appendChild(h('div', { class: 'ahd' }, h('span', { class: 'tg ' + o.cls }, o.tag), h('span', { class: 'tm' }, o.time ? o.time + (o.slutt ? '–' + o.slutt : '') : ''), h('span', { class: 'tx' }, o.text)));
+    });
+    box.appendChild(g);
+  });
+  if (N < 90) {
+    var more = h('button', { class: 'btn alt', type: 'button', onclick: function () { S.aheadDays = N + 14; renderAhead(list); } }, 'Vis 14 dager til');
+    box.appendChild(more);
+    if (window.IntersectionObserver) { var io = new IntersectionObserver(function (en) { if (en[0].isIntersecting) { io.disconnect(); if ((S.aheadDays || 14) === N && N < 42) { S.aheadDays = N + 14; renderAhead(list); } } }); io.observe(more); }
+  }
+}
 /* ---------- Jeg dekker i dag ---------- */
 function coverKey() { return 'fg-cover-' + (S.org ? S.org.id : ''); }
 function loadCover() { var v = lsGet(coverKey(), null); return v && v.day === ymd(new Date()) && Array.isArray(v.ids) ? v.ids : []; }
@@ -529,10 +558,16 @@ function drawToday() {
   if (!groups.length) list.appendChild(h('div', { class: 'note' }, 'Ingen oppgaver er planlagt denne dagen. Trykk «Ny rutine» for å legge til.'));
   groups.forEach(function (g) {
     var d = g.rows.filter(function (r) { return r.run_status && r.run_status !== 'missed'; }).length;
-    var head = h('header', null, h('h3', null, g.title), g.now && d !== g.rows.length ? h('span', { class: 'pill a' }, 'Pågår nå') : null, h('span', { class: 'pill ' + (d === g.rows.length ? 'g' : '') }, d === g.rows.length ? 'Ferdig' : d + ' av ' + g.rows.length));
-    var box = h('div', { class: 'group' }, head);
-    g.rows.forEach(function (r) { box.appendChild(taskRow(r, r.overdueDay || S.day)); });
-    list.appendChild(box);
+    S.openG = S.openG || {};
+    var gk = g.key + '|' + S.day, fixed = !!g.evt, isOpen = fixed || !!S.openG[gk], allDone = g.rows.length > 0 && d === g.rows.length;
+    var body = h('div', { class: 'gbody' });
+    g.rows.forEach(function (r) { body.appendChild(taskRow(r, r.overdueDay || S.day)); });
+    body.hidden = !isOpen;
+    var chev = h('span', { class: 'chev', 'aria-hidden': 'true' }, isOpen ? '▾' : '▸');
+    function toggle() { isOpen = !isOpen; S.openG[gk] = isOpen; body.hidden = !isOpen; chev.textContent = isOpen ? '▾' : '▸'; head.setAttribute('aria-expanded', isOpen ? 'true' : 'false'); }
+    var head = h('header', fixed ? { class: 'gh fixed' + (allDone ? ' done' : '') } : { class: 'gh' + (allDone ? ' done' : ''), role: 'button', tabindex: '0', 'aria-expanded': isOpen ? 'true' : 'false', onclick: toggle, onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } } },
+      fixed ? null : chev, h('h3', null, g.title), g.now && !allDone ? h('span', { class: 'pill a' }, 'Pågår nå') : null, h('span', { class: 'pill ' + (allDone ? 'g' : '') }, allDone ? '✓ Ferdig' : d + ' av ' + g.rows.length));
+    list.appendChild(h('div', { class: 'group' }, head, body));
   });
   (function () {
     var up = (S.tasks || []).filter(function (t) { return t.active && t.recurrence && t.recurrence.event && t.recurrence.date > S.day; }).sort(function (x, y) { return (x.recurrence.date + (x.recurrence.time || '')) < (y.recurrence.date + (y.recurrence.time || '')) ? -1 : 1; }).slice(0, 4);
@@ -543,6 +578,7 @@ function drawToday() {
     otherRows.forEach(function (r) { det.appendChild(taskRow(r, S.day)); });
     list.appendChild(det);
   }
+  renderAhead(list);
   var cb = clear($('#closeBox'));
   if (rows.length && done === rows.length) cb.appendChild(h('div', { class: 'ok' }, 'Alt er kvittert for ' + (S.day === ymd(new Date()) ? 'i dag' : fmtDate(S.day)) + '. Bra jobbet.'));
 }

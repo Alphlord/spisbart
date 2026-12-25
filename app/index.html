@@ -248,14 +248,14 @@ var EVT = { 'eks-n-kafe': ['16:00', '18:00'], 'eks-n-kj': ['12:00', '14:00'], 'e
 function demoNotes() {
   var t = ymd(new Date()), N = function (id, date, text, who, cal) { var n = { id: id, date: date, text: text, author_name: who, created_at: '' }; if (cal) { n.cal = true; if (EVT[id]) { n.event = true; n.time = EVT[id][0]; n.slutt = EVT[id][1]; } } return n; };
   return [N(uuid(), addDays(t, -3), 'Kjøleskapet i baren gikk 10 grader om morgenen. Sjekket og justert.', 'Kari'), N(uuid(), addDays(t, -1), 'Stort selskap på 40 i morgen kveld. Husk ekstra på kjøkkenet.', 'Kari'), N(uuid(), t, 'Ny leverandør av fisk i dag. Sjekk temperatur ved mottak.', 'Ola'),
-    N('eks-n-kafe', t, 'Event «Møte med kaffe og bolle», 15 gjester kl. 16:00', 'Kari', true), N('eks-n-kj', addDays(t, 6), 'Event «Lunsjevent, Nordby Regnskap», 30 gjester kl. 12:00', 'Kari', true), N('eks-n-rest', addDays(t, 10), 'Event «Festmiddag, Bergs Bygg», 20 gjester kl. 18:00', 'Kari', true),
+    N(uuid(), addDays(t, 2), 'Bestill ekstra poteter og fisk til helgen.', 'Ola'), N(uuid(), addDays(t, 5), 'Brannøvelse for alle ansatte kl. 10:00.', 'Kari', true), N(uuid(), addDays(t, 8), 'Revisjon fra kommunen. Ha HACCP-planen klar.', 'Kari'), N('eks-n-kafe', t, 'Event «Møte med kaffe og bolle», 15 gjester kl. 16:00', 'Kari', true), N('eks-n-kj', addDays(t, 6), 'Event «Lunsjevent, Nordby Regnskap», 30 gjester kl. 12:00', 'Kari', true), N('eks-n-rest', addDays(t, 10), 'Event «Festmiddag, Bergs Bygg», 20 gjester kl. 18:00', 'Kari', true),
     N('eks-n-bar', addDays(t, 13), 'Event «Drinkskveld, 40 gjester», 40 gjester kl. 20:00', 'Kari', true), N('eks-n-alle', addDays(t, 17), 'Event «Julebord, 50 gjester», 50 gjester kl. 19:00', 'Kari', true)];
 }
 function startDemo() {
   var saved = lsGet('app-demo-v1', null);
-  if (!lsGet('eks-v6', null)) {  // første gang med nye eksempeldata: nullstill lokale eksempeler og fyll alle avdelinger
+  if (!lsGet('eks-v7', null)) {  // første gang med nye eksempeldata: nullstill lokale eksempeler og fyll alle avdelinger
     try { Object.keys(localStorage).filter(function (k) { return /^(automat_|bar-demo|kafe-demo|restaurant-demo|gm-demo|eks-felles|kjokken-sammendrag|vakt-demo|[a-z]+-demo-v1)/.test(k); }).forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
-    saved = null; lsSet('eks-v6', 1);
+    saved = null; lsSet('eks-v7', 1);
   }
   S.mode = 'demo'; S.org = { id: 'demo', name: 'Eksempelkafé' }; S.me = { id: 'u1', role: 'eier', name: 'Kari Nordby' }; $('#demoRole').value = 'eier';
   S.mods = saved && saved.mods ? saved.mods : { husk: true, vakt: true, automat: true };
