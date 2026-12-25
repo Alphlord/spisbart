@@ -506,6 +506,7 @@ select.form-input{appearance:none;background:url("data:image/svg+xml,%3Csvg xmln
 .home2-band.b-allerg .home2-band-sub{color:rgba(255,255,255,.85);}
 .home2-band.b-meny .home2-band-title,.home2-band.b-meny .home2-band-arrow{color:#fff;}
 .home2-band.b-meny .home2-band-sub{color:rgba(255,255,255,.85);}
+.home2-band.b-satt{background:#6B3FA0;}.home2-band.b-satt .home2-band-title,.home2-band.b-satt .home2-band-arrow{color:#fff;}.home2-band.b-satt .home2-band-sub{color:rgba(255,255,255,.85);}
 .logo-text2{font-family:'Barlow Condensed',sans-serif;font-size:24px;font-weight:900;color:#fff;letter-spacing:1px;text-transform:uppercase;line-height:1;}
 .logo-sub2{font-family:'Barlow Condensed',sans-serif;font-size:11px;font-weight:700;color:rgba(255,255,255,.75);letter-spacing:3px;text-transform:uppercase;}
 .home2 .logo-row{display:inline-flex;flex-direction:column;align-items:flex-start;}
@@ -833,7 +834,7 @@ html.spis .home2-band{background:var(--sx-card)!important;border:1px solid var(-
 html.spis .home2-band:hover{filter:none;background:var(--sx-band)!important}
 html.spis .home2-band-title,html.spis .home2-band-arrow{color:var(--sx-fg)!important}
 html.spis .home2-band-sub{color:var(--sx-muted)!important;font-size:13px}
-html.spis .home2-band.b-vare{border-left-color:#C8376A}html.spis .home2-band.b-best{border-left-color:#E8B84B}html.spis .home2-band.b-svinn{border-left-color:#1A7A6E}html.spis .home2-band.b-fort{border-left-color:#1B4F7A}html.spis .home2-band.b-margin{border-left-color:#722F37}html.spis .home2-band.b-allerg{border-left-color:#E8730C}html.spis .home2-band.b-meny{border-left-color:#5C7A39}
+html.spis .home2-band.b-vare{border-left-color:#C8376A}html.spis .home2-band.b-best{border-left-color:#E8B84B}html.spis .home2-band.b-svinn{border-left-color:#1A7A6E}html.spis .home2-band.b-fort{border-left-color:#1B4F7A}html.spis .home2-band.b-margin{border-left-color:#722F37}html.spis .home2-band.b-allerg{border-left-color:#E8730C}html.spis .home2-band.b-meny{border-left-color:#5C7A39}html.spis .home2-band.b-satt{border-left-color:#6B3FA0}
 /* lister, søk, felter */
 html.spis .prod-list-search-wrap,html.spis .order-action-bar,html.spis .menu-theme-bar,html.spis .menu-img-bar,html.spis .menu-name-bar{background:var(--sx-bg);border-color:var(--sx-line)}
 html.spis .prod-list-item:hover,html.spis .ing-reg-row:hover{background:var(--sx-band)}
@@ -882,6 +883,9 @@ html.spis .dash-list,html.spis .dash-card,html.spis .dash-list-box{background:va
     </button>
     <button class="sidebar-item" id="nav-meny" onclick="openMenuListScreen()">
       <span class="sidebar-dot" style="background:#5C7A39;"></span> Meny
+    </button>
+    <button class="sidebar-item satt-el" id="nav-satt" onclick="openSattMeny()">
+      <span class="sidebar-dot" style="background:#6B3FA0;"></span> Satt meny
     </button>
     <div class="sidebar-section-lbl">Mer</div>
     <button class="sidebar-item" id="nav-konto" onclick="openAccountScreen()">
@@ -987,6 +991,13 @@ html.spis .dash-list,html.spis .dash-card,html.spis .dash-list-box{background:va
           <div class="home2-band-txt">
             <div class="home2-band-title">Meny</div>
             <div class="home2-band-sub">Lag plakat med produkter og priser</div>
+          </div>
+          <div class="home2-band-arrow">›</div>
+        </button>
+        <button class="home2-band b-satt satt-el" onclick="openSattMeny()">
+          <div class="home2-band-txt">
+            <div class="home2-band-title">Satt meny</div>
+            <div class="home2-band-sub">Selskapsmeny med pris per person</div>
           </div>
           <div class="home2-band-arrow">›</div>
         </button>
@@ -2050,6 +2061,8 @@ window.pubSummary = async function(){
     await window.__summarySink(JSON.stringify(out));
   } catch(e) {}
 };
+function openSattMeny() { try { window.parent.postMessage({ spisbart: 'nav', to: 'satt' }, location.origin); } catch (e) {} }
+if (window.parent === window) { document.addEventListener('DOMContentLoaded', function () { document.querySelectorAll('.satt-el').forEach(function (e) { e.remove(); }); }); }
 function isBase(prod) { return prod && prod.kind === 'base'; }
 function isFerdig(prod) { return prod && prod.kind === 'ferdig'; }
 function dishProducts() { return products.filter(p => !isBase(p)); }
@@ -2251,7 +2264,7 @@ function updateBandsGradient() {
   if (!container) return;
   const bands = container.querySelectorAll('.home2-band');
   if (!bands.length) return;
-  const COLORS = { 'b-vare':'#C8376A', 'b-best':'#E8B84B', 'b-svinn':'#1A7A6E', 'b-fort':'#1B4F7A', 'b-margin':'#722F37', 'b-allerg':'#E8730C', 'b-meny':'#5C7A39' };
+  const COLORS = { 'b-vare':'#C8376A', 'b-best':'#E8B84B', 'b-svinn':'#1A7A6E', 'b-fort':'#1B4F7A', 'b-margin':'#722F37', 'b-allerg':'#E8730C', 'b-meny':'#5C7A39', 'b-satt':'#6B3FA0' };
   const totalH = container.offsetHeight;
   if (!totalH) return;
   let stops = [], y = 0;

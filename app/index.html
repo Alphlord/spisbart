@@ -424,6 +424,11 @@ async function updNote(n, date, text, title) {
     if (n.task_id) { var tu = await sb.from('tasks').update({ title: (title || text).slice(0, 200), recurrence: { freq: 'once', date: date } }).eq('id', n.task_id); if (!tu.error) reloadHusk(); } }
   n.date = date; n.text = text; saveDemo(); render(); return true;
 }
+window.addEventListener('message', function (ev) {
+  var d = ev.data; if (ev.origin !== location.origin || !d || d.spisbart !== 'nav') return;
+  if (d.to === 'satt') { var onKj = S.avdTab === 'kjokken' || (avdInst(S.avdTab) && avdInst(S.avdTab)[3] === 'kjokken'); if (onKj) { S.satt = true; render(); } }
+  else if (d.to === 'kjokken') { S.satt = false; render(); }
+});
 window.addEventListener('message', async function (ev) {
   var d = ev.data; if (ev.origin !== location.origin || !d || d.spisbart !== 'kal' || !ev.source) return;
   var n = d.id ? S.notes.filter(function (x) { return x.id === d.id; })[0] : null, out = { spisbart: 'kal-svar', ref: d.ref, id: null, task_id: null };
@@ -456,7 +461,7 @@ function automatBar() {
   if (S.avdTab !== 'alle' && !act.some(function (a) { return a[0] === S.avdTab; })) S.avdTab = act.length ? act[0][0] : null;
   sn.hidden = false;
   var tabs = act.length > 1 ? [['alle', 'Alle']].concat(act) : act;
-  tabs.forEach(function (a) { sn.appendChild(h('button', { type: 'button', class: 'btn small ' + (S.avdTab === a[0] ? '' : 'alt'), 'aria-pressed': S.avdTab === a[0] ? 'true' : 'false', onclick: function () { S.avdTab = a[0]; render(); } }, a[1])); });
+  tabs.forEach(function (a) { sn.appendChild(h('button', { type: 'button', class: 'btn small ' + (S.avdTab === a[0] ? '' : 'alt'), 'aria-pressed': S.avdTab === a[0] ? 'true' : 'false', onclick: function () { S.avdTab = a[0]; S.satt = false; render(); } }, a[1])); });
   if (isLeder()) { sn.appendChild(h('button', { type: 'button', class: 'btn soft small', onclick: avdDlg }, '+ Legg til')); if (act.length) sn.appendChild(h('button', { type: 'button', class: 'btn alt small', onclick: editAvdDlg }, 'Endre avdelinger')); }
 }
 function viewAvd(root) {
@@ -569,18 +574,23 @@ function frameFor(k) {
   return S.frames[k];
 }
 function instSig() { var act = activeAvd(); return act.map(function (x) { return x[0] + ':' + x[3]; }).join(',') + '|' + JSON.stringify(act.reduce(function (o, x) { o[x[0]] = x[1]; return o; }, {})); }
-function frameForAvd(a) {
-  var key = 'automat:' + a, inst = avdInst(a), nm = a === 'alle' ? 'Alle avdelinger' : (inst ? inst[1] : a), sig = instSig(), demo = S.mode === 'demo';
+function frameForAvd(a, satt) {
+  var key = 'automat:' + a + (satt ? ':satt' : ''), inst = avdInst(a), nm = a === 'alle' ? 'Alle avdelinger' : (inst ? inst[1] : a), sig = instSig(), demo = S.mode === 'demo';
   if (S.frames[key] && S.frames[key].getAttribute('data-sig') !== sig) { S.frames[key].remove(); delete S.frames[key]; }
   if (!S.frames[key]) {
     var act = activeAvd(), names = act.reduce(function (o, x) { o[x[0]] = x[1]; return o; }, {}), src;
-    if (inst && inst[3] === 'kjokken') src = '../automat/?embed=1&avd=' + a + (demo ? '&spis=1' : '');
-    else src = '../automat/felles.html?embed=1&avd=' + a + '&inst=' + encodeURIComponent(act.map(function (x) { return x[0] + ':' + x[3]; }).join(',')) + '&navn=' + encodeURIComponent(JSON.stringify(names)) + (demo ? '&demo=1' : '');
+    if (inst && inst[3] === 'kjokken' && !satt) src = '../automat/?embed=1&avd=' + a + (demo ? '&spis=1' : '');
+    else src = '../automat/felles.html?embed=1&avd=' + a + (satt ? '&visning=satt' : '') + '&inst=' + encodeURIComponent(act.map(function (x) { return x[0] + ':' + x[3]; }).join(',')) + '&navn=' + encodeURIComponent(JSON.stringify(names)) + (demo ? '&demo=1' : '');
     var f = h('iframe', { class: 'mod', title: nm, src: src, hidden: true }); $('#mods').appendChild(f); f.setAttribute('data-sig', sig); S.frames[key] = f;
   }
   return S.frames[key];
 }
-function frameShown(k) { if (k === 'automat') return S.tab === 'automat' && visible('automat') && S.avdTab === 'kjokken'; if (k.indexOf('automat:') === 0) return S.tab === 'automat' && visible('automat') && S.avdTab === k.slice(8); return S.tab === k && visible(k); }
+function frameShown(k) {
+  var onAut = S.tab === 'automat' && visible('automat');
+  if (k === 'automat') return onAut && S.avdTab === 'kjokken' && !S.satt;
+  if (k.indexOf('automat:') === 0) { var parts = k.slice(8).split(':'), id = parts[0], isSatt = parts[1] === 'satt', inst = avdInst(id), kj = inst && inst[3] === 'kjokken'; return onAut && S.avdTab === id && (isSatt ? !!S.satt : !(kj && S.satt)); }
+  return S.tab === k && visible(k);
+}
 function layoutFrames() {
   var hh = $('#top').getBoundingClientRect().height + ($('#demoBar').hidden ? 0 : $('#demoBar').getBoundingClientRect().height);
   Object.keys(S.frames).forEach(function (k) { var f = S.frames[k]; var tp = Math.max(0, Math.round($('#top').getBoundingClientRect().bottom)); f.style.top = tp + 'px'; f.style.height = Math.max(200, window.innerHeight - tp) + 'px'; f.hidden = !frameShown(k); });
@@ -597,7 +607,7 @@ function render() {
   right.appendChild(h('span', { class: 'small muted', style: 'align-self:center' }, S.me ? roleName(S.me.role) : ''));
   if (S.mode === 'live') right.appendChild(h('button', { class: 'btn alt small', type: 'button', onclick: logout }, 'Logg ut'));
   if (S.tab === 'styr' || !visible(S.tab)) { S.tab = 'styr'; $('#app').hidden = false; if (seesDrift()) viewStyr(root); else add(root, h('p', { class: 'muted', style: 'margin:24px' }, 'Ingen moduler er slått på for deg ennå. Be lederen slå på Husk.')); }
-  else if (S.tab === 'automat') { automatBar(); if (S.avdTab === 'kjokken') { $('#app').hidden = true; frameFor('automat'); } else if (S.avdTab === 'alle' || avdInst(S.avdTab)) { $('#app').hidden = true; frameForAvd(S.avdTab); } else { $('#app').hidden = false; viewAvd(root); } }
+  else if (S.tab === 'automat') { automatBar(); if (S.avdTab === 'kjokken' && S.satt) { $('#app').hidden = true; frameForAvd('kjokken', true); } else if (S.avdTab === 'kjokken') { $('#app').hidden = true; frameFor('automat'); } else if (S.satt && avdInst(S.avdTab) && avdInst(S.avdTab)[3] === 'kjokken') { $('#app').hidden = true; frameForAvd(S.avdTab, true); } else if (S.avdTab === 'alle' || avdInst(S.avdTab)) { $('#app').hidden = true; frameForAvd(S.avdTab); } else { $('#app').hidden = false; viewAvd(root); } }
   else { $('#app').hidden = true; frameFor(S.tab); }
   if (S.tab !== 'automat') { $('#subnav').hidden = true; clear($('#subnav')); }
   layoutFrames();
