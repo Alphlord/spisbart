@@ -454,6 +454,7 @@ async function renderToday() {
   try {
     if (day === today && S.closedFor !== S.org.id + today) { S.closedFor = S.org.id + today; try { await sb.rpc('close_missed', { p_org: S.org.id }); } catch (e) { /* ikke kritisk */ } }
     try { await loadDevDue(); } catch (e) { S.devDue = []; }
+    try { var avr = await sb.from('dag_avslutning').select('id,date,slot,omsetning,vaer,notat,created_by_name').eq('org_id', S.org.id).gte('date', addDays(day, -1)).lte('date', day); S.avs = avr.error ? [] : (avr.data || []); } catch (e) { S.avs = []; }
     rows = applyQueue(await fetchDay(day), day);
     S.dayRows = rows;
     var startDay = S.org && S.org.created_at ? ymd(new Date(S.org.created_at)) : null;
@@ -542,7 +543,7 @@ function drawToday() {
   rows.forEach(function (r) { var t = tById[r.task_id], b = blockOf(t); if (t && t.recurrence && t.recurrence.event) { evs.push(r); return; } if (b) { (blocked[b.id] = blocked[b.id] || []).push(r); } else (r.routine === 'apning' ? open : r.routine === 'stenging' ? close : mid).push(r); });
   (S.blocks || []).filter(function (b) { return blocked[b.id]; }).sort(function (a, b) { return (a.start_time || '') < (b.start_time || '') ? -1 : 1; }).forEach(function (b) {
     var arn = b.area_id ? ((S.areas.filter(function (a) { return a.id === b.area_id; })[0] || {}).name || '') : '';
-    var g = gFor(b.name + (arn && b.name.indexOf(arn) < 0 ? ' · ' + arn : '') + ' · ' + blockSpan(b), 'b' + b.id); g.rows = blocked[b.id]; g.block = b;
+    var g = gFor(b.name + (arn && b.name.indexOf(arn) < 0 ? ' · ' + arn : '') + ' · ' + blockSpan(b), 'b' + b.id); g.rows = blocked[b.id]; g.block = b; g.areaId = b.area_id || null; g.kind = g.rows.length && g.rows.every(function (r) { return r.routine === 'stenging'; }) || /steng/i.test(b.name) ? 'close' : g.rows.length && g.rows.every(function (r) { return r.routine === 'apning'; }) || /åpn/i.test(b.name) ? 'open' : '';
     var sm = b.start_time ? +hm(b.start_time).slice(0, 2) * 60 + +hm(b.start_time).slice(3) : 0, em = b.end_time ? +hm(b.end_time).slice(0, 2) * 60 + +hm(b.end_time).slice(3) : 1440;
     g.now = isToday && (b.start_time || b.end_time) && nowM >= sm && (blockNight(b) || nowM <= em);
   });
@@ -552,7 +553,7 @@ function drawToday() {
     ids.forEach(function (id) {
       var rs = arr.filter(function (r) { return r.area_id === id; });
       var nm = id ? area(rs[0]) : '';
-      var g = gFor(label + (nm ? ' · ' + nm : ''), prefix + (id || 'x')); g.rows = rs; g.rout = true;
+      var g = gFor(label + (nm ? ' · ' + nm : ''), prefix + (id || 'x')); g.rows = rs; g.rout = true; g.areaId = id || null; g.kind = prefix === 'o' ? 'open' : prefix === 's' ? 'close' : '';
     });
   }
   perArea(open, 'Åpning', 'o');
@@ -573,12 +574,17 @@ function drawToday() {
     S.openG = S.openG || {};
     var gk = g.key + '|' + S.day, fixed = !!g.evt, isOpen = fixed || !!S.openG[gk], allDone = g.rows.length > 0 && d === g.rows.length;
     var body = h('div', { class: 'gbody' });
+    var hand = g.kind === 'open' ? (S.avs || []).filter(function (a) { return a.date === addDays(S.day, -1) && a.slot === 'a:' + (g.areaId || 'x') && a.notat; }) : [];
+    if (g.kind === 'open' && !hand.length && !g.areaId) hand = (S.avs || []).filter(function (a) { return a.date === addDays(S.day, -1) && a.notat; });
+    if (hand.length && S.openG[gk] === undefined && !fixed) isOpen = true;
+    hand.forEach(function (a) { body.appendChild(h('div', { class: 'note handover' }, h('b', null, 'Notat fra i går' + (a.created_by_name ? ' (' + a.created_by_name + ')' : '') + ': '), h('span', { style: 'white-space:pre-wrap' }, a.notat))); });
     g.rows.forEach(function (r) { body.appendChild(taskRow(r, r.overdueDay || S.day)); });
+    if (g.kind === 'close' && !g.carry) body.appendChild(dagsRow(g));
     body.hidden = g.evt ? false : !isOpen;
     var chev = h('span', { class: 'chev', 'aria-hidden': 'true' }, isOpen ? '▾' : '▸');
     function toggle() { isOpen = !isOpen; S.openG[gk] = isOpen; body.hidden = !isOpen; chev.textContent = isOpen ? '▾' : '▸'; head.setAttribute('aria-expanded', isOpen ? 'true' : 'false'); }
     var head = h('header', fixed ? { class: 'gh fixed' + (allDone ? ' done' : '') } : { class: 'gh' + (allDone ? ' done' : ''), role: 'button', tabindex: '0', 'aria-expanded': isOpen ? 'true' : 'false', onclick: toggle, onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } } },
-      fixed ? null : chev, h('span', { class: 'tg ru' }, 'Rutine'), h('h3', null, g.title), g.now && !allDone ? h('span', { class: 'pill a' }, 'Pågår nå') : null, h('span', { class: 'pill ' + (allDone ? 'g' : '') }, allDone ? '✓ Ferdig' : d + ' av ' + g.rows.length));
+      fixed ? null : chev, h('span', { class: 'tg ru' }, 'Rutine'), h('h3', null, g.title), g.now && !allDone ? h('span', { class: 'pill a' }, 'Pågår nå') : null, hand.length ? h('span', { class: 'pill a' }, 'Notat fra i går') : null, h('span', { class: 'pill ' + (allDone ? 'g' : '') }, allDone ? '✓ Ferdig' : d + ' av ' + g.rows.length));
     if (g.evt) { list.appendChild(h('div', { class: 'group evrows' }, body)); return; }
     list.appendChild(h('div', { class: 'group' }, head, body));
   });
@@ -596,6 +602,32 @@ function drawToday() {
   if (rows.length && done === rows.length) cb.appendChild(h('div', { class: 'ok' }, 'Alt er kvittert for ' + (S.day === ymd(new Date()) ? 'i dag' : fmtDate(S.day)) + '. Bra jobbet.'));
 }
 
+var VAER = ['Sol', 'Delvis skyet', 'Skyet', 'Regn', 'Snø', 'Storm / sterk vind'];
+function dagsRow(g) {
+  var slot = 'a:' + (g.areaId || 'x'), a = (S.avs || []).filter(function (x) { return x.date === S.day && x.slot === slot; })[0];
+  var txt = a ? [a.omsetning != null ? 'Omsetning ' + Math.round(a.omsetning).toLocaleString('nb-NO') + ' kr' : null, a.vaer, a.notat ? 'notat til i morgen' : null].filter(Boolean).join(' · ') : 'Omsetning, vær og notat til neste dag';
+  return h('div', { class: 'ahd evlink', role: 'button', tabindex: '0', onclick: function () { dagsDialog(g, slot, a); }, onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); dagsDialog(g, slot, a); } } },
+    h('span', { class: 'tg no' }, 'Dagsavslutning'), h('span', { class: 'tx' }, txt), a ? h('span', { class: 'pill g' }, '✓') : null);
+}
+function dagsDialog(g, slot, a) {
+  var om = h('input', { type: 'number', inputmode: 'decimal', min: '0', step: '1', id: 'da-om', value: a && a.omsetning != null ? a.omsetning : '', placeholder: 'Kroner, f.eks. 12500' });
+  var vr = h('select', { id: 'da-vr' }, [h('option', { value: '' }, 'Velg …')].concat(VAER.map(function (x) { return h('option', { value: x }, x); }))); vr.value = a && a.vaer || '';
+  var nt = h('textarea', { id: 'da-nt', rows: 5, placeholder: 'Det neste vakt må vite: bestillinger, ting som mangler, som må følges opp …' }); nt.value = a && a.notat || '';
+  openDlg([h('h2', null, 'Dagsavslutning'), h('p', { class: 'small muted' }, g.title.split(' · ')[0] + (g.areaId ? ' · ' + ((S.areas.filter(function (x) { return x.id === g.areaId; })[0] || {}).name || '') : '') + ' · ' + fmtDate(S.day)),
+    h('label', { for: 'da-om' }, 'Dagens omsetning (kr)'), om, h('label', { for: 'da-vr' }, 'Været i dag'), vr,
+    h('label', { for: 'da-nt' }, 'Notat til neste dag'), nt, h('p', { class: 'small muted' }, 'Notatet legges øverst i åpningsrutinen neste dag.'),
+    h('div', { class: 'row', style: 'margin-top:14px' }, h('button', { class: 'btn', type: 'button', onclick: async function () {
+      var rec = { omsetning: om.value === '' ? null : +om.value, vaer: vr.value || null, notat: nt.value.trim(), updated_at: new Date().toISOString() };
+      if (rec.omsetning != null && !(rec.omsetning >= 0)) { toast('Omsetning må være et tall'); return; }
+      var res;
+      try {
+        if (a) res = await sb.from('dag_avslutning').update(rec).eq('id', a.id);
+        else res = await sb.from('dag_avslutning').insert(Object.assign({ org_id: S.org.id, date: S.day, slot: slot, title: g.title.split(' · ')[0], created_by: S.user.id, created_by_name: nameOf(S.user.id) }, rec));
+      } catch (e) { res = { error: e }; }
+      if (res && res.error) { toast('Kunne ikke lagre: ' + errText(res.error)); return; }
+      closeDlg(); toast('Dagsavslutning lagret'); renderToday();
+    } }, 'Lagre'), h('button', { class: 'btn alt', type: 'button', onclick: closeDlg }, 'Avbryt'))]);
+}
 function toShell(msg) { try { if (window.parent !== window) { window.parent.postMessage(msg, location.origin); return true; } } catch (e) {} return false; }
 function noteView(n) {
   openDlg([h('h2', null, 'Notat'), h('p', { class: 'small muted' }, fmtDate(n.date) + (n.author_name ? ' · ' + n.author_name : '')), h('p', { style: 'white-space:pre-wrap' }, n.text),
