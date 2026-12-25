@@ -95,6 +95,7 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;min-width:860px}
 .chip{border:0;border-radius:8px;padding:5px 7px;text-align:left;font-weight:700;font-size:14px;line-height:1.15;color:#1B1A17;position:relative;border-left:6px solid rgba(0,0,0,.28)}
 .chip small{display:block;font-weight:600;font-size:12px;opacity:.85}
 .chip.r-kjokken{background:var(--r-kjokken)} .chip.r-servering{background:var(--r-servering);color:#fff} .chip.r-bar{background:var(--r-bar);color:#fff} .chip.r-oppvask{background:var(--r-oppvask);color:#fff} .chip.r-leder{background:var(--r-leder);color:#fff}
+.grid th.red .d{color:var(--red)}.grid th .hol{font-size:11px;font-weight:700;color:var(--red);line-height:1.1}
 .chip.abs{background:var(--band);color:var(--muted);border-left-color:var(--red);cursor:default}.chip.abs small{opacity:.8;text-decoration:line-through}.chip.abs{text-decoration:none}
 .chip.utkast{outline:2px dashed var(--muted);outline-offset:-2px;opacity:.88}
 .chip .wm{position:absolute;right:4px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;color:var(--red);font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;border:2px solid var(--red)}
@@ -198,7 +199,7 @@ function cls(r) { return 'r-' + String(r || 'kjokken').toLowerCase().replace('ø
 var ROLES = ['Kjøkken', 'Servering', 'Bar', 'Oppvask', 'Leder'];
 
 /* ---------- tilstand ---------- */
-var S = { mode: null, tab: 'plan', week: mondayOf(today()), org: null, me: null, staff: [], codes: [], shifts: [], avail: [], swaps: [], absence: [], time: [], turnus: [], settings: { target_pct: 30, markup_pct: 25, week_revenue: 0 } };
+var S = { mode: null, tab: 'plan', week: mondayOf(today()), org: null, me: null, staff: [], codes: [], shifts: [], avail: [], swaps: [], absence: [], time: [], turnus: [], settings: { target_pct: 30, markup_pct: 25, week_revenue: 0, holiday_pct: 100 } };
 function isLeder() { return !!S.me && (S.me.role === 'leder' || S.me.role === 'eier'); }
 function isSkift() { return !!S.me && S.me.role === 'skiftleder'; }
 function roleName(r) { return { eier: 'Eier', leder: 'Leder', skiftleder: 'Skiftleder' }[r] || 'Ansatt'; }
@@ -299,10 +300,10 @@ async function loadLive() {
   var vm = {}; (q[1].data || []).forEach(function (x) { vm[x.user_id] = x; });
   S.staff = (q[0].data || []).map(function (x) { var v = vm[x.user_id] || {}; return { id: x.user_id, name: x.display_name || 'Uten navn', role: x.role, main: (v.roles && v.roles[0]) || '', hourly_rate: v.hourly_rate || 0, weekly_hours: v.weekly_hours || 0, roles: v.roles || [] }; });
   S.codes = q[2].data || []; S.shifts = q[3].data || []; S.avail = q[4].data || []; S.swaps = q[5].data || []; S.time = q[6].data || [];
-  var st = q[7].data; if (st) { S.settings = { target_pct: st.target_pct, markup_pct: st.markup_pct, week_revenue: st.week_revenue || 0 }; S.turnus = st.turnus || []; } else S.turnus = [];
+  var st = q[7].data; if (st) { S.settings = { target_pct: st.target_pct, markup_pct: st.markup_pct, week_revenue: st.week_revenue || 0, holiday_pct: st.holiday_pct == null ? 100 : +st.holiday_pct }; S.turnus = st.turnus || []; } else S.turnus = [];
   S.loaded = { lo: lo, hi: hi };
 }
-async function saveSettings() { if (S.mode === 'demo') { saveDemo(); return; } await dbSave('vakt_settings', { org_id: S.org.id, target_pct: S.settings.target_pct, markup_pct: S.settings.markup_pct, week_revenue: S.settings.week_revenue || null, turnus: S.turnus }, 'org_id'); }
+async function saveSettings() { if (S.mode === 'demo') { saveDemo(); return; } await dbSave('vakt_settings', { org_id: S.org.id, target_pct: S.settings.target_pct, markup_pct: S.settings.markup_pct, week_revenue: S.settings.week_revenue || null, holiday_pct: S.settings.holiday_pct == null ? 100 : S.settings.holiday_pct, turnus: S.turnus }, 'org_id'); }
 
 /* ---------- regler og tall ---------- */
 function span(sh) {
@@ -336,6 +337,20 @@ function checkAll() {
   return out;
 }
 function rateOf(uid) { var s = staffBy(uid); if (s && s.hourly_rate) return s.hourly_rate; var r = S.staff.filter(function (x) { return x.hourly_rate; }); return r.length ? r.reduce(function (t, x) { return t + x.hourly_rate; }, 0) / r.length : 230; }
+/* ---------- røde dager ---------- */
+var HOL_CACHE = {};
+function easterSun(y) { var a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), hh = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - hh - k) % 7, m = Math.floor((a + 11 * hh + 22 * l) / 451), mo = Math.floor((hh + l - 7 * m + 114) / 31), da = ((hh + l - 7 * m + 114) % 31) + 1; return ymd(new Date(y, mo - 1, da)); }
+function holidaysOf(y) {
+  if (HOL_CACHE[y]) return HOL_CACHE[y];
+  var e = easterSun(y), o = {};
+  o[y + '-01-01'] = 'Første nyttårsdag'; o[addDays(e, -3)] = 'Skjærtorsdag'; o[addDays(e, -2)] = 'Langfredag'; o[e] = 'Første påskedag'; o[addDays(e, 1)] = 'Andre påskedag';
+  o[y + '-05-01'] = 'Arbeidernes dag'; o[y + '-05-17'] = 'Grunnlovsdagen'; o[addDays(e, 39)] = 'Kristi himmelfartsdag'; o[addDays(e, 49)] = 'Første pinsedag'; o[addDays(e, 50)] = 'Andre pinsedag';
+  o[y + '-12-25'] = 'Første juledag'; o[y + '-12-26'] = 'Andre juledag';
+  return (HOL_CACHE[y] = o);
+}
+function holName(date) { return holidaysOf(+date.slice(0, 4))[date] || null; }
+function redDay(date) { return !!holName(date) || isoDow(date) === 7; }
+function nextHolidays(n) { var out = [], d = today(); for (var i = 0; i < 400 && out.length < n; i++) { var x = addDays(d, i), nm = holName(x); if (nm) out.push({ date: x, name: nm }); } return out; }
 /* ---------- fravær ---------- */
 var AKIND = { ferie: 'Ferie', sykdom: 'Sykdom', sykemelding: 'Sykemelding', permisjon: 'Permisjon', avspasering: 'Avspasering', annet: 'Annet fravær' };
 var ASHORT = { ferie: 'Ferie', sykdom: 'Syk', sykemelding: 'Sykemeldt', permisjon: 'Permisjon', avspasering: 'Avspasering', annet: 'Fravær' };
@@ -365,9 +380,10 @@ function weekRevenue() {
 }
 function weekStats(ws) {
   var sh = weekShifts(ws).filter(function (s) { return !absOf(s); }), work = 0, cost = 0, open = 0;
-  sh.forEach(function (s) { var w = span(s).work / 60; work += w; cost += w * rateOf(s.user_id) * (1 + S.settings.markup_pct / 100); if (!s.user_id) open++; });
+  var redH = 0, redX = 0, hp = S.settings.holiday_pct == null ? 100 : S.settings.holiday_pct;
+  sh.forEach(function (s) { var w = span(s).work / 60, base = w * rateOf(s.user_id) * (1 + S.settings.markup_pct / 100), ext = holName(s.date) ? base * hp / 100 : 0; work += w; cost += base + ext; if (holName(s.date)) { redH += w; redX += ext; } if (!s.user_id) open++; });
   var rev = weekRevenue();
-  return { shifts: sh, hours: work, cost: cost, open: open, rev: rev, pct: rev ? cost / rev.v * 100 : null };
+  return { shifts: sh, hours: work, cost: cost, open: open, redH: redH, redX: redX, rev: rev, pct: rev ? cost / rev.v * 100 : null };
 }
 
 /* ---------- dialog ---------- */
@@ -399,9 +415,18 @@ function viewPlan(root) {
     swapBanner(), absBanner(),
     statsRow(st, vio),
     h('div', { class: 'gridw' }, planGrid(days, td, vioBy, leder)),
+    leder ? redCard() : null,
     h('div', { class: 'legend' }, ROLES.map(function (r) { return h('span', null, h('i', { style: 'background:var(--' + cls(r) + ')' }), r); }), h('span', null, h('i', { style: 'background:transparent;border:2px dashed var(--muted)' }), 'Utkast, ikke publisert')),
     violationList(vio)));
 }
+function redCard() {
+  var hp = S.settings.holiday_pct == null ? 100 : S.settings.holiday_pct;
+  return h('div', { class: 'card stack noprint' }, h('h3', null, 'Røde dager fremover'), h('div', { class: 'list' }, nextHolidays(8).map(function (x) {
+    var sh = S.shifts.filter(function (s) { return s.date === x.date && s.user_id && !absOf(s); }), w = sh.reduce(function (t, s) { return t + span(s).work / 60; }, 0), ext = sh.reduce(function (t, s) { return t + span(s).work / 60 * rateOf(s.user_id) * (1 + S.settings.markup_pct / 100) * hp / 100; }, 0), open = S.shifts.filter(function (s) { return s.date === x.date && !s.user_id; }).length;
+    return h('div', { class: 'it' }, h('div', null, h('b', null, x.name), h('div', { class: 'small muted' }, fmtDate(x.date))), h('div', { class: 'small', style: 'text-align:right' }, sh.length ? sh.length + ' vakter · ' + hrs(w * 60) + ' · tillegg ' + kr(ext) : 'Ingen vakter lagt', open ? h('div', { class: 'small muted' }, open + ' åpne') : null));
+  })), h('div', { class: 'small muted' }, 'Tillegg ' + hp + ' % på timelønn for vakter på røde dager. Endres under «Endre tall». Søndager er ikke regnet med her.'));
+}
+function redWeek(ws) { return weekDays(ws).filter(function (d) { return holName(d); }).map(function (d) { return { date: d, name: holName(d) }; }); }
 function statsRow(st, vio) {
   var t = S.settings.target_pct, pct = st.pct, col = pct == null ? '' : pct <= t ? 'color:var(--green)' : pct <= t + 3 ? 'color:var(--amber)' : 'color:var(--red)';
   var am = amData(), amWeek = am && am.lonn ? am.lonn * 12 / 52 : 0;
@@ -410,6 +435,7 @@ function statsRow(st, vio) {
     statCard('Planlagte timer', hrs(st.hours * 60), st.shifts.length + ' vakter'),
     statCard('Lønnskostnad', kr(st.cost), 'med ' + S.settings.markup_pct + ' % påslag'),
     statCard('Lønn av omsetning', pct == null ? '–' : (Math.round(pct * 10) / 10 + '').replace('.', ',') + '\u00A0%', pct == null ? 'Legg inn forventet omsetning' : 'Mål ' + t + ' % · omsetning ' + kr(st.rev.v) + ' (' + st.rev.src + ')', col),
+    statCard('Røde dager', redWeek(S.week).length ? hrs(st.redH * 60) : '–', redWeek(S.week).length ? redWeek(S.week).map(function (x) { return x.name; }).join(', ') + ' · tillegg ' + (S.settings.holiday_pct == null ? 100 : S.settings.holiday_pct) + ' % = ' + kr(st.redX) : 'Ingen røde dager denne uka'),
     statCard('Åpne vakter', String(st.open), st.open ? 'Mangler folk' : 'Alt er bemannet', st.open ? 'color:var(--amber)' : 'color:var(--green)'),
     statCard('Regelbrudd', String(vio.length), rr ? rr + ' alvorlige' : 'Ingen alvorlige', vio.length ? (rr ? 'color:var(--red)' : 'color:var(--amber)') : 'color:var(--green)')),
     isLeder() ? h('div', { class: 'row small noprint' },
@@ -419,7 +445,7 @@ function statsRow(st, vio) {
 function planGrid(days, td, vioBy, leder) {
   var oh = S.org.opening_hours || {};
   var head = h('tr', null, h('th', { class: 'nm' }, 'Ansatt'), days.map(function (d, i) {
-    var o = oh[i + 1]; return h('th', { class: d === td ? 'today' : '' }, h('div', { class: 'd' }, WD[i] + ' ' + parseYmd(d).getDate()), h('div', { class: 'small muted', style: 'font-weight:500' }, o ? 'Åpent ' + o[0].slice(0, 2) + '–' + o[1].slice(0, 2) : 'Stengt'));
+    var o = oh[i + 1]; return h('th', { class: (d === td ? 'today' : '') + (redDay(d) ? ' red' : '') }, h('div', { class: 'd' }, WD[i] + ' ' + parseYmd(d).getDate()), h('div', { class: 'small muted', style: 'font-weight:500' }, o ? 'Åpent ' + o[0].slice(0, 2) + '–' + o[1].slice(0, 2) : 'Stengt'), holName(d) ? h('div', { class: 'hol' }, holName(d)) : null);
   }), h('th', null, 'Uke'));
   var rows = [];
   function cell(uid, d) {
@@ -490,11 +516,11 @@ async function copyPrev() {
   saveDemo(); render(); toast(made ? made + ' vakter kopiert som utkast' : 'Ingenting å kopiere fra forrige uke');
 }
 function tallDlg() {
-  var rev = h('input', { type: 'number', inputmode: 'decimal', min: 0, value: S.settings.week_revenue || '', placeholder: 'Tom = bruk Auto·Mat' }), tg = h('input', { type: 'number', min: 5, max: 80, step: 0.5, value: S.settings.target_pct }), mk = h('input', { type: 'number', min: 0, max: 60, step: 1, value: S.settings.markup_pct });
+  var hp = h('input', { type: 'number', min: 0, max: 300, step: 5, value: S.settings.holiday_pct == null ? 100 : S.settings.holiday_pct }), rev = h('input', { type: 'number', inputmode: 'decimal', min: 0, value: S.settings.week_revenue || '', placeholder: 'Tom = bruk Auto·Mat' }), tg = h('input', { type: 'number', min: 5, max: 80, step: 0.5, value: S.settings.target_pct }), mk = h('input', { type: 'number', min: 0, max: 60, step: 1, value: S.settings.markup_pct });
   openDlg([h('h2', null, 'Tall for planen'), h('label', { class: 'f' }, 'Forventet omsetning per uke (kr)', rev), h('div', { class: 'small muted' }, 'Hvis tomt hentes ukeomsetningen fra Auto·Mat når den er lagt inn der.'),
-    h('label', { class: 'f' }, 'Mål for lønn av omsetning (%)', tg), h('label', { class: 'f' }, 'Påslag på timelønn (%)', mk), h('div', { class: 'small muted' }, 'Påslaget dekker arbeidsgiveravgift, feriepenger og pensjon. Sjekk satsene med regnskapsfører.'),
+    h('label', { class: 'f' }, 'Mål for lønn av omsetning (%)', tg), h('label', { class: 'f' }, 'Påslag på timelønn (%)', mk), h('label', { class: 'f' }, 'Tillegg på røde dager (%)', hp), h('div', { class: 'small muted' }, 'Helligdagstillegg på timelønna for vakter på røde dager. 100 % er vanlig i mange overenskomster. Sjekk satsen i din tariff eller avtale.'), h('div', { class: 'small muted' }, 'Påslaget dekker arbeidsgiveravgift, feriepenger og pensjon. Sjekk satsene med regnskapsfører.'),
     h('div', { class: 'row' }, h('button', { class: 'btn alt', type: 'button', onclick: closeDlg }, 'Avbryt'), h('button', { class: 'btn grow', type: 'button', onclick: async function () {
-      S.settings.week_revenue = num(rev.value) || 0; S.settings.target_pct = num(tg.value) || 30; S.settings.markup_pct = num(mk.value) == null ? 25 : num(mk.value);
+      S.settings.week_revenue = num(rev.value) || 0; S.settings.target_pct = num(tg.value) || 30; S.settings.markup_pct = num(mk.value) == null ? 25 : num(mk.value); S.settings.holiday_pct = num(hp.value) == null ? 100 : num(hp.value);
       await saveSettings(); closeDlg(); render(); toast('Lagret');
     } }, 'Lagre'))]);
 }
