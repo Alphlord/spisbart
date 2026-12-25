@@ -81,16 +81,16 @@
     var ap = null; try { ap = JSON.parse(window.__appDemoRaw || 'null'); } catch (e) {}
     var avd = ap && ap.avd; if (!avd) return;
     var BASE = { kjokken: 'a1', bar: 'a2', kafe: 'a3' }, nm = avd._navn || {};
-    Object.keys(BASE).forEach(function (t) { var a = T.areas.filter(function (x) { return x.id === BASE[t]; })[0]; if (!a) return; a.active = !!avd[t]; if (nm[t]) a.name = nm[t]; });
-    function clone(newId, kind, name, from) {
-      T.areas.push({ id: newId, org_id: ORG, kind: kind, name: name, active: true, created_at: String(T.areas.length + 1) });
+    Object.keys(BASE).forEach(function (t) { var a = T.areas.filter(function (x) { return x.id === BASE[t]; })[0]; if (!a) return; a.active = !!avd[t]; if (nm[t]) a.name = nm[t]; a.registrer_omsetning = !(avd._oms && avd._oms[t] === false); });
+    function clone(newId, kind, name, from, oid) {
+      T.areas.push({ id: newId, org_id: ORG, kind: kind, name: name, active: true, registrer_omsetning: !(avd._oms && avd._oms[oid] === false), created_at: String(T.areas.length + 1) });
       var bm = {}, um = {};
       T.routine_blocks.filter(function (b) { return b.area_id === from; }).forEach(function (b) { var id = b.id + '-' + newId; bm[b.id] = id; T.routine_blocks.push(Object.assign({}, b, { id: id, area_id: newId, name: b.name.replace(/^(Kjøkken|Bar|Kafé)/, name) })); });
       T.units.filter(function (u) { return u.area_id === from; }).forEach(function (u) { var id = u.id + '-' + newId; um[u.id] = id; T.units.push(Object.assign({}, u, { id: id, area_id: newId, name: u.name.replace(/(kjøkken|bar)$/i, name.toLowerCase()) })); });
       T.tasks.filter(function (t) { return t.area_id === from && t.id.indexOf('ev-') !== 0; }).slice().forEach(function (t) { T.tasks.push(Object.assign({}, t, { id: t.id + '-' + newId, area_id: newId, block_id: t.block_id ? bm[t.block_id] || null : null, unit_id: t.unit_id ? um[t.unit_id] || null : null, title: t.title.replace(/ (kjøkken|bar)$/, ' ' + name.toLowerCase()) })); });
     }
-    if (avd.restaurant) clone('av-restaurant', 'annet', nm.restaurant || 'Restaurant', BASE.kjokken);
-    (avd._ekstra || []).forEach(function (e) { clone('av-' + e.id, e.type === 'restaurant' ? 'annet' : e.type, e.navn || e.id, BASE[e.type === 'restaurant' ? 'kjokken' : e.type]); });
+    if (avd.restaurant) clone('av-restaurant', 'annet', nm.restaurant || 'Restaurant', BASE.kjokken, 'restaurant');
+    (avd._ekstra || []).forEach(function (e) { clone('av-' + e.id, e.type === 'restaurant' ? 'annet' : e.type, e.navn || e.id, BASE[e.type === 'restaurant' ? 'kjokken' : e.type], e.id); });
   })();
   var doers = ['u-ola', 'u-kari', 'u-jonas', 'u-mina', 'u-anna'];
   function addRun(t, day, status, value) {

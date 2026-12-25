@@ -606,19 +606,21 @@ function drawToday() {
 var VAER = ['Sol', 'Delvis skyet', 'Skyet', 'Regn', 'Snø', 'Storm / sterk vind'];
 function dagsRow(g) {
   var slot = 'a:' + (g.areaId || 'x'), a = (S.avs || []).filter(function (x) { return x.date === S.day && x.slot === slot; })[0];
-  var txt = a ? [a.omsetning != null ? 'Omsetning ' + Math.round(a.omsetning).toLocaleString('nb-NO') + ' kr' : null, a.vaer, a.notat ? 'notat til i morgen' : null].filter(Boolean).join(' · ') : 'Omsetning, vær og notat til neste dag';
+  var ar1 = S.areas.filter(function (x) { return x.id === g.areaId; })[0], needOm = !ar1 || ar1.registrer_omsetning !== false;
+  var txt = a ? [a.omsetning != null ? 'Omsetning ' + Math.round(a.omsetning).toLocaleString('nb-NO') + ' kr' : null, a.vaer, a.notat ? 'notat til i morgen' : null].filter(Boolean).join(' · ') : (needOm ? 'Omsetning, vær og notat til neste dag' : 'Vær og notat til neste dag');
   return h('div', { class: 'ahd evlink', role: 'button', tabindex: '0', onclick: function () { dagsDialog(g, slot, a); }, onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); dagsDialog(g, slot, a); } } },
     h('span', { class: 'tg no' }, 'Dagsavslutning'), h('span', { class: 'tx' }, txt), a ? h('span', { class: 'pill g' }, '✓') : null);
 }
 function dagsDialog(g, slot, a) {
+  var ar0 = S.areas.filter(function (x) { return x.id === g.areaId; })[0], showOm = !ar0 || ar0.registrer_omsetning !== false;
   var om = h('input', { type: 'number', inputmode: 'decimal', min: '0', step: '1', id: 'da-om', value: a && a.omsetning != null ? a.omsetning : '', placeholder: 'Kroner, f.eks. 12500' });
   var vr = h('select', { id: 'da-vr' }, [h('option', { value: '' }, 'Velg …')].concat(VAER.map(function (x) { return h('option', { value: x }, x); }))); vr.value = a && a.vaer || '';
   var nt = h('textarea', { id: 'da-nt', rows: 5, placeholder: 'Det neste vakt må vite: bestillinger, ting som mangler, som må følges opp …' }); nt.value = a && a.notat || '';
   openDlg([h('h2', null, 'Dagsavslutning'), h('p', { class: 'small muted' }, g.title.split(' · ')[0] + (g.areaId ? ' · ' + ((S.areas.filter(function (x) { return x.id === g.areaId; })[0] || {}).name || '') : '') + ' · ' + fmtDate(S.day)),
-    h('label', { for: 'da-om' }, 'Dagens omsetning (kr)'), om, h('label', { for: 'da-vr' }, 'Været i dag'), vr,
+    showOm ? h('label', { for: 'da-om' }, 'Dagens omsetning (kr)') : null, showOm ? om : null, h('label', { for: 'da-vr' }, 'Været i dag'), vr,
     h('label', { for: 'da-nt' }, 'Notat til neste dag'), nt, h('p', { class: 'small muted' }, 'Notatet legges øverst i åpningsrutinen neste dag.'),
     h('div', { class: 'row', style: 'margin-top:14px' }, h('button', { class: 'btn', type: 'button', onclick: async function () {
-      var rec = { omsetning: om.value === '' ? null : +om.value, vaer: vr.value || null, notat: nt.value.trim(), updated_at: new Date().toISOString() };
+      var rec = { omsetning: !showOm || om.value === '' ? null : +om.value, vaer: vr.value || null, notat: nt.value.trim(), updated_at: new Date().toISOString() };
       if (rec.omsetning != null && !(rec.omsetning >= 0)) { toast('Omsetning må være et tall'); return; }
       var res;
       try {

@@ -112,6 +112,7 @@ iframe.mod{position:fixed;left:0;right:0;bottom:0;width:100%;border:0;background
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
 .tile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;position:relative;overflow:hidden}
 .tile::before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--tc,var(--line))}
+.sw{flex:none;width:52px;height:30px;border-radius:15px;border:2px solid var(--line);background:var(--band);position:relative;padding:0;cursor:pointer}.sw i{position:absolute;top:2px;left:2px;width:22px;height:22px;border-radius:50%;background:var(--fg);transition:transform .15s}.sw[aria-checked=true]{background:#1F8A4C!important;border-color:#1F8A4C!important}.sw[aria-checked=true] i{transform:translateX(22px);background:#fff!important}.sw[aria-checked=false]{background:#ddd6c6!important}.sw:focus-visible{outline:3px solid var(--fg);outline-offset:2px}
 .tile.act{cursor:pointer;padding-right:34px}.tile.act:hover{border-color:var(--fg)}.tile.act:focus-visible{outline:3px solid var(--fg);outline-offset:2px}.tile .chv{position:absolute;right:12px;top:50%;transform:translateY(-50%);font-size:26px;font-weight:700;color:var(--muted);line-height:1}
 .tile .k{font-size:13px;color:var(--muted);font-weight:600;padding-left:4px}
 .tile .v{font-family:var(--display);font-weight:800;font-size:34px;line-height:1.1;padding-left:4px}
@@ -228,6 +229,7 @@ var AVD = [
 function storedAvd(v) { var o = {}; try { o = typeof v === 'string' ? JSON.parse(v) : (v || {}); } catch (e) { o = {}; } var r = {}; AVD.forEach(function (a) { r[a[0]] = o[a[0]] === undefined ? a[0] === 'kjokken' : o[a[0]] === true; });
   r._ekstra = Array.isArray(o._ekstra) ? o._ekstra.filter(function (e) { return e && /^[a-z]{2,20}$/.test(e.id) && AVD.some(function (a) { return a[0] === e.type; }); }).map(function (e) { return { id: e.id, type: e.type, navn: String(e.navn || '').slice(0, 40) }; }) : [];
   r._area = {}; if (o._area && typeof o._area === 'object') Object.keys(o._area).forEach(function (k) { if (typeof o._area[k] === 'string') r._area[k] = o._area[k]; });
+  r._oms = {}; if (o._oms && typeof o._oms === 'object') Object.keys(o._oms).forEach(function (k) { if (o._oms[k] === false) r._oms[k] = false; });
   r._navn = {}; if (o._navn && typeof o._navn === 'object') Object.keys(o._navn).forEach(function (k) { if (typeof o._navn[k] === 'string') r._navn[k] = o._navn[k].slice(0, 40); });
   return r; }
 function activeAvd() { var out = [], ext = (S.avd && S.avd._ekstra) || [], nm = (S.avd && S.avd._navn) || {};
@@ -286,6 +288,7 @@ async function loadData() {
   S.dataError = null; S.notes = [];
   var a = isLeder() ? await sb.from('drift_dag').select('*').eq('org_id', S.org.id).gte('date', from).lte('date', t) : isSkift() ? await sb.rpc('drift_dag_uten_lonn', { p_org: S.org.id, p_from: from }) : { data: [] };
   if (a.error) { S.dataError = a.error.message; } else (a.data || []).forEach(function (r) { if (r.date <= t) data[r.date] = r; });
+  try { var y = addDays(t, -1), ay = await sb.from('dag_avslutning').select('slot,omsetning,vaer').eq('org_id', S.org.id).eq('date', y), ar = await sb.from('areas').select('id,name,active,registrer_omsetning').eq('org_id', S.org.id); S.omsMiss = (ar.data || []).filter(function (x) { return x.active && x.registrer_omsetning !== false && !(ay.data || []).some(function (z) { return z.slot === 'a:' + x.id && z.omsetning != null; }); }).map(function (x) { return x.name; }); } catch (e) { S.omsMiss = []; }
   var n = await sb.from('drift_notat').select('*').eq('org_id', S.org.id).gte('date', from);
   if (!n.error) S.notes = n.data || [];
   S.data = data;
@@ -295,9 +298,9 @@ async function loadData() {
 function dayMetrics(r) {
   if (!r) return null;
   var m = {}, on = modOn;
-  if (on('automat') && r.omsetning != null) { m.oms = r.omsetning; m.vk = r.varekost != null && r.omsetning ? r.varekost / r.omsetning * 100 : null; }
+  if ((on('automat') || on('husk')) && r.omsetning != null) { m.oms = r.omsetning; m.vk = r.varekost != null && r.omsetning ? r.varekost / r.omsetning * 100 : null; }
   if (on('vakt') && isLeder() && r.lonn_planlagt != null) { m.lonn = r.lonn_faktisk != null ? r.lonn_faktisk : r.lonn_planlagt; m.timer = r.timer_faktisk != null ? r.timer_faktisk : r.timer_planlagt; }
-  if (on('vakt') && on('automat') && m.oms && m.lonn != null) m.lpct = m.lonn / m.oms * 100;
+  if (on('vakt') && (on('automat') || on('husk')) && m.oms && m.lonn != null) m.lpct = m.lonn / m.oms * 100;
   if (on('husk') && r.rutiner_planlagt != null) { m.rp = r.rutiner_planlagt; m.ru = r.rutiner_utfort; m.avvik = r.avvik_apne || 0; m.temp = r.temp_utenfor || 0; }
   return m;
 }
@@ -323,12 +326,14 @@ function viewStyr(root) {
   if (mo.lpct != null) lamps.push(['Lønn', mo.lpct <= tgt ? 'g' : mo.lpct <= tgt + 4 ? 'a' : 'r', pct(mo.lpct)]);
   if (mo.vk != null) lamps.push(['Varekost', mo.vk <= 31 ? 'g' : mo.vk <= 34 ? 'a' : 'r', pct(mo.vk)]);
   var tiles = [];
-  if (modOn('automat') && mo.oms != null) {
-    tiles.push(tile('var(--c-beregn)', 'Omsetning ' + (omDay === addDays(t, -1) ? 'i går' : WD[isoDow(omDay) - 1].toLowerCase() + ' ' + parseYmd(omDay).getDate() + '.'), kr(mo.oms), mo.vk != null ? 'Varekost ' + pct(mo.vk) : '', function () { go('automat'); }));
+  var omsAv = modOn('automat') || modOn('husk'), omsLbl = 'Omsetning ' + (omDay === addDays(t, -1) ? 'i går' : WD[isoDow(omDay) - 1].toLowerCase() + ' ' + parseYmd(omDay).getDate() + '.');
+  if (omsAv && mo.oms == null && S.mode === 'live' && modOn('husk') && omDay === addDays(t, -1)) tiles.push(tile('var(--c-husk)', omsLbl, 'Ikke registrert', S.omsMiss && S.omsMiss.length ? 'Mangler fra ' + S.omsMiss.join(', ') : 'Legges inn i dagsavslutningen ved stenging', function () { goHusk('today'); }));
+  if (omsAv && mo.oms != null) {
+    tiles.push(tile('var(--c-beregn)', omsLbl, kr(mo.oms), [mo.vk != null ? 'Varekost ' + pct(mo.vk) : '', (S.data[omDay] || {}).vaer || ''].filter(Boolean).join(' · ') + (S.omsMiss && S.omsMiss.length && S.mode === 'live' && omDay === addDays(t, -1) ? ' · mangler ' + S.omsMiss.join(', ') : ''), function () { goHusk('today'); }));
     var gap = BE - weekRev, up = weekRev >= BE;
     tiles.push(actify(h('div', { class: 'tile', style: '--tc:var(--c-beregn)' }, h('div', { class: 'k' }, 'Nullpunkt denne uka'), h('div', { class: 'v' }, up ? 'Over null' : kr(gap) + ' igjen'), h('div', { style: 'margin:6px 4px 4px;height:10px;border-radius:5px;background:var(--band);position:relative' }, h('div', { style: 'height:100%;border-radius:5px;width:' + Math.min(100, weekRev / BE * 100).toFixed(0) + '%;background:' + (up ? '#4F9A3C' : 'var(--c-beregn)') }), h('div', { style: 'position:absolute;right:0;top:-3px;bottom:-3px;width:3px;background:var(--fg)' })), h('div', { class: 's' }, kr(weekRev) + ' av ' + kr(BE) + ' for å gå i null')), function () { go('automat'); }, 'Nullpunkt denne uka. Åpne Beregn'));
-  } else if (!modOn('automat')) tiles.push(ghost('Omsetning, varekost og nullpunkt kommer fra Beregn. Sammen med Vakt gir den lønn av omsetning.', 'Beregn'));
-  if (modOn('vakt') && modOn('automat') && mo.lpct != null) { var g = actify(h('div', { class: 'tile', style: '--tc:var(--c-vakt);text-align:center' }, h('div', { class: 'k', style: 'text-align:left' }, 'Lønn av omsetning'), h('div', { class: 'gauge' })), function () { go('vakt'); }, 'Lønn av omsetning. Åpne Vakt'); g.querySelector('.gauge').innerHTML = gaugeHtml(mo.lpct, tgt); tiles.push(g); }
+  } else if (!omsAv) tiles.push(ghost('Omsetning, varekost og nullpunkt kommer fra Beregn. Sammen med Vakt gir den lønn av omsetning.', 'Beregn'));
+  if (modOn('vakt') && omsAv && mo.lpct != null) { var g = actify(h('div', { class: 'tile', style: '--tc:var(--c-vakt);text-align:center' }, h('div', { class: 'k', style: 'text-align:left' }, 'Lønn av omsetning'), h('div', { class: 'gauge' })), function () { go('vakt'); }, 'Lønn av omsetning. Åpne Vakt'); g.querySelector('.gauge').innerHTML = gaugeHtml(mo.lpct, tgt); tiles.push(g); }
     else if (!modOn('vakt')) tiles.push(ghost('Lønn, timer og åpne vakter kommer fra Vakt.', 'Vakt'));
   if (modOn('vakt') && m && m.lonn != null) tiles.push(tile('var(--c-vakt)', 'Lønn og timer', kr(m.lonn), m.timer + ' timer jobbet', function () { go('vakt'); }));
   if (modOn('husk') && m && m.rp != null) {
@@ -528,22 +533,22 @@ function viewAvd(root) {
 }
 var AVLBL = { kjokken: 'Kjøkken', bar: 'Bar', kafe: 'Kafé', restaurant: 'Restaurant' }, AVCOL = { kjokken: '#C8376A', bar: '#1B4F7A', kafe: '#E8B84B', restaurant: '#5C7A39' };
 var AVINFO = { kjokken: 'Oppskrifter og produksjon', bar: 'Drinker og telling', kafe: 'Produkter og dagsfersk', restaurant: 'Meny av retter og drikke' };
-function avdItems() { return activeAvd().map(function (a) { var ex = (S.avd._ekstra || []).filter(function (e) { return e.id === a[0]; })[0]; return { id: a[0], type: a[3], navn: (S.avd._navn || {})[a[0]] || (ex ? ex.navn : '') }; }); }
+function avdItems() { return activeAvd().map(function (a) { var ex = (S.avd._ekstra || []).filter(function (e) { return e.id === a[0]; })[0]; return { id: a[0], type: a[3], navn: (S.avd._navn || {})[a[0]] || (ex ? ex.navn : ''), oms: (S.avd._oms || {})[a[0]] !== false }; }); }
 /* Avdelingene i Beregn speiles som avdelinger (areas) i Husk. Nye avdelinger får kopi av rutinene til samme type. */
 async function syncAreas(draft) {
   try {
     var ar = await sb.from('areas').select('*').eq('org_id', S.org.id); if (ar.error) throw ar.error;
     var rows = ar.data, map = draft._area || (draft._area = {}), insts = [], used = {};
-    AVD.forEach(function (a) { var t = a[0]; insts.push({ id: t, type: t, navn: (draft._navn || {})[t] || a[1], on: !!draft[t] }); (draft._ekstra || []).forEach(function (e) { if (e.type === t) insts.push({ id: e.id, type: t, navn: e.navn || a[1], on: true }); }); });
+    AVD.forEach(function (a) { var t = a[0]; insts.push({ id: t, type: t, navn: (draft._navn || {})[t] || a[1], on: !!draft[t], oms: (draft._oms || {})[t] !== false }); (draft._ekstra || []).forEach(function (e) { if (e.type === t) insts.push({ id: e.id, type: t, navn: e.navn || a[1], on: true, oms: (draft._oms || {})[e.id] !== false }); }); });
     var kindOf = function (t) { return t === 'restaurant' ? 'annet' : t; };
     Object.keys(map).forEach(function (k) { used[map[k]] = 1; });
     var baseOf = function (t) { var bt = t === 'restaurant' ? 'kjokken' : t, id = map[bt]; return rows.filter(function (r) { return r.id === id; })[0] || rows.filter(function (r) { return r.kind === bt && !r.name.match(/\d$/); })[0] || null; };
     for (var i = 0; i < insts.length; i++) {
       var it = insts[i], kind = kindOf(it.type), row = rows.filter(function (r) { return r.id === map[it.id]; })[0];
       if (!row && it.id === it.type) row = rows.filter(function (r) { return r.kind === kind && !used[r.id] && (kind !== 'annet' || r.name === it.navn); })[0] || null;
-      if (row) { used[row.id] = 1; map[it.id] = row.id; if (row.name !== it.navn || row.active !== it.on) { var u = await sb.from('areas').update({ name: it.navn, active: it.on }).eq('id', row.id); if (u.error) throw u.error; } }
+      if (row) { used[row.id] = 1; map[it.id] = row.id; if (row.name !== it.navn || row.active !== it.on || row.registrer_omsetning !== it.oms) { var u = await sb.from('areas').update({ name: it.navn, active: it.on, registrer_omsetning: it.oms }).eq('id', row.id); if (u.error) throw u.error; } }
       else if (it.on) {
-        var ins = await sb.from('areas').insert({ org_id: S.org.id, kind: kind, name: it.navn, active: true }).select().single(); if (ins.error) throw ins.error;
+        var ins = await sb.from('areas').insert({ org_id: S.org.id, kind: kind, name: it.navn, active: true, registrer_omsetning: it.oms }).select().single(); if (ins.error) throw ins.error;
         map[it.id] = ins.data.id; used[ins.data.id] = 1; rows.push(ins.data);
         var base = baseOf(it.type);
         if (base && base.id !== ins.data.id) {
@@ -559,13 +564,22 @@ async function syncAreas(draft) {
   } catch (e) { toast('Husk ble ikke oppdatert: ' + (e && e.message || e)); }
 }
 async function avdSave(items) {
-  var draft = { _ekstra: [], _navn: {}, _area: Object.assign({}, (S.avd && S.avd._area) || {}) };
+  var draft = { _ekstra: [], _navn: {}, _oms: {}, _area: Object.assign({}, (S.avd && S.avd._area) || {}) };
   AVD.forEach(function (a) { draft[a[0]] = items.some(function (x) { return x.id === a[0]; }); });
-  items.forEach(function (x) { var nm = (x.navn || '').trim(); if (x.id === x.type) { if (nm && nm !== AVLBL[x.type]) draft._navn[x.id] = nm; } else draft._ekstra.push({ id: x.id, type: x.type, navn: nm || AVLBL[x.type] }); });
+  items.forEach(function (x) { if (x.oms === false) draft._oms[x.id] = false; var nm = (x.navn || '').trim(); if (x.id === x.type) { if (nm && nm !== AVLBL[x.type]) draft._navn[x.id] = nm; } else draft._ekstra.push({ id: x.id, type: x.type, navn: nm || AVLBL[x.type] }); });
   if (S.mode === 'live') { await syncAreas(draft); var r = await sb.from('am_store').upsert({ org_id: S.org.id, key: 'felles/avdelinger', value: JSON.stringify(draft) }); if (r.error) { toast('Kunne ikke lagre: ' + r.error.message); return false; } }
   S.avd = draft; saveDemo(); reloadHusk(); return true;
 }
+function avSwitch(on, onchange, label) {
+  var b = h('button', { type: 'button', class: 'sw', role: 'switch', 'aria-checked': on ? 'true' : 'false', 'aria-label': label }, h('i', null));
+  b.addEventListener('click', function () { on = !on; b.setAttribute('aria-checked', on ? 'true' : 'false'); onchange(on); }); return b;
+}
+function omsRow(get, set, nameFn) {
+  return h('div', { class: 'row', style: 'gap:12px;flex-wrap:nowrap;align-items:center' }, avSwitch(get(), set, 'Registrer omsetning ved stenging'),
+    h('div', { class: 'grow' }, h('div', { style: 'font-weight:700' }, 'Registrer omsetning ved stenging'), h('div', { class: 'small muted' }, 'Omsetningen legges inn i dagsavslutningen og vises i Drift neste dag. Slå av hvis den føres på en annen avdeling, så den ikke telles dobbelt.')));
+}
 function avdDlg() {
+  var omsOn = true;
   var type = null, types = h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px' }), nm = h('input', { type: 'text', maxlength: 40, 'aria-label': 'Navn på avdelingen', style: 'width:100%;min-height:46px;border:2px solid var(--line);border-radius:10px;padding:6px 10px;background:var(--card)' }), go = h('button', { class: 'btn grow', type: 'button', disabled: true }, 'Legg til');
   function pick(t) {
     type = t; var n = avdItems().filter(function (x) { return x.type === t; }).length; nm.value = n ? AVLBL[t] + ' ' + (n + 1) : AVLBL[t]; nm.placeholder = AVLBL[t]; go.disabled = false; draw();
@@ -576,11 +590,11 @@ function avdDlg() {
   go.onclick = async function () {
     if (!type) return; var items = avdItems(), id;
     if (!items.some(function (x) { return x.id === type; })) id = type; else do { id = type.slice(0, 12) + Math.random().toString(36).replace(/[^a-z]/g, '').slice(0, 5).padEnd(4, 'x'); } while (items.some(function (x) { return x.id === id; }));
-    items.push({ id: id, type: type, navn: nm.value.trim() });
+    items.push({ id: id, type: type, navn: nm.value.trim(), oms: omsOn });
     items.sort(function (a, b) { return AVD.findIndex(function (x) { return x[0] === a.type; }) - AVD.findIndex(function (x) { return x[0] === b.type; }); });
     if (await avdSave(items)) { S.avdTab = id; closeDlg(); render(); toast('La til ' + (nm.value.trim() || AVLBL[type])); }
   };
-  openDlg([h('h2', null, 'Legg til avdeling'), h('div', { style: 'font-weight:700' }, 'Hvilken type avdeling?'), types, h('label', { class: 'stack', style: 'gap:4px;font-weight:700' }, 'Navn', nm), h('p', { class: 'muted', style: 'font-size:14px' }, 'Du kan ha flere av samme type, for eksempel to barer. Alle deler ett vareregister.'),
+  openDlg([h('h2', null, 'Legg til avdeling'), h('div', { style: 'font-weight:700' }, 'Hvilken type avdeling?'), types, h('label', { class: 'stack', style: 'gap:4px;font-weight:700' }, 'Navn', nm), omsRow(function () { return omsOn; }, function (v) { omsOn = v; }), h('p', { class: 'muted', style: 'font-size:14px' }, 'Du kan ha flere av samme type, for eksempel to barer. Alle deler ett vareregister.'),
     h('div', { class: 'row' }, h('button', { class: 'btn alt', type: 'button', onclick: closeDlg }, 'Avbryt'), go)]);
 }
 function editAvdDlg() {
@@ -589,10 +603,10 @@ function editAvdDlg() {
     clear(list);
     if (!items.length) list.appendChild(h('p', { class: 'muted' }, 'Ingen avdelinger igjen. Trykk Lagre, og legg til nye med «+ Legg til».'));
     items.forEach(function (it) {
-      list.appendChild(h('div', { class: 'row', style: 'gap:8px;flex-wrap:nowrap;border:1px solid var(--line);border-left:6px solid ' + AVCOL[it.type] + ';border-radius:12px;padding:8px 10px;background:var(--card)' },
+      list.appendChild(h('div', { class: 'stack', style: 'gap:8px;border:1px solid var(--line);border-left:6px solid ' + AVCOL[it.type] + ';border-radius:12px;padding:8px 10px;background:var(--card)' }, h('div', { class: 'row', style: 'gap:8px;flex-wrap:nowrap' },
         h('div', { style: 'min-width:86px;font-family:var(--display);font-weight:800;font-size:17px;text-transform:uppercase;line-height:1.1' }, AVLBL[it.type]),
         h('div', { class: 'grow' }, h('input', { type: 'text', maxlength: 40, value: it.navn || AVLBL[it.type], 'aria-label': 'Navn på ' + AVLBL[it.type].toLowerCase(), style: 'width:100%;min-height:42px;border:2px solid var(--line);border-radius:10px;padding:6px 10px;background:var(--bg)', oninput: function () { it.navn = this.value; } })),
-        h('button', { class: 'btn alt small', type: 'button', 'aria-label': 'Fjern ' + (it.navn || AVLBL[it.type]), onclick: function () { items = items.filter(function (x) { return x !== it; }); draw(); } }, 'Fjern')));
+        h('button', { class: 'btn alt small', type: 'button', 'aria-label': 'Fjern ' + (it.navn || AVLBL[it.type]), onclick: function () { items = items.filter(function (x) { return x !== it; }); draw(); } }, 'Fjern')), omsRow(function () { return it.oms !== false; }, function (v) { it.oms = v; })));
     });
   }
   draw();
