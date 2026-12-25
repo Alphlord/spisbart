@@ -1768,6 +1768,7 @@ html.spis .dash-list,html.spis .dash-card,html.spis .dash-list-box{background:va
       }
     } catch(e) { sbc = null; cache = null; }
   })();
+  window.__summarySink = async function(v){ await ready; if (cache) { await sbc.from('am_store').upsert({ org_id: org, key: dept + '/sammendrag', value: v }); } else { try { localStorage.setItem('kjokken-sammendrag-v1', v); } catch(e){} } };
   window.storage = {
     get: async function(k){ await ready; var v = cache ? (k in cache ? cache[k] : null) : lsGet(k); if (cache && k === DATA && v) v = withRegisters(v); return v === null || v === undefined ? null : {key:k, value:v}; },
     set: async function(k,v){ await ready;
@@ -1775,6 +1776,7 @@ html.spis .dash-list,html.spis .dash-card,html.spis .dash-list-box{background:va
         if (k === DATA) { try { var dd = JSON.parse(v); await syncRegisters(dd); vv = JSON.stringify(strip(dd)); } catch(e) { try { console.warn('Beregn: register ikke lagret', e && e.message); } catch(x){} } }
         cache[k] = vv; var r = await sbc.from('am_store').upsert({ org_id: org, key: dept + '/' + k, value: vv }); if (r.error) { lsSet(k, v); try { console.warn('Beregn: kunne ikke lagre i databasen', r.error.message); } catch(e){} } }
       else lsSet(k, v);
+      if (k === DATA && window.pubSummary) { try { setTimeout(window.pubSummary, 50); } catch(e){} }
       return {key:k, value:v}; },
     delete: async function(k){ await ready;
       if (cache) { delete cache[k]; await sbc.from('am_store').delete().eq('org_id', org).eq('key', dept + '/' + k); } else lsDel(k);
@@ -2039,6 +2041,15 @@ function productAllergens(prod) {
 }
 
 // Skille mellom retter (selgbare) og baseprodukter (komponenter)
+// Publiserer ferdig utregnede retter (kost og pris) slik at Restaurant kan sette dem sammen til en meny.
+window.pubSummary = async function(){
+  try {
+    if (!window.__summarySink) return;
+    var out = products.filter(function(p){ return !isBase(p); }).map(function(p){ var c = computePricing(p); var r2 = function(x){ return Math.round(x * 100) / 100; };
+      return { id: p.id, navn: p.name, kost: r2(c.adjusted), pris: r2(c.ink), eks: r2(c.eks), alg: p.allergens || [] }; });
+    await window.__summarySink(JSON.stringify(out));
+  } catch(e) {}
+};
 function isBase(prod) { return prod && prod.kind === 'base'; }
 function isFerdig(prod) { return prod && prod.kind === 'ferdig'; }
 function dishProducts() { return products.filter(p => !isBase(p)); }
@@ -9646,6 +9657,7 @@ async function seedDemoData() {
   renderProductList();
   renderHome();
   showScreen('screen-home');
+  setTimeout(function(){ if (window.pubSummary) window.pubSummary(); }, 2500);
 })();
 </script>
 </body>
