@@ -493,7 +493,7 @@ function shiftKey(s) { return s.role + '|' + hhmm(s.start_time) + '|' + hhmm(s.e
 function viewToggle() {
   var byShift = S.vis === 'vakter';
   var sw = h('button', { type: 'button', class: 'sw', role: 'switch', 'aria-checked': byShift ? 'true' : 'false', 'aria-label': 'Vis vakter nedover i stedet for ansatte', onclick: function () { S.vis = byShift ? 'ansatte' : 'vakter'; lsSet('vakt-vis', S.vis); render(); } });
-  return h('div', { class: 'row', style: 'gap:8px;flex-wrap:nowrap;align-items:center' }, h('span', null, byShift ? 'Vakt' : 'Ansatt'), sw);
+  return h('div', { style: 'display:flex;flex-direction:column;align-items:flex-start;gap:6px' }, h('span', null, byShift ? 'Vakt' : 'Ansatt'), sw);
 }
 function planGridShifts(days, td, vioBy, leder) {
   var oh = S.org.opening_hours || {}, all = weekShifts(S.week), types = {}, order = [];
