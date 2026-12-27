@@ -748,6 +748,33 @@ function clockCard() {
   } }, open ? 'Stemple ut' : 'Stemple inn');
   return h('div', { class: 'clkCard' + (open ? ' on' : ''), role: 'region', 'aria-label': 'Stempling' }, head, net, btn);
 }
+/* ---------- kalenderabonnement ---------- */
+function kalBase() { return ((S.mode === 'live' && sb && sb.supabaseUrl) || 'https://bcdcmjsewvztnnamwrfh.supabase.co') + '/functions/v1/kalender?t='; }
+function kalOn() { if (S.mode === 'demo') return S.kalDemo !== false; if (S.kalInn === undefined) { if (!S.kalLoading) { S.kalLoading = true; sb.from('vakt_kal_innst').select('paa').eq('org_id', S.org.id).maybeSingle().then(function (r) { S.kalLoading = false; S.kalInn = r && r.data ? r.data.paa !== false : true; render(); }, function () { S.kalLoading = false; S.kalInn = true; render(); }); } return true; } return S.kalInn; }
+async function kalDlg(ny) {
+  var tok;
+  if (S.mode === 'demo') tok = 'demo' + '0'.repeat(60);
+  else { var r = await sb.rpc('kal_token', { o: S.org.id, p_ny: !!ny }); if (r.error) { toast('Kunne ikke lage lenken: ' + r.error.message); return; } tok = r.data; }
+  var url = kalBase() + tok, web = url.replace(/^https:/, 'webcal:'), box = h('input', { type: 'text', readonly: true, value: url, class: 'tin', style: 'width:100%;font-size:13px', onfocus: function () { this.select(); } });
+  openDlg([h('h2', null, 'Vaktene dine i mobilkalenderen'), h('p', null, 'Abonner på lenken, så legger vaktene dine seg i kalenderen på mobilen og oppdateres når planen endres. Du ser bare dine egne publiserte vakter og godkjent fravær.'),
+    h('a', { class: 'btn', style: 'text-align:center;text-decoration:none;display:block', href: web }, 'Åpne i kalenderen'),
+    h('div', { class: 'small muted' }, 'Virker ikke knappen? Kopier lenken og legg den til som abonnement:'), box,
+    h('button', { class: 'btn soft small', type: 'button', onclick: async function () { try { await navigator.clipboard.writeText(url); toast('Lenken er kopiert'); } catch (e) { box.select(); toast('Marker og kopier lenken'); } } }, 'Kopier lenken'),
+    h('div', { class: 'small' }, h('b', null, 'iPhone: '), 'Innstillinger › Kalender › Kontoer › Legg til konto › Annet › Legg til abonnementskalender, og lim inn lenken.'),
+    h('div', { class: 'small' }, h('b', null, 'Android: '), 'Åpne calendar.google.com på en datamaskin › Andre kalendere › Fra URL, og lim inn https-lenken. Den dukker så opp i Google Kalender på mobilen.'),
+    h('div', { class: 'small muted' }, 'Oppdateringer kommer ikke øyeblikkelig. iPhone henter normalt hver time eller to, Google Kalender kan bruke opptil et døgn. Lenken er personlig. Del den ikke med andre.'),
+    h('div', { class: 'row' }, h('button', { class: 'btn alt small', type: 'button', onclick: function () { if (window.confirm('Lage en ny lenke? Den gamle slutter å virke, og du må abonnere på nytt.')) kalDlg(true); } }, 'Lag ny lenke'), h('button', { class: 'btn grow', type: 'button', onclick: closeDlg }, 'Ferdig'))]);
+}
+function kalCard() {
+  if (!kalOn()) return null;
+  return h('div', { class: 'card stack' }, h('h3', null, 'Kalender'), h('div', { class: 'small muted' }, 'Få vaktene dine i mobilens kalender, og la den oppdatere seg når planen endres.'), h('button', { class: 'btn soft small', type: 'button', onclick: function () { kalDlg(false); } }, 'Legg til i mobilkalender'));
+}
+function kalSetCard() {
+  var on = kalOn(), sw = h('button', { type: 'button', class: 'sw', role: 'switch', 'aria-checked': on ? 'true' : 'false', 'aria-label': 'Kalenderabonnement for ansatte', onclick: async function () {
+    var nv = !on; if (S.mode === 'demo') { S.kalDemo = nv; render(); return; }
+    var r = await sb.from('vakt_kal_innst').upsert({ org_id: S.org.id, paa: nv, updated_at: new Date().toISOString() }, { onConflict: 'org_id' }); if (r.error) { toast('Kunne ikke lagre: ' + r.error.message); return; } S.kalInn = nv; render(); } });
+  return h('div', { class: 'card stack noprint' }, h('div', { class: 'row', style: 'gap:12px;flex-wrap:nowrap;align-items:center' }, sw, h('div', { class: 'grow' }, h('div', { style: 'font-weight:700' }, 'Kalenderabonnement for ansatte'), h('div', { class: 'small muted' }, on ? 'Ansatte kan abonnere på egne vakter i mobilkalenderen. Slår du av, slutter alle lenker å virke.' : 'Av. Alle kalenderlenker er stengt.'))));
+}
 function netCard() {
   var dem = S.mode === 'demo', eier = isEier(), ns = netState(), nets = dem ? ((S.netDemo || {}).nets || []) : (S.nets || []);
   if (!dem && S.nets === undefined && !S.netsLoading) { S.netsLoading = true; sb.from('vakt_nett').select('*').eq('org_id', S.org.id).order('created_at').then(function (r) { S.netsLoading = false; S.nets = (r && r.data) || []; render(); }, function () { S.netsLoading = false; S.nets = []; render(); }); }
@@ -795,7 +822,7 @@ function viewMine(root) {
     return h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', { style: 'min-width:80px;text-transform:capitalize' }, n), h('div', { class: 'seg grow', style: 'max-width:340px' }, btn('ok', 'Kan'), btn('helst_ikke', 'Helst ikke'), btn('kan_ikke', 'Kan ikke')));
   }));
   var myAbs = S.absence.filter(function (a) { return a.user_id === me.id && a.date_to >= td; }).sort(function (a, b) { return a.date_from < b.date_from ? -1 : 1; }), absBox = h('div', { class: 'card stack' }, h('h3', null, 'Fravær'), myAbs.length ? h('div', { class: 'list' }, myAbs.map(function (a) { return absLine(a); })) : h('p', { class: 'muted' }, 'Ingen planlagt fravær.'), h('button', { class: 'btn soft small', type: 'button', onclick: absDlg }, 'Søk fravær'));
-  add(root, h('div', { class: 'stack' }, h('h2', null, 'Hei ' + (me.name || '').split(' ')[0]), h('div', { class: 'cols' }, h('div', { class: 'stack' }, clock, list, freeBox), h('div', { class: 'stack' }, av, absBox)), payCard()));
+  add(root, h('div', { class: 'stack' }, h('h2', null, 'Hei ' + (me.name || '').split(' ')[0]), h('div', { class: 'cols' }, h('div', { class: 'stack' }, clock, list, freeBox), h('div', { class: 'stack' }, kalCard(), av, absBox)), payCard()));
 }
 /* ---------- timer og lønn for den ansatte ---------- */
 function monthOf(s) { return s.slice(0, 7); }
@@ -857,7 +884,7 @@ function viewTime(root) {
     });
   });
   var pend = rows.filter(function (r) { return r.e && r.e.clock_out && !r.e.approved; });
-  add(root, h('div', { class: 'stack' }, leder ? netCard() : null, h('div', { class: 'row', style: 'justify-content:space-between' }, weekBar(), leder ? h('div', { class: 'row noprint' }, h('button', { class: 'btn small', type: 'button', disabled: !pend.length, onclick: async function () { for (var i = 0; i < pend.length; i++) { var e = pend[i].e; e.approved = true; await dbSave('vakt_time', withOrg({ id: e.id, user_id: e.user_id, shift_id: e.shift_id, date: e.date, clock_in: e.clock_in, clock_out: e.clock_out, approved: true })); } saveDemo(); render(); toast('Godkjent'); } }, pend.length ? 'Godkjenn alle (' + pend.length + ')' : 'Alt er godkjent'), h('button', { class: 'btn alt small', type: 'button', onclick: function () { exportCsv(rows); } }, 'Last ned CSV')) : null),
+  add(root, h('div', { class: 'stack' }, leder ? netCard() : null, leder ? kalSetCard() : null, h('div', { class: 'row', style: 'justify-content:space-between' }, weekBar(), leder ? h('div', { class: 'row noprint' }, h('button', { class: 'btn small', type: 'button', disabled: !pend.length, onclick: async function () { for (var i = 0; i < pend.length; i++) { var e = pend[i].e; e.approved = true; await dbSave('vakt_time', withOrg({ id: e.id, user_id: e.user_id, shift_id: e.shift_id, date: e.date, clock_in: e.clock_in, clock_out: e.clock_out, approved: true })); } saveDemo(); render(); toast('Godkjent'); } }, pend.length ? 'Godkjenn alle (' + pend.length + ')' : 'Alt er godkjent'), h('button', { class: 'btn alt small', type: 'button', onclick: function () { exportCsv(rows); } }, 'Last ned CSV')) : null),
     h('div', { class: 'stats' }, statCard('Planlagt', hrs(totP), 'til og med i dag'), statCard('Stemplet', hrs(totA), 'utenom pause'), statCard('Avvik', (totA - totP >= 0 ? '+' : '−') + hrs(Math.abs(totA - totP)), 'stemplet minus planlagt')),
     rows.length ? h('div', { class: 'gridw' }, h('table', { class: 't', style: 'min-width:620px' }, h('thead', null, h('tr', null, leder ? h('th', null, 'Ansatt') : null, h('th', null, 'Dag'), h('th', null, 'Planlagt'), h('th', null, 'Stemplet'), h('th', null, 'Timer'), h('th', null, 'Status'))),
       h('tbody', null, rows.map(function (r) {
