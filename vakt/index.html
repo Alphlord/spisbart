@@ -231,7 +231,7 @@ function cls(r) { return 'r-' + String(r || 'kjokken').toLowerCase().replace('ø
 var ROLES = ['Kjøkken', 'Servering', 'Bar', 'Oppvask', 'Leder'];
 
 /* ---------- tilstand ---------- */
-var S = { mode: null, tab: 'plan', week: mondayOf(today()), org: null, me: null, staff: [], codes: [], shifts: [], avail: [], swaps: [], absence: [], time: [], mnd: [], turnus: [], settings: { target_pct: 30, markup_pct: 25, week_revenue: 0, holiday_pct: 100 } };
+var S = { mode: null, tab: 'plan', week: mondayOf(today()), org: null, me: null, staff: [], codes: [], shifts: [], avail: [], swaps: [], absence: [], time: [], mnd: [], satser: [], turnus: [], settings: { target_pct: 30, markup_pct: 25, week_revenue: 0, holiday_pct: 100 } };
 function isLeder() { return !!S.me && (S.me.role === 'leder' || S.me.role === 'eier'); }
 function isSkift() { return !!S.me && S.me.role === 'skiftleder'; }
 function roleName(r) { return { eier: 'Eier', leder: 'Leder', skiftleder: 'Skiftleder' }[r] || 'Ansatt'; }
@@ -242,7 +242,8 @@ function weekDays(ws) { var a = []; for (var i = 0; i < 7; i++) a.push(addDays(w
 
 /* ---------- varig lagring ---------- */
 var DEMO_KEY = 'vakt-demo-v1';
-function saveDemo() { if (S.mode === 'demo') lsSet(DEMO_KEY, { staff: S.staff, codes: S.codes, shifts: S.shifts, avail: S.avail, swaps: S.swaps, absence: S.absence, time: S.time, mnd: S.mnd, turnus: S.turnus, settings: S.settings, tolDemo: S.tolDemo, meId: S.me.id }); }
+var DEMO_SATSER = [{ id: 's1', navn: 'Kveld', kr: 15, fra: '18:00', til: '22:00', dager: [1, 2, 3, 4, 5] }, { id: 's2', navn: 'Natt', kr: 30, fra: '22:00', til: '06:00', dager: [1, 2, 3, 4, 5, 6, 7] }, { id: 's3', navn: 'Lørdag', kr: 20, fra: '00:00', til: '00:00', dager: [6] }, { id: 's4', navn: 'Søndag', kr: 40, fra: '00:00', til: '00:00', dager: [7] }];
+function saveDemo() { if (S.mode === 'demo') lsSet(DEMO_KEY, { staff: S.staff, codes: S.codes, shifts: S.shifts, avail: S.avail, swaps: S.swaps, absence: S.absence, time: S.time, mnd: S.mnd, satser: S.satser, turnus: S.turnus, settings: S.settings, tolDemo: S.tolDemo, meId: S.me.id }); }
 async function dbSave(table, row, conflict) {
   if (S.mode === 'demo') { saveDemo(); return true; }
   var r = await sb.from(table).upsert(row, conflict ? { onConflict: conflict } : undefined);
@@ -309,7 +310,7 @@ function seedDemo() {
 var DEMO_ORG = { id: 'demo', name: 'Kafedemo', opening_hours: { 1: ['11:00', '22:00'], 2: ['11:00', '22:00'], 3: ['11:00', '22:00'], 4: ['11:00', '22:00'], 5: ['11:00', '24:00'], 6: ['11:00', '24:00'], 7: ['12:00', '21:00'] } };
 function startDemo(asId) {
   var saved = lsGet(DEMO_KEY, null), d = saved && saved.staff ? saved : seedDemo();
-  S.mode = 'demo'; S.org = DEMO_ORG; ['staff', 'codes', 'shifts', 'avail', 'swaps', 'time', 'turnus', 'settings'].forEach(function (k) { S[k] = d[k]; }); S.absence = d.absence || seedDemo().absence; S.mnd = d.mnd || []; S.tolDemo = d.tolDemo == null ? 5 : d.tolDemo;
+  S.mode = 'demo'; S.org = DEMO_ORG; ['staff', 'codes', 'shifts', 'avail', 'swaps', 'time', 'turnus', 'settings'].forEach(function (k) { S[k] = d[k]; }); S.absence = d.absence || seedDemo().absence; S.mnd = d.mnd || []; S.satser = d.satser || DEMO_SATSER; S.tolDemo = d.tolDemo == null ? 5 : d.tolDemo;
   S.me = staffBy(asId || d.meId || 'u1'); if (!S.me) S.me = S.staff[0];
   $('#demoBar').hidden = false; saveDemo(); render();
 }
@@ -334,17 +335,21 @@ async function loadLive() {
     sb.from('vakt_availability').select('*').eq('org_id', oid), sb.from('vakt_swaps').select('*').eq('org_id', oid),
     sb.from('vakt_time').select('*').eq('org_id', oid).gte('date', lo).lte('date', hi), sb.from('vakt_settings').select('*').eq('org_id', oid).maybeSingle(),
     sb.from('vakt_absence').select('*').eq('org_id', oid).gte('date_to', lo),
-    sb.from('vakt_maaned').select('*').eq('org_id', oid)
+    sb.from('vakt_maaned').select('*').eq('org_id', oid),
+    sb.from('vakt_lonn').select('*').eq('org_id', oid).maybeSingle()
   ]);
   S.mnd = (q[9] && q[9].data) || [];
+  var ln = q[10] && q[10].data; S.satser = (ln && ln.satser) || [];
   S.absence = (q[8] && q[8].data) || [];
   var vm = {}; (q[1].data || []).forEach(function (x) { vm[x.user_id] = x; });
   S.staff = (q[0].data || []).map(function (x) { var v = vm[x.user_id] || {}; return { id: x.user_id, name: x.display_name || 'Uten navn', role: x.role, main: (v.roles && v.roles[0]) || '', hourly_rate: v.hourly_rate || 0, weekly_hours: v.weekly_hours || 0, roles: v.roles || [] }; });
   S.codes = q[2].data || []; S.shifts = q[3].data || []; S.avail = q[4].data || []; S.swaps = q[5].data || []; S.time = q[6].data || [];
   var st = q[7].data; if (st) { S.settings = { target_pct: st.target_pct, markup_pct: st.markup_pct, week_revenue: st.week_revenue || 0, holiday_pct: st.holiday_pct == null ? 100 : +st.holiday_pct }; S.turnus = st.turnus || []; } else S.turnus = [];
+  if (ln && ln.holiday_pct != null) S.settings.holiday_pct = +ln.holiday_pct;
   S.loaded = { lo: lo, hi: hi };
 }
-async function saveSettings() { if (S.mode === 'demo') { saveDemo(); return; } await dbSave('vakt_settings', { org_id: S.org.id, target_pct: S.settings.target_pct, markup_pct: S.settings.markup_pct, week_revenue: S.settings.week_revenue || null, holiday_pct: S.settings.holiday_pct == null ? 100 : S.settings.holiday_pct, turnus: S.turnus }, 'org_id'); }
+async function saveLonn() { if (S.mode === 'demo') { saveDemo(); return true; } return dbSave('vakt_lonn', { org_id: S.org.id, holiday_pct: S.settings.holiday_pct == null ? 100 : S.settings.holiday_pct, satser: S.satser || [], updated_at: new Date().toISOString() }, 'org_id'); }
+async function saveSettings() { if (S.mode === 'demo') { saveDemo(); return; } await saveLonn(); await dbSave('vakt_settings', { org_id: S.org.id, target_pct: S.settings.target_pct, markup_pct: S.settings.markup_pct, week_revenue: S.settings.week_revenue || null, holiday_pct: S.settings.holiday_pct == null ? 100 : S.settings.holiday_pct, turnus: S.turnus }, 'org_id'); }
 
 /* ---------- regler og tall ---------- */
 function span(sh) {
@@ -419,10 +424,21 @@ function weekRevenue() {
   var a = amData(); if (a && a.ukeOmsetning > 0) return { v: a.ukeOmsetning, src: 'Beregn' };
   return null;
 }
+function satsTillegg(startD, endD, paidMin) {
+  var out = { kr: 0, deler: [] }, rs = (S.satser || []).filter(function (r) { return r.kr > 0; }); if (!rs.length || !(endD > startD)) return out;
+  var tot = Math.round((endD - startD) / 60000), f = tot ? Math.min(1, paidMin / tot) : 1, cnt = {};
+  for (var i = 0; i < tot; i++) {
+    var t = new Date(startD.getTime() + i * 60000 + 30000), dow = isoDow(ymd(t)), tod = t.getHours() * 60 + t.getMinutes(), best = null;
+    rs.forEach(function (r) { if (r.dager && r.dager.indexOf(dow) < 0) return; var a = mins(r.fra), b = mins(r.til), ok = a < b ? (tod >= a && tod < b) : (tod >= a || tod < b); if (ok && (!best || r.kr > best.kr)) best = r; });
+    if (best) cnt[best.id] = (cnt[best.id] || 0) + 1;
+  }
+  rs.forEach(function (r) { if (cnt[r.id]) { var hh = cnt[r.id] * f / 60; out.deler.push({ navn: r.navn, h: hh, kr: r.kr }); out.kr += hh * r.kr; } });
+  return out;
+}
 function weekStats(ws) {
   var sh = weekShifts(ws).filter(function (s) { return !absOf(s); }), work = 0, cost = 0, open = 0;
   var redH = 0, redX = 0, hp = S.settings.holiday_pct == null ? 100 : S.settings.holiday_pct;
-  sh.forEach(function (s) { var w = span(s).work / 60, base = w * rateOf(s.user_id) * (1 + S.settings.markup_pct / 100), ext = holName(s.date) ? base * hp / 100 : 0; work += w; cost += base + ext; if (holName(s.date)) { redH += w; redX += ext; } if (!s.user_id) open++; });
+  sh.forEach(function (s) { var w = span(s).work / 60, base = w * rateOf(s.user_id) * (1 + S.settings.markup_pct / 100), ext = (holName(s.date) ? base * hp / 100 : 0) + satsTillegg(planAt(s, false), planAt(s, true), w * 60).kr * (1 + S.settings.markup_pct / 100); work += w; cost += base + ext; if (holName(s.date)) { redH += w; redX += base * hp / 100; } if (!s.user_id) open++; });
   var rev = weekRevenue();
   return { shifts: sh, hours: work, cost: cost, open: open, redH: redH, redX: redX, rev: rev, pct: rev ? cost / rev.v * 100 : null };
 }
@@ -862,8 +878,9 @@ function payCalc(m) {
     var e = S.time.filter(function (t) { return t.shift_id === sh.id; })[0], plan = span(sh).work / 60, past = sh.date < td, done = e && e.clock_out;
     if (!done && !past) { planH += plan; return; }
     var hrsX = done ? Math.max(0, entryHours(e) - (sh.break_min || 0)) / 60 : plan, base = hrsX * rate, hn = holName(sh.date), ext = hn ? base * hp / 100 : 0;
+    var st = satsTillegg(done ? new Date(e.clock_in) : planAt(sh, false), done ? new Date(e.clock_out) : planAt(sh, true), hrsX * 60); ext += st.kr;
     hrsT += hrsX; baseT += base; extT += ext;
-    rows.push({ sh: sh, h: hrsX, base: base, ext: ext, hn: hn, src: done ? (e.approved ? 'Godkjent' : 'Venter på godkjenning') : 'Ikke stemplet, regnet etter plan', ok: done && e.approved });
+    rows.push({ sh: sh, h: hrsX, base: base, ext: ext, deler: st.deler, hn: hn, src: done ? (e.approved ? 'Godkjent' : 'Venter på godkjenning') : 'Ikke stemplet, regnet etter plan', ok: done && e.approved });
   });
   return { rows: rows, hrsT: hrsT, baseT: baseT, extT: extT, planH: planH, absN: absN, rate: rate, hp: hp, from: from, to: to };
 }
@@ -874,14 +891,14 @@ function payCard() {
     h('button', { class: 'btn soft small', type: 'button', 'aria-label': 'Neste måned', disabled: m >= monthOf(td), onclick: function () { payMonth(addMonth(m, 1)); } }, '›'));
   return h('div', { class: 'card stack' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('h3', null, 'Timer og lønn'), nav),
     !rate ? h('div', { class: 'note' }, 'Timelønnen din er ikke lagt inn ennå, så beløpene vises som kr 0. Be lederen legge den inn under Ansatte.') : null,
-    h('div', { class: 'stats' }, statCard('Timer jobbet', hrs(hrsT * 60), rows.length + (rows.length === 1 ? ' vakt' : ' vakter')), statCard('Grunnlønn', kr(baseT), rate ? fh(hrsT) + ' t × ' + kr(rate) : ''), statCard('Tillegg', kr(extT), extT ? 'Helligdager ' + hp + ' %' : 'Ingen helligdager'), statCard('Brutto', kr(tot), 'før skatt')),
+    h('div', { class: 'stats' }, statCard('Timer jobbet', hrs(hrsT * 60), rows.length + (rows.length === 1 ? ' vakt' : ' vakter')), statCard('Grunnlønn', kr(baseT), rate ? fh(hrsT) + ' t × ' + kr(rate) : ''), statCard('Tillegg', kr(extT), extT ? 'Kveld, natt, helg og røde dager' : 'Ingen tillegg'), statCard('Brutto', kr(tot), 'før skatt')),
     rows.length ? h('div', { class: 'gridw' }, h('table', { class: 't', style: 'min-width:640px' }, h('thead', null, h('tr', null, h('th', null, 'Dag'), h('th', null, 'Vakt'), h('th', null, 'Timer'), h('th', null, 'Utregning'), h('th', null, 'Tillegg'), h('th', null, 'Sum'), h('th', null, 'Status'))),
       h('tbody', null, rows.map(function (r) { return h('tr', null, h('td', null, WD[isoDow(r.sh.date) - 1] + ' ' + shortDate(r.sh.date), r.hn ? h('div', { class: 'small', style: 'color:var(--red);font-weight:600' }, r.hn) : null), h('td', null, hhmm(r.sh.start_time) + '–' + hhmm(r.sh.end_time) + (r.sh.break_min ? ' (pause ' + r.sh.break_min + ' min)' : '')),
-        h('td', null, fh(r.h) + ' t'), h('td', null, fh(r.h) + ' × ' + fh(rate) + ' = ' + kr(r.base)), h('td', null, r.ext ? kr(r.ext) : '–'), h('td', null, h('b', null, kr(r.base + r.ext))), h('td', null, h('span', { class: 'chipx ' + (r.ok ? 'g' : 'a') }, r.src))); })),
+        h('td', null, fh(r.h) + ' t'), h('td', null, fh(r.h) + ' × ' + fh(rate) + ' = ' + kr(r.base)), h('td', null, r.ext ? kr(r.ext) : '–', (r.deler || []).map(function (d) { return h('div', { class: 'small muted' }, d.navn + ' ' + fh(d.h) + ' t × ' + fh(d.kr) + ' kr'); })), h('td', null, h('b', null, kr(r.base + r.ext))), h('td', null, h('span', { class: 'chipx ' + (r.ok ? 'g' : 'a') }, r.src))); })),
       h('tfoot', null, h('tr', null, h('td', { colspan: 2 }, 'Sum'), h('td', null, fh(hrsT) + ' t'), h('td', null, kr(baseT)), h('td', null, extT ? kr(extT) : '–'), h('td', null, kr(tot)), h('td', null))))) : h('p', { class: 'muted' }, 'Ingen vakter å regne med i ' + MONL[+m.slice(5, 7) - 1] + ' ennå.'),
     planH ? h('div', { class: 'small' }, 'Planlagt resten av måneden: ' + fh(planH) + ' timer, omtrent ' + kr(planH * rate) + ' før tillegg.') : null,
     absN ? h('div', { class: 'small muted' }, absN + (absN === 1 ? ' vakt' : ' vakter') + ' med fravær er ikke regnet med her.') : null,
-    h('div', { class: 'small muted' }, 'Utregning: timer × timelønn' + (hp ? ', pluss ' + hp + ' % tillegg på helligdager' : '') + '. Timene er stemplet tid minus pause, eller planlagt tid hvis du ikke har stemplet. Beløpene er brutto, før skatt og feriepenger. Endelig lønn kommer på lønnsslippen etter godkjente timer.'));
+    h('div', { class: 'small muted' }, 'Utregning: timer × timelønn' + (hp ? ', pluss ' + hp + ' % tillegg på helligdager' : '') + (S.satser && S.satser.length ? ', pluss tillegg per time for kveld, natt og helg' : '') + '. Timene er stemplet tid minus pause, eller planlagt tid hvis du ikke har stemplet. Beløpene er brutto, før skatt og feriepenger. Endelig lønn kommer på lønnsslippen etter godkjente timer.'));
 }
 async function setAvail(uid, dow, kind) {
   S.avail = S.avail.filter(function (a) { return !(a.user_id === uid && a.dow === dow); });
@@ -953,6 +970,34 @@ function editTimeDlg(r) {
       else { var n = { id: uuid(), user_id: s.user_id, shift_id: s.id, date: s.date, clock_in: ci.toISOString(), clock_out: co.toISOString(), approved: false, avvik_ok: true, edited_by: S.me.id, edited_at: now, edit_note: why.value.trim() || 'Lagt inn av leder' };
         if (!(await dbSave('vakt_time', withOrg(Object.assign({}, n))))) return; S.time.push(n); saveDemo(); }
       closeDlg(); render(); toast('Stemplingen er rettet'); } }, 'Lagre')) ]);
+}
+/* ---------- tillegg for kveld, natt og helg ---------- */
+var DNAVN = ['Man', 'Tir', 'Ons', 'Tor', 'Fre', 'Lør', 'Søn'];
+function tilleggCard() {
+  var rs = S.satser || [];
+  return h('div', { class: 'card stack noprint' }, h('div', { class: 'row', style: 'justify-content:space-between;gap:10px' }, h('h3', null, 'Tillegg for kveld, natt og helg'), h('button', { class: 'btn soft small', type: 'button', onclick: tilleggDlg }, rs.length ? 'Endre satser' : 'Legg inn satser')),
+    rs.length ? h('div', { class: 'list' }, rs.map(function (r) { return h('div', { class: 'it' }, h('div', null, h('b', null, r.navn || 'Tillegg'), h('div', { class: 'small muted' }, (r.fra === r.til ? 'Hele døgnet' : r.fra + '–' + r.til) + ' · ' + (r.dager || []).map(function (d) { return DNAVN[d - 1]; }).join(', '))), h('b', null, kr(r.kr) + ' per time')); })) : h('div', { class: 'small muted' }, 'Ingen satser er lagt inn. Lønnsutregningen bruker da bare timelønn og tillegg på røde dager.'),
+    h('div', { class: 'small muted' }, 'Satsene legges oppå timelønna for timene som faller i tidsrommet. Hvis flere satser treffer samme minutt, gjelder den høyeste. Tillegg på røde dager (%) kommer i tillegg. Ansatte ser satsene i sin egen lønnsutregning.'));
+}
+function tilleggDlg() {
+  var d = (S.satser || []).map(function (r) { return Object.assign({}, r, { dager: (r.dager || []).slice() }); }), box = h('div', { class: 'stack' });
+  function draw() {
+    clear(box);
+    d.forEach(function (r, i) {
+      var nm = h('input', { type: 'text', value: r.navn || '', maxlength: 30, placeholder: 'Navn, f.eks. Natt', oninput: function () { r.navn = this.value; } }), kk = h('input', { type: 'number', inputmode: 'decimal', min: 0, step: 0.5, value: r.kr || '', placeholder: 'kr', oninput: function () { r.kr = num(this.value) || 0; } });
+      var fra = h('input', { type: 'time', value: r.fra, onchange: function () { r.fra = this.value || '00:00'; } }), til = h('input', { type: 'time', value: r.til, onchange: function () { r.til = this.value || '00:00'; } });
+      add(box, h('div', { class: 'card stack', style: 'padding:10px' }, h('div', { class: 'row', style: 'gap:8px;flex-wrap:nowrap' }, nm, h('div', { style: 'min-width:92px' }, kk), h('button', { class: 'btn alt small', type: 'button', 'aria-label': 'Fjern satsen', onclick: function () { d.splice(i, 1); draw(); } }, 'Fjern')),
+        h('div', { class: 'row', style: 'gap:8px' }, h('label', { class: 'f grow' }, 'Fra', fra), h('label', { class: 'f grow' }, 'Til', til)), h('div', { class: 'small muted' }, 'Lik fra- og til-tid betyr hele døgnet. Til-tid før fra-tid går over midnatt.'),
+        h('div', { class: 'row', style: 'gap:6px' }, DNAVN.map(function (n, k) { var on = r.dager.indexOf(k + 1) >= 0; return h('button', { type: 'button', class: 'btn small' + (on ? '' : ' soft'), 'aria-pressed': on ? 'true' : 'false', onclick: function () { var ix = r.dager.indexOf(k + 1); if (ix >= 0) r.dager.splice(ix, 1); else r.dager.push(k + 1); draw(); } }, n); }))));
+    });
+    if (!d.length) add(box, h('div', { class: 'note' }, 'Ingen satser ennå. Trykk «Legg til forslag» for å starte med kveld, natt, lørdag og søndag, og fyll inn kr per time etter din tariff eller avtale.'));
+  }
+  draw();
+  openDlg([h('h2', null, 'Tillegg for kveld, natt og helg'), h('p', { class: 'small muted' }, 'Legg inn kr per time for tidsrom og dager. Sjekk satsene mot tariff eller arbeidsavtale. Satser med 0 kr brukes ikke.'), box,
+    h('div', { class: 'row' }, h('button', { class: 'btn soft small', type: 'button', onclick: function () { d.push({ id: uuid(), navn: '', kr: 0, fra: '18:00', til: '22:00', dager: [1, 2, 3, 4, 5] }); draw(); } }, '+ Legg til sats'), h('button', { class: 'btn soft small', type: 'button', onclick: function () { [['Kveld', '18:00', '22:00', [1, 2, 3, 4, 5]], ['Natt', '22:00', '06:00', [1, 2, 3, 4, 5, 6, 7]], ['Lørdag', '00:00', '00:00', [6]], ['Søndag', '00:00', '00:00', [7]]].forEach(function (x) { d.push({ id: uuid(), navn: x[0], kr: 0, fra: x[1], til: x[2], dager: x[3] }); }); draw(); } }, 'Legg til forslag')),
+    h('div', { class: 'row' }, h('button', { class: 'btn alt', type: 'button', onclick: closeDlg }, 'Avbryt'), h('button', { class: 'btn grow', type: 'button', onclick: async function () {
+      var ny = d.filter(function (r) { return (r.navn || '').trim() || r.kr; }).map(function (r) { return { id: r.id, navn: (r.navn || '').trim() || 'Tillegg', kr: r.kr || 0, fra: r.fra || '00:00', til: r.til || '00:00', dager: r.dager.slice().sort() }; });
+      var prev = S.satser; S.satser = ny; if (!(await saveLonn())) { S.satser = prev; return; } closeDlg(); render(); toast('Satsene er lagret'); } }, 'Lagre'))]);
 }
 /* ---------- endringslogg ---------- */
 var LKEY = { clock_in: 'inn', clock_out: 'ut', approved: 'godkjent', avvik_ok: 'avvik ordnet', in_note: 'melding inn', out_note: 'melding ut', edit_note: 'begrunnelse', date: 'dato', start_time: 'start', end_time: 'slutt', break_min: 'pause', role: 'rolle', status: 'status', user_id: 'ansatt', note: 'merknad', maaned: 'måned', godkjent_navn: 'godkjent av' };
@@ -1028,7 +1073,7 @@ function viewTime(root) {
         act = bs.length ? h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' }, bs) : h('span', { class: 'muted' }, '–'); }
       return h('tr', { class: r.red ? 'avv' : '' }, leder ? h('td', null, r.p.name) : null, h('td', null, WD[isoDow(r.s.date) - 1] + ' ' + shortDate(r.s.date)), h('td', null, hhmm(r.s.start_time) + '–' + hhmm(r.s.end_time)), h('td', null, stemp), h('td', null, r.act == null ? '–' : hrs(r.act)), h('td', null, avv), h('td', null, act));
     })))) : h('div', { class: 'note' }, 'Ingen vakter å vise ' + (mode === 'maaned' ? 'denne måneden' : 'denne uka') + ' ennå.');
-  add(root, h('div', { class: 'stack' }, leder ? netCard() : null, leder ? kalSetCard() : null, top, mcard,
+  add(root, h('div', { class: 'stack' }, leder ? netCard() : null, leder ? tilleggCard() : null, leder ? kalSetCard() : null, top, mcard,
     h('div', { class: 'stats' }, statCard('Planlagt', hrs(totP), 'til og med i dag'), statCard('Stemplet', hrs(totA), 'utenom pause'), statCard('Avvik å ordne', String(nRed), nRed ? 'vises i rødt under' : 'Ingen', nRed ? 'color:var(--red)' : 'color:var(--green)')), tbl, leder ? loggCard() : null));
 }
 function exportCsv(rows, label) {
