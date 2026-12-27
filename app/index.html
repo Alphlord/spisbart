@@ -113,6 +113,7 @@ iframe.mod{position:fixed;left:0;right:0;bottom:0;width:100%;border:0;background
 .tile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;position:relative;overflow:hidden}
 .tile::before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--tc,var(--line))}
 .sw{flex:none;width:52px;height:30px;border-radius:15px;border:2px solid var(--line);background:var(--band);position:relative;padding:0;cursor:pointer}.sw i{position:absolute;top:2px;left:2px;width:22px;height:22px;border-radius:50%;background:var(--fg);transition:transform .15s}.sw[aria-checked=true]{background:var(--fg)!important;border-color:var(--fg)!important}.sw[aria-checked=true] i{transform:translateX(22px);background:#fff!important}.sw[aria-checked=false]{background:#ddd6c6!important}.sw:focus-visible{outline:3px solid var(--fg);outline-offset:2px}
+.lamp.act{cursor:pointer}.lamp.act:hover{outline:2px solid var(--fg)}.lamp.act:focus-visible{outline:3px solid var(--fg);outline-offset:2px}
 .tile.act{cursor:pointer;padding-right:34px}.tile.act:hover{border-color:var(--fg)}.tile.act:focus-visible{outline:3px solid var(--fg);outline-offset:2px}.tile .chv{position:absolute;right:12px;top:50%;transform:translateY(-50%);font-size:26px;font-weight:700;color:var(--muted);line-height:1}
 .tile .k{font-size:13px;color:var(--muted);font-weight:600;padding-left:4px}
 .tile .v{font-family:var(--display);font-weight:800;font-size:34px;line-height:1.1;padding-left:4px}
@@ -322,9 +323,9 @@ function viewStyr(root) {
   var wk = mondayOf(t), weekRev = 0, weekDays = 0; days.forEach(function (d) { if (d >= wk && d < t && S.data[d] && S.data[d].omsetning != null) { weekRev += S.data[d].omsetning; weekDays++; } });
   var BE = 175000;
   var lamps = [];
-  if (r && modOn('husk')) { lamps.push(['Rutiner', r.rutiner_utfort >= r.rutiner_planlagt ? 'g' : (r.rutiner_planlagt - r.rutiner_utfort) > 2 ? 'r' : 'a', r.rutiner_utfort + ' av ' + r.rutiner_planlagt]); lamps.push(['Avvik', (r.avvik_apne || 0) === 0 ? 'g' : 'r', (r.avvik_apne || 0) + ' åpne']); lamps.push(['Temperatur', (r.temp_utenfor || 0) === 0 ? 'g' : 'r', (r.temp_utenfor || 0) ? 'utenfor' : 'i orden']); }
-  if (mo.lpct != null) lamps.push(['Lønn', mo.lpct <= tgt ? 'g' : mo.lpct <= tgt + 4 ? 'a' : 'r', pct(mo.lpct)]);
-  if (mo.vk != null) lamps.push(['Varekost', mo.vk <= 31 ? 'g' : mo.vk <= 34 ? 'a' : 'r', pct(mo.vk)]);
+  if (r && modOn('husk')) { lamps.push(['Rutiner', r.rutiner_utfort >= r.rutiner_planlagt ? 'g' : (r.rutiner_planlagt - r.rutiner_utfort) > 2 ? 'r' : 'a', r.rutiner_utfort + ' av ' + r.rutiner_planlagt, function () { goHusk('today'); }]); lamps.push(['Avvik', (r.avvik_apne || 0) === 0 ? 'g' : 'r', (r.avvik_apne || 0) + ' åpne', function () { goHusk('dev'); }]); lamps.push(['Temperatur', (r.temp_utenfor || 0) === 0 ? 'g' : 'r', (r.temp_utenfor || 0) ? 'utenfor' : 'i orden', function () { goHusk('dev'); }]); }
+  if (mo.lpct != null) lamps.push(['Lønn', mo.lpct <= tgt ? 'g' : mo.lpct <= tgt + 4 ? 'a' : 'r', pct(mo.lpct), function () { go('vakt'); }]);
+  if (mo.vk != null) lamps.push(['Varekost', mo.vk <= 31 ? 'g' : mo.vk <= 34 ? 'a' : 'r', pct(mo.vk), function () { go('automat'); }]);
   var tiles = [];
   var omsAv = modOn('automat') || modOn('husk'), omsLbl = 'Omsetning ' + (omDay === addDays(t, -1) ? 'i går' : WD[isoDow(omDay) - 1].toLowerCase() + ' ' + parseYmd(omDay).getDate() + '.');
   if (omsAv && mo.oms == null && S.mode === 'live' && modOn('husk') && omDay === addDays(t, -1)) tiles.push(tile('var(--c-husk)', omsLbl, 'Ikke registrert', S.omsMiss && S.omsMiss.length ? 'Mangler fra ' + S.omsMiss.join(', ') : 'Legges inn i dagsavslutningen ved stenging', function () { goHusk('today'); }));
@@ -381,7 +382,7 @@ function viewStyr(root) {
     h('div', { class: 'row', style: 'justify-content:space-between' }, h('div', null, h('h1', null, 'Drift'), h('div', { class: 'muted' }, S.org.name + ' · ' + fmtDate(sel)))),
     S.dataError ? h('div', { class: 'err' }, 'Fant ikke driftstall ennå. ' + S.dataError) : null,
     S.mode === 'live' && !Object.keys(S.data).length && !S.dataError ? h('div', { class: 'note' }, 'Ingen driftstall er lagret ennå. Når modulene dine begynner å skrive daglige tall, dukker de opp her. Notater virker allerede.') : null,
-    lamps.length ? h('div', { class: 'lamps', role: 'list', 'aria-label': 'Varsellamper' }, lamps.map(function (l) { return h('span', { class: 'lamp ' + l[1], role: 'listitem' }, h('i', null), l[0] + ': ' + l[2]); })) : null,
+    lamps.length ? h('div', { class: 'lamps', role: 'list', 'aria-label': 'Varsellamper' }, lamps.map(function (l) { var lp = h('span', { class: 'lamp ' + l[1] }, h('i', null), l[0] + ': ' + l[2]); if (l[3]) actify(lp, l[3], l[0] + ': ' + l[2] + '. Åpne'); return h('span', { role: 'listitem' }, lp); })) : null,
     strip,
     tiles.length ? h('div', { class: 'stats' }, tiles) : null,
     h('div', { class: 'cols' }, notesCard)));
