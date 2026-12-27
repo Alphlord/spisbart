@@ -231,7 +231,7 @@ function cls(r) { return 'r-' + String(r || 'kjokken').toLowerCase().replace('ø
 var ROLES = ['Kjøkken', 'Servering', 'Bar', 'Oppvask', 'Leder'];
 
 /* ---------- tilstand ---------- */
-var S = { mode: null, tab: 'plan', week: mondayOf(today()), org: null, me: null, staff: [], codes: [], shifts: [], avail: [], swaps: [], absence: [], time: [], mnd: [], satser: [], turnus: [], settings: { target_pct: 30, markup_pct: 25, week_revenue: 0, holiday_pct: 100 } };
+var S = { mode: null, tab: 'plan', week: mondayOf(today()), org: null, me: null, staff: [], codes: [], shifts: [], avail: [], swaps: [], absence: [], time: [], mnd: [], satser: [], ferie: [], turnus: [], settings: { target_pct: 30, markup_pct: 25, week_revenue: 0, holiday_pct: 100 } };
 function isLeder() { return !!S.me && (S.me.role === 'leder' || S.me.role === 'eier'); }
 function isSkift() { return !!S.me && S.me.role === 'skiftleder'; }
 function roleName(r) { return { eier: 'Eier', leder: 'Leder', skiftleder: 'Skiftleder' }[r] || 'Ansatt'; }
@@ -243,7 +243,7 @@ function weekDays(ws) { var a = []; for (var i = 0; i < 7; i++) a.push(addDays(w
 /* ---------- varig lagring ---------- */
 var DEMO_KEY = 'vakt-demo-v1';
 var DEMO_SATSER = [{ id: 's1', navn: 'Kveld', kr: 15, fra: '18:00', til: '22:00', dager: [1, 2, 3, 4, 5] }, { id: 's2', navn: 'Natt', kr: 30, fra: '22:00', til: '06:00', dager: [1, 2, 3, 4, 5, 6, 7] }, { id: 's3', navn: 'Lørdag', kr: 20, fra: '00:00', til: '00:00', dager: [6] }, { id: 's4', navn: 'Søndag', kr: 40, fra: '00:00', til: '00:00', dager: [7] }];
-function saveDemo() { if (S.mode === 'demo') lsSet(DEMO_KEY, { staff: S.staff, codes: S.codes, shifts: S.shifts, avail: S.avail, swaps: S.swaps, absence: S.absence, time: S.time, mnd: S.mnd, satser: S.satser, turnus: S.turnus, settings: S.settings, tolDemo: S.tolDemo, meId: S.me.id }); }
+function saveDemo() { if (S.mode === 'demo') lsSet(DEMO_KEY, { staff: S.staff, codes: S.codes, shifts: S.shifts, avail: S.avail, swaps: S.swaps, absence: S.absence, time: S.time, mnd: S.mnd, satser: S.satser, ferie: S.ferie, turnus: S.turnus, settings: S.settings, tolDemo: S.tolDemo, meId: S.me.id }); }
 async function dbSave(table, row, conflict) {
   if (S.mode === 'demo') { saveDemo(); return true; }
   var r = await sb.from(table).upsert(row, conflict ? { onConflict: conflict } : undefined);
@@ -310,7 +310,7 @@ function seedDemo() {
 var DEMO_ORG = { id: 'demo', name: 'Kafedemo', opening_hours: { 1: ['11:00', '22:00'], 2: ['11:00', '22:00'], 3: ['11:00', '22:00'], 4: ['11:00', '22:00'], 5: ['11:00', '24:00'], 6: ['11:00', '24:00'], 7: ['12:00', '21:00'] } };
 function startDemo(asId) {
   var saved = lsGet(DEMO_KEY, null), d = saved && saved.staff ? saved : seedDemo();
-  S.mode = 'demo'; S.org = DEMO_ORG; ['staff', 'codes', 'shifts', 'avail', 'swaps', 'time', 'turnus', 'settings'].forEach(function (k) { S[k] = d[k]; }); S.absence = d.absence || seedDemo().absence; S.mnd = d.mnd || []; S.satser = d.satser || DEMO_SATSER; S.tolDemo = d.tolDemo == null ? 5 : d.tolDemo;
+  S.mode = 'demo'; S.org = DEMO_ORG; ['staff', 'codes', 'shifts', 'avail', 'swaps', 'time', 'turnus', 'settings'].forEach(function (k) { S[k] = d[k]; }); S.absence = d.absence || seedDemo().absence; S.mnd = d.mnd || []; S.satser = d.satser || DEMO_SATSER; S.ferie = d.ferie || S.staff.map(function (p, i) { return { user_id: p.id, aar: +today().slice(0, 4), rett: 25, overfort: i % 3 === 0 ? 3 : 0 }; }); S.tolDemo = d.tolDemo == null ? 5 : d.tolDemo;
   S.me = staffBy(asId || d.meId || 'u1'); if (!S.me) S.me = S.staff[0];
   $('#demoBar').hidden = false; saveDemo(); render();
 }
@@ -334,11 +334,13 @@ async function loadLive() {
     sb.from('vakt_codes').select('*').eq('org_id', oid), sb.from('vakt_shifts').select('*').eq('org_id', oid).gte('date', lo).lte('date', hi),
     sb.from('vakt_availability').select('*').eq('org_id', oid), sb.from('vakt_swaps').select('*').eq('org_id', oid),
     sb.from('vakt_time').select('*').eq('org_id', oid).gte('date', lo).lte('date', hi), sb.from('vakt_settings').select('*').eq('org_id', oid).maybeSingle(),
-    sb.from('vakt_absence').select('*').eq('org_id', oid).gte('date_to', lo),
+    sb.from('vakt_absence').select('*').eq('org_id', oid).gte('date_to', (lo < today().slice(0, 4) + '-01-01' ? lo : today().slice(0, 4) + '-01-01')),
     sb.from('vakt_maaned').select('*').eq('org_id', oid),
-    sb.from('vakt_lonn').select('*').eq('org_id', oid).maybeSingle()
+    sb.from('vakt_lonn').select('*').eq('org_id', oid).maybeSingle(),
+    sb.from('vakt_ferie').select('*').eq('org_id', oid).gte('aar', +today().slice(0, 4) - 1)
   ]);
   S.mnd = (q[9] && q[9].data) || [];
+  S.ferie = (q[11] && q[11].data) || [];
   var ln = q[10] && q[10].data; S.satser = (ln && ln.satser) || [];
   S.absence = (q[8] && q[8].data) || [];
   var vm = {}; (q[1].data || []).forEach(function (x) { vm[x.user_id] = x; });
@@ -493,19 +495,29 @@ function absDaysIn(uid, kinds, status, y, upto) {
     if (f > t) return; n += Math.round((parseYmd(t) - parseYmd(f)) / 86400000) + 1;
   }); return n;
 }
+function feriedager(uid, status, y) {
+  var n = 0; S.absence.forEach(function (a) {
+    if (a.user_id !== uid || a.kind !== 'ferie' || a.status !== status) return;
+    var f = a.date_from < y + '-01-01' ? y + '-01-01' : a.date_from, t = a.date_to > y + '-12-31' ? y + '-12-31' : a.date_to;
+    for (var d = f; d <= t; d = addDays(d, 1)) { if (isoDow(d) <= 6 && !holName(d)) n++; }
+  }); return n;
+}
+function ferieRett(uid, y) { return S.ferie.filter(function (x) { return x.user_id === uid && +x.aar === +y; })[0] || null; }
+function ferieSaldo(uid, y) { var r = ferieRett(uid, y), g = feriedager(uid, 'godkjent', y), s = feriedager(uid, 'soekt', y); if (!r) return { satt: false, g: g, s: s }; var tot = (+r.rett || 0) + (+r.overfort || 0); return { satt: true, tot: tot, g: g, s: s, igjen: tot - g - s }; }
+function fd(n) { return (Math.round(n * 10) / 10).toString().replace('.', ',') + (Math.abs(n) === 1 ? ' dag' : ' dager'); }
 function mineStats() {
   var me = S.me, td = today(), st = staffBy(me.id) || {}, ws = S.week, we = addDays(ws, 6), y = td.slice(0, 4), m = monthOf(td), c = payCalc(m);
   var wk = S.shifts.filter(function (x) { return x.user_id === me.id && x.status === 'publisert' && x.date >= ws && x.date <= we && !absOf(x); }), wh = wk.reduce(function (t, x) { return t + span(x).work; }, 0);
   var next = S.shifts.filter(function (x) { return x.user_id === me.id && x.status === 'publisert' && x.date >= td && !absOf(x); }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.start_time < b.start_time ? -1 : 1; })[0];
-  var fer = absDaysIn(me.id, ['ferie'], 'godkjent', y), ferS = absDaysIn(me.id, ['ferie'], 'soekt', y), syk = absDaysIn(me.id, ['sykdom', 'sykemelding'], 'godkjent', y, td);
+  var fsd = ferieSaldo(me.id, y), syk = absDaysIn(me.id, ['sykdom', 'sykemelding'], 'godkjent', y, td);
   return h('div', { class: 'stack', style: 'gap:10px' }, h('div', { class: 'stats' },
     statCard('Denne uka', hrs(wh), wk.length + (wk.length === 1 ? ' vakt' : ' vakter') + (st.weekly_hours ? ' · kontrakt ' + String(st.weekly_hours).replace('.', ',') + ' t' : '')),
     statCard('Timer i ' + MONL[+m.slice(5, 7) - 1], hrs(c.hrsT * 60), c.planH ? fh(c.planH) + ' t planlagt resten av måneden' : 'Jobbet så langt'),
     statCard('Lønn hittil', kr(c.baseT + c.extT), c.rate ? 'Brutto før skatt · ' + kr(c.rate) + ' per time' : 'Timelønn ikke lagt inn'),
-    statCard('Ferie i ' + y, fer + (fer === 1 ? ' dag' : ' dager'), ferS ? ferS + (ferS === 1 ? ' dag søkt' : ' dager søkt') : 'Godkjent ferie'),
+    fsd.satt ? statCard('Feriedager igjen i ' + y, fd(fsd.igjen), fd(fsd.tot) + ' i alt · ' + fd(fsd.g) + ' tatt' + (fsd.s ? ' · ' + fd(fsd.s) + ' søkt' : ''), fsd.igjen < 0 ? 'color:var(--red)' : '') : statCard('Ferie i ' + y, fd(fsd.g), fsd.s ? fd(fsd.s) + ' søkt · leder har ikke lagt inn feriedagene dine' : 'Tatt ut. Leder har ikke lagt inn feriedagene dine'),
     statCard('Sykefravær i ' + y, syk + (syk === 1 ? ' dag' : ' dager'), 'Sykdom og sykemelding hittil'),
     statCard('Neste vakt', next ? (next.date === td ? 'I dag' : WD[isoDow(next.date) - 1] + ' ' + shortDate(next.date)) : '–', next ? hhmm(next.start_time) + '–' + hhmm(next.end_time) + ' · ' + vakttype(next) : 'Ingen publiserte vakter')),
-    h('div', { class: 'small muted' }, 'Se full utregning under «Min uke». Ferie og sykefravær er antall kalenderdager fra fraværet som er registrert her.'));
+    h('div', { class: 'small muted' }, 'Se full utregning under «Min uke». Feriedager telles mandag til lørdag, uten røde dager. Sykefravær er antall kalenderdager registrert her.'));
 }
 function statsRow(st, vio) {
   var t = S.settings.target_pct, pct = st.pct, col = pct == null ? '' : pct <= t ? 'color:var(--green)' : pct <= t + 3 ? 'color:var(--amber)' : 'color:var(--red)';
@@ -1352,15 +1364,18 @@ function viewStaff(root) {
   add(root, h('div', { class: 'stack' }, h('div', { class: 'note' }, 'Ansatte og tilgang styres i ', h('a', { href: '../ikmat/' }, 'Husk'), '. Alle som er lagt inn der dukker opp her. Her setter du timelønn, kontraktstimer og hvilke roller de kan fylle.'),
     h('div', { class: 'card' }, h('div', { class: 'list' }, S.staff.map(function (p) {
       return h('div', { class: 'it' }, h('div', null, h('b', null, p.name), h('div', { class: 'small muted' }, roleName(p.role) + (p.roles && p.roles.length ? ' · ' + p.roles.join(', ') : ''))),
-        leder ? h('div', { class: 'row' }, h('span', { class: 'small' }, kr(p.hourly_rate || 0) + ' per time · ' + String(p.weekly_hours || 0).replace('.', ',') + ' t per uke'), h('button', { class: 'btn alt small', type: 'button', onclick: function () { staffDlg(p); } }, 'Endre')) : null);
+        leder ? h('div', { class: 'row' }, h('span', { class: 'small' }, kr(p.hourly_rate || 0) + ' per time · ' + String(p.weekly_hours || 0).replace('.', ',') + ' t per uke' + (function () { var f = ferieSaldo(p.id, +today().slice(0, 4)); return f.satt ? ' · ferie ' + fd(f.igjen) + ' igjen' : ''; })()), h('button', { class: 'btn alt small', type: 'button', onclick: function () { staffDlg(p); } }, 'Endre')) : null);
     })))));
 }
 function staffDlg(p) {
   var rate = h('input', { type: 'number', inputmode: 'decimal', min: 0, value: p.hourly_rate || '' }), wk = h('input', { type: 'number', inputmode: 'decimal', min: 0, max: 60, step: 0.5, value: p.weekly_hours || '' }), cbs = ROLES.map(function (r) { return h('label', { class: 'row', style: 'gap:8px' }, h('input', { type: 'checkbox', checked: (p.roles || []).indexOf(r) >= 0, value: r, style: 'width:22px;height:22px' }), r); });
+  var fy = +today().slice(0, 4), fr = ferieRett(p.id, fy) || {}, fRett = h('input', { type: 'number', inputmode: 'decimal', min: 0, max: 100, step: 0.5, value: fr.rett == null ? '' : fr.rett, placeholder: 'f.eks. 25' }), fOver = h('input', { type: 'number', inputmode: 'decimal', min: 0, max: 100, step: 0.5, value: fr.overfort || '', placeholder: '0' });
   openDlg([h('h2', null, p.name), h('label', { class: 'f' }, 'Timelønn (kr)', rate), h('label', { class: 'f' }, 'Timer per uke i kontrakten', wk), h('div', { class: 'stack', style: 'gap:6px' }, h('b', null, 'Kan jobbe som'), cbs),
+    h('div', { class: 'row' }, h('label', { class: 'f grow' }, 'Feriedager i ' + fy, fRett), h('label', { class: 'f grow' }, 'Overført fra i fjor', fOver)), h('div', { class: 'small muted' }, 'Ferieloven gir 25 virkedager (mandag til lørdag), og 30 med tariff. Tom = ikke lagt inn.'),
     h('div', { class: 'row' }, h('button', { class: 'btn alt', type: 'button', onclick: closeDlg }, 'Avbryt'), h('button', { class: 'btn grow', type: 'button', onclick: async function () {
       p.hourly_rate = num(rate.value) || 0; p.weekly_hours = num(wk.value) || 0; p.roles = cbs.map(function (l) { return l.firstChild; }).filter(function (c) { return c.checked; }).map(function (c) { return c.value; }); p.main = p.roles[0] || p.main;
       if (!(await dbSave('vakt_members', { org_id: S.org.id, user_id: p.id, hourly_rate: p.hourly_rate, weekly_hours: p.weekly_hours, roles: p.roles }, 'org_id,user_id'))) return;
+      if (num(fRett.value) != null) { var nf = { user_id: p.id, aar: fy, rett: num(fRett.value) || 0, overfort: num(fOver.value) || 0 }; if (!(await dbSave('vakt_ferie', withOrg(Object.assign({}, nf)), 'org_id,user_id,aar'))) return; S.ferie = S.ferie.filter(function (x) { return !(x.user_id === p.id && +x.aar === fy); }); S.ferie.push(nf); }
       saveDemo(); closeDlg(); render(); toast('Lagret');
     } }, 'Lagre'))]);
 }
