@@ -447,6 +447,7 @@ window.addEventListener('message', function (ev) {
   if (d.to === 'satt') { var onKj = S.avdTab === 'kjokken' || (avdInst(S.avdTab) && avdInst(S.avdTab)[3] === 'kjokken'); if (onKj) { S.satt = true; render(); } }
   else if (d.to === 'kjokken') { S.satt = false; render(); }
   else if (d.to === 'event') openEvent(d);
+  else if (d.to === 'vakt') { go('vakt'); var vf = frameFor('vakt'); [300, 1500, 3500].forEach(function (ms) { setTimeout(function () { try { vf.contentWindow.postMessage({ spisbart: 'goto', to: 'time', maaned: d.maaned || null }, location.origin); } catch (e) {} }, ms); }); }
   else if (d.to === 'drift') { if (seesDrift()) { S.tab = 'styr'; render(); } }
 });
 window.addEventListener('message', async function (ev) {

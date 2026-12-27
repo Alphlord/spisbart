@@ -466,6 +466,8 @@ async function renderToday() {
     } else S.overdue = [];
     S.hmsItems = [];
     if (day === today && isLeder()) { try { S.hmsItems = await hmsTodayItems(); } catch (e) { S.hmsItems = []; } }
+    S.vaktItem = null;
+    if (day === today && isLeder()) { try { S.vaktItem = await vaktTodayItem(); } catch (e) { S.vaktItem = null; } }
   } catch (e) { clear($('#taskList')).appendChild(h('div', { class: 'err' }, errText(e))); return; }
   drawToday();
 }
@@ -529,7 +531,7 @@ function drawToday() {
   $('#progBar').style.width = (rows.length ? 100 * done / rows.length : 0) + '%';
   $('#progTxt').textContent = rows.length ? done + ' av ' + rows.length + ' oppgaver er kvittert' : 'Ingen oppgaver denne dagen.';
 
-  drawHmsToday(); drawFristStrip(); drawDevDue();
+  drawHmsToday(); drawVaktToday(); drawFristStrip(); drawDevDue();
   clear($('#overdue'));
 
   var list = clear($('#taskList'));
@@ -2069,6 +2071,20 @@ async function buildAlkDoc() {
   docScreen(nodes, function () { downloadCsv('alkohol-risiko-og-tiltak.csv', [['Hvor', 'Risiko', 'Vurdering', 'Tiltak', 'Ansvarlig', 'Frist', 'Status']].concat(rs.map(function (x) { return [x.area, x.hazard, D.label[hCls(x.often, x.bad)], x.measure || '', hmsMember(x.responsible), x.due || '', x.status]; }))); });
 }
 /* HMS i leders I dag-liste */
+var MND_NO = ['januar', 'februar', 'mars', 'april', 'mai', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'desember'];
+async function vaktTodayItem() {
+  var d = new Date(), pm = new Date(d.getFullYear(), d.getMonth() - 1, 1), m = pm.getFullYear() + '-' + ('0' + (pm.getMonth() + 1)).slice(-2);
+  var from = m + '-01', to = ymd(new Date(d.getFullYear(), d.getMonth(), 0));
+  var r = await Promise.all([sb.from('vakt_time').select('id', { count: 'exact', head: true }).eq('org_id', S.org.id).gte('date', from).lte('date', to), sb.from('vakt_maaned').select('maaned').eq('org_id', S.org.id).eq('maaned', m).maybeSingle()]);
+  if (r[0].error || r[1].error || !r[0].count || r[1].data) return null;
+  return { m: m, name: MND_NO[pm.getMonth()], n: r[0].count, late: d.getDate() > 5 };
+}
+function drawVaktToday() {
+  var b = $('#vaktToday'); if (!b) return; clear(b); var it = S.vaktItem; if (!it || !isLeder()) return;
+  var go2 = function () { if (!toShell({ spisbart: 'nav', to: 'vakt', tab: 'time', maaned: it.m })) location.href = '../app/'; };
+  b.appendChild(h('div', { class: 'group' }, h('header', null, h('h3', null, 'Timelister · må godkjennes'), h('span', { class: 'pill ' + (it.late ? 'r' : 'a') }, 1)),
+    h('div', { class: 'trow' }, h('button', { class: 'dev grow', type: 'button', onclick: go2, style: 'border:0;padding:0;text-align:left;background:none' }, h('div', { class: 't' }, 'Godkjenn timene for ' + it.name), h('div', { class: 'small ' + (it.late ? '' : 'muted'), style: it.late ? 'color:var(--red)' : '' }, it.n + ' stemplinger. Rett avvik og godkjenn måneden i Vakt.')), h('button', { class: 'btn soft small', type: 'button', onclick: go2 }, 'Åpne Vakt'))));
+}
 async function hmsTodayItems() {
   var o = S.org.id, today = ymd(new Date()), week = addDays(today, 14), soon = addDays(today, 30), items = [];
   var NM = { hms: 'HMS', alkohol: 'IK-alkohol' };
