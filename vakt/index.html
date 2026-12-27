@@ -97,6 +97,13 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;min-width:860px}
 .chip.r-kjokken{background:var(--r-kjokken)} .chip.r-servering{background:var(--r-servering);color:#fff} .chip.r-bar{background:var(--r-bar);color:#fff} .chip.r-oppvask{background:var(--r-oppvask);color:#fff} .chip.r-leder{background:var(--r-leder);color:#fff}
 .grid th.red .d{color:var(--red)}.grid th .hol{font-size:11px;font-weight:700;color:var(--red);line-height:1.1}
 .chip.abs{background:var(--band);color:var(--muted);border-left-color:var(--red);cursor:default}.chip.abs small{opacity:.8;text-decoration:line-through}.chip.abs{text-decoration:none}
+.clkCard{background:var(--card);border:2px solid var(--fg);border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:12px}
+.clkCard.on{background:#1F5A3A;color:#fff;border-color:#1F5A3A}.clkCard.on .clkNet{color:#fff}
+.clkBig{font-family:var(--display);font-weight:800;font-size:42px;line-height:1.05}
+.clkBtn{width:100%;min-height:64px;font-size:20px;border-radius:14px}
+.clkCard.on .clkBtn{background:#fff;color:#1F5A3A;border-color:#fff}
+.clkBtn:disabled{opacity:.45}
+.clkNet{font-size:14px;font-weight:600}.clkNet.ok{color:var(--green)}.clkNet.no{background:var(--amber-bg);color:var(--amber);padding:8px 10px;border-radius:10px}
 .chip.openx{border:2px dashed var(--amber);color:#1B1A17}
 .chip.utkast{outline:2px dashed var(--muted);outline-offset:-2px;opacity:.88}
 .chip .wm{position:absolute;right:4px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;color:var(--red);font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;border:2px solid var(--red)}
@@ -438,6 +445,7 @@ function viewPlan(root) {
         h('button', { class: 'btn soft small', type: 'button', onclick: function () { S.tab = 'turnus'; S.tw = null; render(); } }, 'Turnusverktøy'),
         h('button', { class: 'btn small', type: 'button', disabled: !drafts, onclick: publishWeek }, drafts ? 'Publiser (' + drafts + ')' : 'Publisert')) : null),
     swapBanner(), absBanner(),
+    leder ? null : clockCard(),
     (leder || isSkift()) ? statsRow(st, vio) : mineStats(),
     h('div', { class: 'gridw' }, planGrid(days, td, vioBy, leder)),
     leder ? redCard() : null,
@@ -710,18 +718,67 @@ function absBanner() {
 }
 
 /* ---------- min uke ---------- */
+/* ---------- stempling: nettverk og fokus ---------- */
+function isEier() { return !!S.me && (S.me.role === 'eier' || (S.mode === 'demo' && isLeder())); }
+function netState() {
+  if (S.mode === 'demo') { var d = S.netDemo || {}; return { kun: !!d.kun, ok: !d.kun || !d.out, loaded: true }; }
+  if (S.net) return { kun: !!S.net.kun_nett, ok: S.net.ok !== false, loaded: true };
+  if (!S.netLoading) { S.netLoading = true; sb.rpc('stempel_status', { o: S.org.id }).then(function (r) { S.netLoading = false; S.net = r && r.data ? r.data : { kun_nett: false, ok: true }; render(); }, function () { S.netLoading = false; S.net = { kun_nett: false, ok: true }; render(); }); }
+  return { kun: false, ok: true, loaded: false };
+}
+async function freshNet() { if (S.mode === 'demo') return netState(); try { var r = await sb.rpc('stempel_status', { o: S.org.id }); if (r && r.data) S.net = r.data; } catch (e) { /* serveren sjekker uansett */ } return netState(); }
+function clockErr(e) { var m = (e && e.message) || ''; return /row-level security|policy|42501/i.test(m + (e && e.code)) ? 'Du må være på arbeidsplassens nettverk for å stemple. Koble til wifi på jobb og prøv igjen.' : 'Kunne ikke lagre: ' + m; }
+function sinceTxt(iso) { var m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000)); return Math.floor(m / 60) + ' t ' + pad(m % 60) + ' min'; }
+function tickClock() { document.querySelectorAll('.clkT[data-since]').forEach(function (el) { el.textContent = sinceTxt(el.getAttribute('data-since')); }); }
+setInterval(tickClock, 20000);
+function clockCard() {
+  var me = S.me, td = today(), open = myOpenEntry(), ns = netState();
+  var todays = S.shifts.filter(function (x) { return x.user_id === me.id && x.date === td && x.status === 'publisert' && !absOf(x); }).sort(function (a, b) { return a.start_time < b.start_time ? -1 : 1; });
+  var sh = (open && S.shifts.filter(function (x) { return x.id === open.shift_id; })[0]) || todays.filter(function (x) { return !S.time.some(function (t) { return t.shift_id === x.id && t.clock_out; }); })[0] || null;
+    var canIn = !open && sh && !(ns.kun && !ns.ok);
+  var head = open ? h('div', null, h('div', { class: 'small', style: 'font-weight:700;opacity:.85' }, 'Du er stemplet inn'), h('div', { class: 'clkBig' }, hm(open.clock_in)), h('div', { class: 'clkT', 'data-since': open.clock_in, style: 'font-weight:700' }, sinceTxt(open.clock_in)), sh ? h('div', { class: 'small' }, 'Vakt ' + hhmm(sh.start_time) + '–' + hhmm(sh.end_time) + ' · ' + vakttype(sh)) : null)
+    : sh ? h('div', null, h('div', { class: 'small', style: 'font-weight:700;opacity:.85' }, 'Vakt i dag'), h('div', { class: 'clkBig' }, hhmm(sh.start_time) + '–' + hhmm(sh.end_time)), h('div', { style: 'font-weight:700' }, vakttype(sh)))
+    : h('div', null, h('div', { class: 'small', style: 'font-weight:700;opacity:.85' }, 'Stempling'), h('div', { class: 'clkBig' }, 'Ingen vakt i dag'), h('div', { class: 'small' }, 'Du kan stemple inn når du har en publisert vakt.'));
+  var net = ns.kun && !open ? (ns.ok ? h('div', { class: 'clkNet ok' }, '✓ Du er på arbeidsplassens nettverk') : h('div', { class: 'clkNet no' }, 'Du er ikke på arbeidsplassens nettverk. Koble til wifi på jobb for å stemple inn.')) : null;
+  var btn = h('button', { class: 'btn clkBtn', type: 'button', disabled: open ? false : !canIn, onclick: async function () {
+    var n = open ? { kun: false } : await freshNet(); if (n.kun && !n.ok) { toast('Du må være på arbeidsplassens nettverk for å stemple.'); render(); return; }
+    if (open) { var prev = open.clock_out; open.clock_out = new Date().toISOString(); if (!(await dbSave('vakt_time', withOrg({ id: open.id, user_id: open.user_id, shift_id: open.shift_id, date: open.date, clock_in: open.clock_in, clock_out: open.clock_out, approved: false })))) { open.clock_out = prev || null; return; } toast('Stemplet ut'); }
+    else { var e = { id: uuid(), user_id: me.id, shift_id: sh.id, date: td, clock_in: new Date().toISOString(), clock_out: null, approved: false }; if (!(await dbSave('vakt_time', withOrg(Object.assign({}, e))))) return; S.time.push(e); toast('Stemplet inn'); }
+    saveDemo(); render();
+  } }, open ? 'Stemple ut' : 'Stemple inn');
+  return h('div', { class: 'clkCard' + (open ? ' on' : ''), role: 'region', 'aria-label': 'Stempling' }, head, net, btn);
+}
+function netCard() {
+  var dem = S.mode === 'demo', eier = isEier(), ns = netState(), nets = dem ? ((S.netDemo || {}).nets || []) : (S.nets || []);
+  if (!dem && S.nets === undefined && !S.netsLoading) { S.netsLoading = true; sb.from('vakt_nett').select('*').eq('org_id', S.org.id).order('created_at').then(function (r) { S.netsLoading = false; S.nets = (r && r.data) || []; render(); }, function () { S.netsLoading = false; S.nets = []; render(); }); }
+  var sw = h('button', { type: 'button', class: 'sw', role: 'switch', 'aria-checked': ns.kun ? 'true' : 'false', 'aria-label': 'Bare stemple fra arbeidsplassens nettverk', disabled: !eier, onclick: async function () {
+    var nv = !ns.kun; if (nv && !nets.length) { toast('Legg til nettverket du er på først, ellers kan ingen stemple.'); return; }
+    if (dem) { S.netDemo = S.netDemo || { nets: [] }; S.netDemo.kun = nv; render(); return; }
+    var r = await sb.from('vakt_stempel').upsert({ org_id: S.org.id, kun_nett: nv, updated_at: new Date().toISOString() }, { onConflict: 'org_id' }); if (r.error) { toast('Kunne ikke lagre: ' + r.error.message); return; }
+    S.net = Object.assign({}, S.net || {}, { kun_nett: nv, ok: true }); render(); freshNet().then(render);
+  } });
+  return h('div', { class: 'card stack noprint' }, h('h3', null, 'Stempling'),
+    h('div', { class: 'row', style: 'gap:12px;flex-wrap:nowrap;align-items:center' }, sw, h('div', { class: 'grow' }, h('div', { style: 'font-weight:700' }, 'Bare stemple inn fra arbeidsplassens nettverk'), h('div', { class: 'small muted' }, ns.kun ? 'Ansatte kan bare stemple inn når de er på et av nettverkene under. Å stemple ut går fra hvor som helst, så ingen blir stående innstemplet. Leder og eier kan alltid rette tider.' : 'Av. Ansatte kan stemple inn fra hvor som helst.'))),
+    !eier ? h('div', { class: 'small muted' }, 'Bare eier kan endre dette.') : null,
+    nets.length ? h('div', { class: 'list' }, nets.map(function (n) { return h('div', { class: 'it' }, h('div', null, h('b', null, n.navn || 'Nettverk'), h('div', { class: 'small muted' }, n.ip)), eier ? h('button', { class: 'btn alt small', type: 'button', onclick: async function () { if (!window.confirm('Fjerne nettverket «' + (n.navn || n.ip) + '»?')) return; if (dem) { S.netDemo.nets = S.netDemo.nets.filter(function (x) { return x !== n; }); if (!S.netDemo.nets.length) S.netDemo.kun = false; render(); return; } var r = await sb.from('vakt_nett').delete().eq('id', n.id); if (r.error) { toast('Kunne ikke fjerne: ' + r.error.message); return; } S.nets = S.nets.filter(function (x) { return x.id !== n.id; }); if (!S.nets.length && ns.kun) { await sb.from('vakt_stempel').upsert({ org_id: S.org.id, kun_nett: false }, { onConflict: 'org_id' }); S.net = Object.assign({}, S.net, { kun_nett: false, ok: true }); toast('Siste nettverk fjernet, så kravet er slått av.'); } render(); } }, 'Fjern') : null); })) : h('div', { class: 'small muted' }, 'Ingen nettverk lagt til ennå.'),
+    eier ? h('div', { class: 'row' }, h('button', { class: 'btn soft small', type: 'button', onclick: function () {
+      var nm = h('input', { type: 'text', value: 'Arbeidsplassen', maxlength: 40, class: 'tin', style: 'width:100%' }), out = h('div');
+      openDlg([h('h2', null, 'Legg til nettverket du er på nå'), h('p', { class: 'small muted' }, 'Gjør dette mens du er koblet til wifi på arbeidsplassen, ikke mobildata.'), h('label', { class: 'f' }, 'Navn', nm), out,
+        h('div', { class: 'row' }, h('button', { class: 'btn alt', type: 'button', onclick: closeDlg }, 'Avbryt'), h('button', { class: 'btn grow', type: 'button', onclick: async function () {
+          if (dem) { S.netDemo = S.netDemo || { nets: [] }; S.netDemo.nets = S.netDemo.nets || []; if (!S.netDemo.nets.some(function (x) { return x.ip === '203.0.113.10'; })) S.netDemo.nets.push({ id: uuid(), navn: nm.value.trim() || 'Arbeidsplassen', ip: '203.0.113.10' }); closeDlg(); render(); return; }
+          var r = await sb.rpc('legg_til_nett', { o: S.org.id, p_navn: nm.value }); if (r.error) { out.className = 'err'; out.textContent = r.error.message; return; }
+          S.nets = undefined; S.net = undefined; closeDlg(); render(); toast('Nettverket er lagt til'); } }, 'Legg til'))]);
+    } }, '+ Legg til nettverket jeg er på nå')) : null,
+    ns.kun && eier ? h('div', { class: 'small' }, ns.ok ? '✓ Du er på et godkjent nettverk nå.' : 'Du er ikke på et godkjent nettverk nå, så du kan heller ikke stemple selv.') : null,
+    dem ? h('label', { class: 'small row', style: 'gap:8px' }, h('input', { type: 'checkbox', checked: !!(S.netDemo || {}).out, onchange: function () { S.netDemo = S.netDemo || { nets: [] }; S.netDemo.out = this.checked; render(); } }), 'Demo: late som jeg er utenfor nettverket') : null,
+    h('div', { class: 'small muted' }, 'Nettverket kjennes igjen på internettadressen (IP) det har utad. Skifter leverandøren adressen, må nettverket legges til på nytt. Mobildata og andre wifi-nett blir stengt ute når kravet er på.'));
+}
 function myOpenEntry() { var td = today(); return S.time.filter(function (t) { return t.user_id === S.me.id && !t.clock_out; })[0] || null; }
 function hm(iso) { var d = new Date(iso); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
 function viewMine(root) {
   var me = S.me, td = today(), mine = S.shifts.filter(function (s) { return s.user_id === me.id && s.status === 'publisert' && s.date >= td && s.date <= addDays(td, 21); }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.start_time < b.start_time ? -1 : 1; });
   var todays = S.shifts.filter(function (s) { return s.user_id === me.id && s.date === td && s.status === 'publisert'; })[0], open = myOpenEntry();
-  var clock = h('div', { class: 'card stack' }, h('h3', null, 'Stemple'),
-    open ? h('p', null, 'Du stemplet inn ', h('b', null, hm(open.clock_in)), '.') : todays ? h('p', null, 'I dag: ', h('b', null, hhmm(todays.start_time) + '–' + hhmm(todays.end_time)), ' · ' + todays.role) : h('p', { class: 'muted' }, 'Ingen vakt i dag.'),
-    h('button', { class: 'btn', type: 'button', disabled: !open && !todays, onclick: async function () {
-      if (open) { open.clock_out = new Date().toISOString(); if (!(await dbSave('vakt_time', withOrg({ id: open.id, user_id: open.user_id, shift_id: open.shift_id, date: open.date, clock_in: open.clock_in, clock_out: open.clock_out, approved: false })))) { open.clock_out = null; return; } toast('Stemplet ut'); }
-      else { var e = { id: uuid(), user_id: me.id, shift_id: todays.id, date: td, clock_in: new Date().toISOString(), clock_out: null, approved: false }; if (!(await dbSave('vakt_time', withOrg(Object.assign({}, e))))) return; S.time.push(e); toast('Stemplet inn'); }
-      saveDemo(); render();
-    } }, open ? 'Stemple ut' : 'Stemple inn'));
+  var clock = clockCard();
   var list = h('div', { class: 'card' }, h('h3', null, 'Mine vakter'), h('div', { class: 'list' }, mine.length ? mine.map(function (s) {
     var sw = S.swaps.filter(function (x) { return x.shift_id === s.id && x.user_id === me.id && x.status === 'forespurt'; })[0], ab = absOf(s);
     return h('div', { class: 'it' }, h('div', null, h('b', null, fmtDate(s.date)), h('div', { class: 'small muted' }, hhmm(s.start_time) + '–' + hhmm(s.end_time) + ' · ' + s.role)),
@@ -800,7 +857,7 @@ function viewTime(root) {
     });
   });
   var pend = rows.filter(function (r) { return r.e && r.e.clock_out && !r.e.approved; });
-  add(root, h('div', { class: 'stack' }, h('div', { class: 'row', style: 'justify-content:space-between' }, weekBar(), leder ? h('div', { class: 'row noprint' }, h('button', { class: 'btn small', type: 'button', disabled: !pend.length, onclick: async function () { for (var i = 0; i < pend.length; i++) { var e = pend[i].e; e.approved = true; await dbSave('vakt_time', withOrg({ id: e.id, user_id: e.user_id, shift_id: e.shift_id, date: e.date, clock_in: e.clock_in, clock_out: e.clock_out, approved: true })); } saveDemo(); render(); toast('Godkjent'); } }, pend.length ? 'Godkjenn alle (' + pend.length + ')' : 'Alt er godkjent'), h('button', { class: 'btn alt small', type: 'button', onclick: function () { exportCsv(rows); } }, 'Last ned CSV')) : null),
+  add(root, h('div', { class: 'stack' }, leder ? netCard() : null, h('div', { class: 'row', style: 'justify-content:space-between' }, weekBar(), leder ? h('div', { class: 'row noprint' }, h('button', { class: 'btn small', type: 'button', disabled: !pend.length, onclick: async function () { for (var i = 0; i < pend.length; i++) { var e = pend[i].e; e.approved = true; await dbSave('vakt_time', withOrg({ id: e.id, user_id: e.user_id, shift_id: e.shift_id, date: e.date, clock_in: e.clock_in, clock_out: e.clock_out, approved: true })); } saveDemo(); render(); toast('Godkjent'); } }, pend.length ? 'Godkjenn alle (' + pend.length + ')' : 'Alt er godkjent'), h('button', { class: 'btn alt small', type: 'button', onclick: function () { exportCsv(rows); } }, 'Last ned CSV')) : null),
     h('div', { class: 'stats' }, statCard('Planlagt', hrs(totP), 'til og med i dag'), statCard('Stemplet', hrs(totA), 'utenom pause'), statCard('Avvik', (totA - totP >= 0 ? '+' : '−') + hrs(Math.abs(totA - totP)), 'stemplet minus planlagt')),
     rows.length ? h('div', { class: 'gridw' }, h('table', { class: 't', style: 'min-width:620px' }, h('thead', null, h('tr', null, leder ? h('th', null, 'Ansatt') : null, h('th', null, 'Dag'), h('th', null, 'Planlagt'), h('th', null, 'Stemplet'), h('th', null, 'Timer'), h('th', null, 'Status'))),
       h('tbody', null, rows.map(function (r) {
