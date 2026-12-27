@@ -937,12 +937,14 @@ function editTimeDlg(r) {
   var s = r.s, e = r.e, d0 = parseYmd(s.date);
   var tin = h('input', { type: 'time', value: e ? hm(e.clock_in) : hhmm(s.start_time) }), tout = h('input', { type: 'time', value: e && e.clock_out ? hm(e.clock_out) : hhmm(s.end_time) });
   var why = h('input', { type: 'text', maxlength: 200, placeholder: 'F.eks. glemte å stemple ut', value: (e && e.edit_note) || '' });
+  var hist = h('details', null, h('summary', { class: 'small', style: 'cursor:pointer' }, 'Historikk for denne stemplingen'), h('div', { class: 'list', 'data-h': '1' })); hist.addEventListener('toggle', async function () { var bx = hist.querySelector('[data-h]'); if (hist.open && !bx.childNodes.length) { add(bx, h('div', { class: 'small muted' }, 'Henter …')); var rs = e ? await hentLogg(e.id, 20) : []; clear(bx); rs && rs.length ? rs.forEach(function (x) { add(bx, loggLinje(x)); }) : add(bx, h('div', { class: 'small muted' }, 'Ingen endringer logget.')); } });
   function mk(t) { var p = t.split(':'); return new Date(d0.getFullYear(), d0.getMonth(), d0.getDate(), +p[0], +p[1]); }
   openDlg([h('h2', null, 'Rett stempling'), h('p', null, h('b', null, r.p.name), ' · ' + fmtDate(s.date) + ' · planlagt ' + hhmm(s.start_time) + '–' + hhmm(s.end_time)),
     e && (e.in_note || e.out_note) ? h('div', { class: 'note' }, e.in_note ? h('div', null, h('b', null, 'Melding inn: '), e.in_note) : null, e.out_note ? h('div', null, h('b', null, 'Melding ut: '), e.out_note) : null) : null,
     h('div', { class: 'row' }, h('label', { class: 'f grow' }, 'Inn', tin), h('label', { class: 'f grow' }, 'Ut', tout)),
     h('label', { class: 'f' }, 'Hvorfor rettes den? (valgfritt)', why),
     h('div', { class: 'small muted' }, 'Når du lagrer, regnes avviket som ordnet. Ansatte ser ikke endringen som avvik.'),
+    e && S.mode === 'live' ? hist : null,
     h('div', { class: 'row' }, h('button', { class: 'btn alt', type: 'button', onclick: closeDlg }, 'Avbryt'), h('button', { class: 'btn grow', type: 'button', onclick: async function () {
       if (!tin.value || !tout.value) { toast('Fyll inn både inn og ut'); return; }
       var ci = mk(tin.value), co = mk(tout.value); if (co <= ci) co.setDate(co.getDate() + 1);
@@ -951,6 +953,27 @@ function editTimeDlg(r) {
       else { var n = { id: uuid(), user_id: s.user_id, shift_id: s.id, date: s.date, clock_in: ci.toISOString(), clock_out: co.toISOString(), approved: false, avvik_ok: true, edited_by: S.me.id, edited_at: now, edit_note: why.value.trim() || 'Lagt inn av leder' };
         if (!(await dbSave('vakt_time', withOrg(Object.assign({}, n))))) return; S.time.push(n); saveDemo(); }
       closeDlg(); render(); toast('Stemplingen er rettet'); } }, 'Lagre')) ]);
+}
+/* ---------- endringslogg ---------- */
+var LKEY = { clock_in: 'inn', clock_out: 'ut', approved: 'godkjent', avvik_ok: 'avvik ordnet', in_note: 'melding inn', out_note: 'melding ut', edit_note: 'begrunnelse', date: 'dato', start_time: 'start', end_time: 'slutt', break_min: 'pause', role: 'rolle', status: 'status', user_id: 'ansatt', note: 'merknad', maaned: 'måned', godkjent_navn: 'godkjent av' };
+function loggVal(k, v) { if (v == null || v === '') return '–'; if (k === 'clock_in' || k === 'clock_out') return hm(v); if (k === 'user_id') return nameOf(v); if (typeof v === 'boolean') return v ? 'ja' : 'nei'; if (/_time$/.test(k)) return String(v).slice(0, 5); return String(v); }
+function loggLinje(x) {
+  var d = x.endring || {}, det = [], skip = { edited_by: 1, edited_at: 1, godkjent_at: 1, godkjent_av: 1, user_id: x.handling !== 'update' ? 1 : 0, shift_id: 1, approved: x.handling === 'insert' ? 1 : 0, avvik_ok: x.handling === 'insert' ? 1 : 0, status: 0 };
+  Object.keys(d).forEach(function (k) { if (skip[k] || !LKEY[k]) return; det.push(x.handling === 'update' ? LKEY[k] + ' ' + loggVal(k, d[k].fra) + ' → ' + loggVal(k, d[k].til) : LKEY[k] + ' ' + loggVal(k, d[k])); });
+  var t = new Date(x.endret_at), obj = x.tabell === 'vakt_time' ? 'stempling' : x.tabell === 'vakt_shifts' ? 'vakt' : 'måned';
+  var verb = x.handling === 'insert' ? 'la inn' : x.handling === 'delete' ? 'slettet' : x.tabell === 'vakt_maaned' ? 'endret godkjenning av' : 'endret';
+  if (x.tabell === 'vakt_maaned') { verb = x.handling === 'insert' ? 'godkjente' : x.handling === 'delete' ? 'åpnet på nytt' : 'endret'; }
+  return h('div', { class: 'it', style: 'align-items:flex-start' }, h('div', null, h('div', null, h('b', null, x.endret_av ? (staffBy(x.endret_av) ? staffBy(x.endret_av).name : 'Ukjent bruker') : 'Systemet'), ' ' + verb + ' ' + obj + (x.ansatt_id ? ' for ' + (staffBy(x.ansatt_id) ? staffBy(x.ansatt_id).name : 'ukjent ansatt') : '')), det.length ? h('div', { class: 'small muted' }, det.join(', ')) : null), h('div', { class: 'small muted', style: 'white-space:nowrap' }, t.getDate() + '.' + (t.getMonth() + 1) + '. ' + pad(t.getHours()) + ':' + pad(t.getMinutes())));
+}
+async function hentLogg(radId, n) {
+  if (S.mode !== 'live') return null;
+  var q = sb.from('vakt_logg').select('*').eq('org_id', S.org.id); if (radId) q = q.eq('rad_id', radId);
+  var r = await q.order('endret_at', { ascending: false }).limit(n || 40); return r.error ? [] : (r.data || []);
+}
+function loggCard() {
+  var box = h('div', { class: 'list' });
+  function vis(rows) { clear(box); if (rows == null) { add(box, h('div', { class: 'note' }, 'Endringsloggen fylles i ekte drift. Her vises hvem som la inn, endret eller slettet vakter og stemplinger, og når.')); return; } rows.length ? rows.forEach(function (x) { add(box, loggLinje(x)); }) : add(box, h('div', { class: 'small muted' }, 'Ingen endringer er logget ennå.')); }
+  return h('details', { class: 'card noprint', ontoggle: async function (ev) { if (ev.target.open && !box.childNodes.length) { add(box, h('div', { class: 'small muted' }, 'Henter …')); vis(await hentLogg(null, 40)); } } }, h('summary', { style: 'font-weight:700;cursor:pointer' }, 'Endringslogg (siste 40)'), box);
 }
 async function godkjennMaaned(m, rows) {
   var pend = rows.filter(function (r) { return r.e && r.e.clock_out && !r.e.approved; });
@@ -1006,7 +1029,7 @@ function viewTime(root) {
       return h('tr', { class: r.red ? 'avv' : '' }, leder ? h('td', null, r.p.name) : null, h('td', null, WD[isoDow(r.s.date) - 1] + ' ' + shortDate(r.s.date)), h('td', null, hhmm(r.s.start_time) + '–' + hhmm(r.s.end_time)), h('td', null, stemp), h('td', null, r.act == null ? '–' : hrs(r.act)), h('td', null, avv), h('td', null, act));
     })))) : h('div', { class: 'note' }, 'Ingen vakter å vise ' + (mode === 'maaned' ? 'denne måneden' : 'denne uka') + ' ennå.');
   add(root, h('div', { class: 'stack' }, leder ? netCard() : null, leder ? kalSetCard() : null, top, mcard,
-    h('div', { class: 'stats' }, statCard('Planlagt', hrs(totP), 'til og med i dag'), statCard('Stemplet', hrs(totA), 'utenom pause'), statCard('Avvik å ordne', String(nRed), nRed ? 'vises i rødt under' : 'Ingen', nRed ? 'color:var(--red)' : 'color:var(--green)')), tbl));
+    h('div', { class: 'stats' }, statCard('Planlagt', hrs(totP), 'til og med i dag'), statCard('Stemplet', hrs(totA), 'utenom pause'), statCard('Avvik å ordne', String(nRed), nRed ? 'vises i rødt under' : 'Ingen', nRed ? 'color:var(--red)' : 'color:var(--green)')), tbl, leder ? loggCard() : null));
 }
 function exportCsv(rows, label) {
   var out = ['Ansatt;Dato;Planlagt start;Planlagt slutt;Stemplet inn;Stemplet ut;Timer (utenom pause);Godkjent;Avvik;Melding inn;Melding ut;Rettet av leder'];
