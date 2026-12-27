@@ -97,6 +97,7 @@ table.grid{border-collapse:separate;border-spacing:0;width:100%;min-width:860px}
 .chip.r-kjokken{background:var(--r-kjokken)} .chip.r-servering{background:var(--r-servering);color:#fff} .chip.r-bar{background:var(--r-bar);color:#fff} .chip.r-oppvask{background:var(--r-oppvask);color:#fff} .chip.r-leder{background:var(--r-leder);color:#fff}
 .grid th.red .d{color:var(--red)}.grid th .hol{font-size:11px;font-weight:700;color:var(--red);line-height:1.1}
 .chip.abs{background:var(--band);color:var(--muted);border-left-color:var(--red);cursor:default}.chip.abs small{opacity:.8;text-decoration:line-through}.chip.abs{text-decoration:none}
+.chip.openx{border:2px dashed var(--amber);color:#1B1A17}
 .chip.utkast{outline:2px dashed var(--muted);outline-offset:-2px;opacity:.88}
 .chip .wm{position:absolute;right:4px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;color:var(--red);font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;border:2px solid var(--red)}
 .chip .wm.a{color:var(--amber);border-color:var(--amber)}
@@ -426,6 +427,7 @@ function weekBar() {
 async function go(n) { S.week = addDays(S.week, n); if (S.mode === 'live' && (S.week < S.loaded.lo || addDays(S.week, 6) > S.loaded.hi)) await loadLive(); render(); }
 function statCard(k, v, s, extra) { return h('div', { class: 'stat' }, h('div', { class: 'k' }, k), h('div', { class: 'v', style: extra || '' }, v), s ? h('div', { class: 's' }, s) : null); }
 function viewPlan(root) {
+  if (!S.vis) S.vis = lsGet('vakt-vis', 'ansatte');
   var st = weekStats(S.week), vio = checkAll(), leder = isLeder(), days = weekDays(S.week), td = today();
   var vioBy = {}; vio.forEach(function (x) { if (x.shift_id) (vioBy[x.shift_id] = vioBy[x.shift_id] || []).push(x); });
   var drafts = S.shifts.filter(function (s) { return s.date >= S.week && s.date <= addDays(S.week, 6) && s.status !== 'publisert'; }).length;
@@ -437,6 +439,7 @@ function viewPlan(root) {
         h('button', { class: 'btn small', type: 'button', disabled: !drafts, onclick: publishWeek }, drafts ? 'Publiser (' + drafts + ')' : 'Publisert')) : null),
     swapBanner(), absBanner(),
     statsRow(st, vio),
+    viewToggle(),
     h('div', { class: 'gridw' }, planGrid(days, td, vioBy, leder)),
     leder ? redCard() : null,
     h('div', { class: 'legend' }, ROLES.map(function (r) { return h('span', null, h('i', { style: 'background:var(--' + cls(r) + ')' }), r); }), h('span', null, h('i', { style: 'background:transparent;border:2px dashed var(--muted)' }), 'Utkast, ikke publisert')),
@@ -465,7 +468,37 @@ function statsRow(st, vio) {
       amWeek ? h('span', { class: 'muted' }, 'Auto·Mat har lønn ' + kr(amWeek) + ' per uke i budsjettet. Planen er ' + (st.cost > amWeek ? kr(st.cost - amWeek) + ' over.' : kr(amWeek - st.cost) + ' under.')) : h('span', { class: 'muted' }, 'Legg inn lønn og omsetning i Auto·Mat, så sammenlignes de her.'),
       h('button', { class: 'btn alt small', type: 'button', onclick: tallDlg }, 'Endre tall')) : null);
 }
+function vakttype(s) { var k = S.codes.filter(function (c) { return c.role === s.role && hhmm(c.start_time) === hhmm(s.start_time) && hhmm(c.end_time) === hhmm(s.end_time); })[0]; return k ? k.name : s.role; }
+function shiftKey(s) { return s.role + '|' + hhmm(s.start_time) + '|' + hhmm(s.end_time); }
+function viewToggle() {
+  var byShift = S.vis === 'vakter';
+  var sw = h('button', { type: 'button', class: 'sw', role: 'switch', 'aria-checked': byShift ? 'true' : 'false', 'aria-label': 'Vis vakter nedover i stedet for ansatte', onclick: function () { S.vis = byShift ? 'ansatte' : 'vakter'; lsSet('vakt-vis', S.vis); render(); } });
+  return h('div', { class: 'row noprint', style: 'gap:10px;flex-wrap:nowrap' }, h('span', { class: 'small', style: 'font-weight:' + (byShift ? 500 : 800) }, 'Ansatte nedover'), sw, h('span', { class: 'small', style: 'font-weight:' + (byShift ? 800 : 500) }, 'Vakter nedover'));
+}
+function planGridShifts(days, td, vioBy, leder) {
+  var oh = S.org.opening_hours || {}, all = weekShifts(S.week), types = {}, order = [];
+  S.codes.forEach(function (c) { var k = c.role + '|' + hhmm(c.start_time) + '|' + hhmm(c.end_time); if (!types[k]) { types[k] = { key: k, name: c.name, role: c.role, start_time: c.start_time, end_time: c.end_time, break_min: c.break_min }; order.push(k); } });
+  all.forEach(function (x) { var k = shiftKey(x); if (!types[k]) { types[k] = { key: k, name: x.role, role: x.role, start_time: x.start_time, end_time: x.end_time, break_min: x.break_min }; order.push(k); } });
+  order.sort(function (a, b) { var A = types[a], B = types[b]; return mins(A.start_time) - mins(B.start_time) || (A.role < B.role ? -1 : 1) || 0; });
+  var head = h('tr', null, h('th', { class: 'nm' }, 'Vakt'), days.map(function (d, i) { var o = oh[i + 1]; return h('th', { class: (d === td ? 'today' : '') + (redDay(d) ? ' red' : '') }, h('div', { class: 'd' }, WD[i] + ' ' + parseYmd(d).getDate()), h('div', { class: 'small muted', style: 'font-weight:500' }, o ? 'Åpent ' + o[0].slice(0, 2) + '–' + o[1].slice(0, 2) : 'Stengt'), holName(d) ? h('div', { class: 'hol' }, holName(d)) : null); }), h('th', null, 'Uke'));
+  var rows = order.map(function (k) {
+    var ty = types[k], mine = all.filter(function (x) { return shiftKey(x) === k && !absOf(x); }), tot = mine.reduce(function (t, x) { return t + span(x).work; }, 0);
+    return h('tr', null, h('th', { class: 'nm' }, ty.name, h('small', null, hhmm(ty.start_time).replace(/^0/, '') + '–' + hhmm(ty.end_time).replace(/^0/, '') + ' · ' + ty.role)),
+      days.map(function (d) {
+        var items = all.filter(function (x) { return x.date === d && shiftKey(x) === k; });
+        return h('td', null, h('div', { class: 'cell' }, items.map(function (x) {
+          var ab = absOf(x), vs = vioBy[x.id] || [], red = vs.some(function (v) { return v.level === 'r'; }), nm = x.user_id ? nameOf(x.user_id) : 'Åpen vakt';
+          if (ab) return h('button', { type: 'button', class: 'chip abs', 'aria-label': nm + ' ' + fmtDate(d) + ': ' + AKIND[ab.kind], onclick: function () { if (leder) shiftDlg(x.user_id, d, x); else infoDlg(x, []); } }, nm, h('small', null, ASHORT[ab.kind]));
+          return h('button', { type: 'button', class: 'chip ' + cls(x.role) + (x.status === 'publisert' ? '' : ' utkast') + (x.user_id ? '' : ' openx'), 'aria-label': nm + ' ' + fmtDate(d) + ' ' + ty.name + (vs.length ? '. ' + vs.length + ' advarsel' : ''), onclick: function () { if (leder) shiftDlg(x.user_id, d, x); else infoDlg(x, vs); } },
+            nm, h('small', null, x.user_id ? ty.name : 'Mangler folk'), vs.length ? h('span', { class: 'wm' + (red ? '' : ' a') }, '!') : null);
+        }), leder ? h('button', { type: 'button', class: 'addc', 'aria-label': 'Legg til ' + ty.name + ' ' + fmtDate(d), onclick: function () { shiftDlg(null, d, null, { start_time: ty.start_time, end_time: ty.end_time, break_min: ty.break_min, role: ty.role }); } }, '+') : null));
+      }), h('td', { style: 'font-weight:700;white-space:nowrap' }, hrs(tot), h('div', { class: 'small muted', style: 'font-weight:500' }, mine.length + ' vakter')));
+  });
+  var foot = h('tr', null, h('td', { class: 'nm', style: 'background:var(--band)' }, 'Sum per dag'), days.map(function (d) { var sh = all.filter(function (x) { return x.date === d; }); return h('td', null, hrs(sh.reduce(function (t, x) { return t + span(x).work; }, 0)), h('div', { class: 'small muted', style: 'font-weight:500' }, sh.length + ' vakter')); }), h('td', null, ''));
+  return h('table', { class: 'grid' }, h('thead', null, head), h('tbody', null, rows.length ? rows : h('tr', null, h('td', { colspan: 9 }, 'Ingen vaktkoder eller vakter ennå.'))), h('tfoot', null, foot));
+}
 function planGrid(days, td, vioBy, leder) {
+  if (S.vis === 'vakter') return planGridShifts(days, td, vioBy, leder);
   var oh = S.org.opening_hours || {};
   var head = h('tr', null, h('th', { class: 'nm' }, 'Ansatt'), days.map(function (d, i) {
     var o = oh[i + 1]; return h('th', { class: (d === td ? 'today' : '') + (redDay(d) ? ' red' : '') }, h('div', { class: 'd' }, WD[i] + ' ' + parseYmd(d).getDate()), h('div', { class: 'small muted', style: 'font-weight:500' }, o ? 'Åpent ' + o[0].slice(0, 2) + '–' + o[1].slice(0, 2) : 'Stengt'), holName(d) ? h('div', { class: 'hol' }, holName(d)) : null);
@@ -478,7 +511,7 @@ function planGrid(days, td, vioBy, leder) {
       if (ab) return h('button', { type: 'button', class: 'chip abs', 'aria-label': nameOf(s.user_id) + ' ' + fmtDate(d) + ': ' + AKIND[ab.kind], onclick: function () { if (leder) shiftDlg(s.user_id, d, s); else infoDlg(s, []); } }, ASHORT[ab.kind], h('small', null, hhmm(s.start_time).replace(/^0/, '') + '–' + hhmm(s.end_time).replace(/^0/, '')));
       var vs = vioBy[s.id] || [], red = vs.some(function (x) { return x.level === 'r'; });
       return h('button', { type: 'button', class: 'chip ' + cls(s.role) + (s.status === 'publisert' ? '' : ' utkast'), 'aria-label': (s.user_id ? nameOf(s.user_id) : 'Åpen vakt') + ' ' + fmtDate(d) + ' ' + hhmm(s.start_time) + ' til ' + hhmm(s.end_time) + ', ' + s.role + (vs.length ? '. ' + vs.length + ' advarsel' : ''), onclick: function () { if (leder) shiftDlg(uid, d, s); else infoDlg(s, vs); } },
-        hhmm(s.start_time).replace(/^0/, '') + '–' + hhmm(s.end_time).replace(/^0/, ''), h('small', null, s.role), vs.length ? h('span', { class: 'wm' + (red ? '' : ' a') }, '!') : null);
+        vakttype(s), h('small', null, hhmm(s.start_time).replace(/^0/, '') + '–' + hhmm(s.end_time).replace(/^0/, '')), vs.length ? h('span', { class: 'wm' + (red ? '' : ' a') }, '!') : null);
     }), leder ? h('button', { type: 'button', class: 'addc', 'aria-label': 'Legg til vakt for ' + (uid ? nameOf(uid) : 'åpen vakt') + ' ' + fmtDate(d), onclick: function () { shiftDlg(uid, d, null); } }, '+') : null));
   }
   rows.push(h('tr', { class: 'open' }, h('th', { class: 'nm' }, 'Åpne vakter', h('small', null, 'Ikke satt opp')), days.map(function (d) { return cell(null, d); }), h('td', null, '')));
@@ -501,8 +534,8 @@ function infoDlg(s, vs) {
   openDlg([h('h2', null, fmtDate(s.date)), h('p', null, hhmm(s.start_time) + ' til ' + hhmm(s.end_time) + ' · ' + s.role + (s.user_id ? ' · ' + nameOf(s.user_id) : ' · åpen vakt')), s.note ? h('p', { class: 'note' }, s.note) : null,
     vs.map(function (x) { return h('div', { class: 'v ' + x.level }, x.text); }), h('button', { class: 'btn', type: 'button', onclick: closeDlg }, 'Lukk')]);
 }
-function shiftDlg(uid, date, sh) {
-  var s = sh ? Object.assign({}, sh) : { id: uuid(), date: date, user_id: uid, start_time: '10:00', end_time: '18:00', break_min: 30, role: (staffBy(uid) && staffBy(uid).main) || 'Kjøkken', note: '', status: 'utkast' };
+function shiftDlg(uid, date, sh, preset) {
+  var s = sh ? Object.assign({}, sh) : Object.assign({ id: uuid(), date: date, user_id: uid, start_time: '10:00', end_time: '18:00', break_min: 30, role: (staffBy(uid) && staffBy(uid).main) || 'Kjøkken', note: '', status: 'utkast' }, preset || {});
   var who = h('select', { 'aria-label': 'Ansatt' }, h('option', { value: '' }, 'Åpen vakt (ingen valgt)'), S.staff.map(function (p) { return h('option', { value: p.id, selected: p.id === s.user_id }, p.name); }));
   var st = h('input', { type: 'time', value: hhmm(s.start_time) }), en = h('input', { type: 'time', value: hhmm(s.end_time) }), br = h('input', { type: 'number', min: 0, max: 120, step: 5, value: s.break_min }), rl = h('select', null, ROLES.map(function (r) { return h('option', { value: r, selected: r === s.role }, r); })), nt = h('input', { type: 'text', value: s.note || '', maxlength: 200, placeholder: 'Valgfritt' }), dt = h('input', { type: 'date', value: s.date });
   var quick = h('div', { class: 'row', style: 'gap:6px' }, S.codes.map(function (c) { return h('button', { type: 'button', class: 'btn soft small', onclick: function () { st.value = c.start_time; en.value = c.end_time; br.value = c.break_min; rl.value = c.role; } }, c.name + ' ' + hhmm(c.start_time).replace(/^0/, '') + '–' + hhmm(c.end_time).replace(/^0/, '')); }));
