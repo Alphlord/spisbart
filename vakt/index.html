@@ -242,7 +242,7 @@ function weekDays(ws) { var a = []; for (var i = 0; i < 7; i++) a.push(addDays(w
 
 /* ---------- varig lagring ---------- */
 var DEMO_KEY = 'vakt-demo-v1';
-function saveDemo() { if (S.mode === 'demo') lsSet(DEMO_KEY, { staff: S.staff, codes: S.codes, shifts: S.shifts, avail: S.avail, swaps: S.swaps, absence: S.absence, time: S.time, mnd: S.mnd, turnus: S.turnus, settings: S.settings, meId: S.me.id }); }
+function saveDemo() { if (S.mode === 'demo') lsSet(DEMO_KEY, { staff: S.staff, codes: S.codes, shifts: S.shifts, avail: S.avail, swaps: S.swaps, absence: S.absence, time: S.time, mnd: S.mnd, turnus: S.turnus, settings: S.settings, tolDemo: S.tolDemo, meId: S.me.id }); }
 async function dbSave(table, row, conflict) {
   if (S.mode === 'demo') { saveDemo(); return true; }
   var r = await sb.from(table).upsert(row, conflict ? { onConflict: conflict } : undefined);
@@ -309,7 +309,7 @@ function seedDemo() {
 var DEMO_ORG = { id: 'demo', name: 'Kafedemo', opening_hours: { 1: ['11:00', '22:00'], 2: ['11:00', '22:00'], 3: ['11:00', '22:00'], 4: ['11:00', '22:00'], 5: ['11:00', '24:00'], 6: ['11:00', '24:00'], 7: ['12:00', '21:00'] } };
 function startDemo(asId) {
   var saved = lsGet(DEMO_KEY, null), d = saved && saved.staff ? saved : seedDemo();
-  S.mode = 'demo'; S.org = DEMO_ORG; ['staff', 'codes', 'shifts', 'avail', 'swaps', 'time', 'turnus', 'settings'].forEach(function (k) { S[k] = d[k]; }); S.absence = d.absence || seedDemo().absence; S.mnd = d.mnd || [];
+  S.mode = 'demo'; S.org = DEMO_ORG; ['staff', 'codes', 'shifts', 'avail', 'swaps', 'time', 'turnus', 'settings'].forEach(function (k) { S[k] = d[k]; }); S.absence = d.absence || seedDemo().absence; S.mnd = d.mnd || []; S.tolDemo = d.tolDemo == null ? 5 : d.tolDemo;
   S.me = staffBy(asId || d.meId || 'u1'); if (!S.me) S.me = S.staff[0];
   $('#demoBar').hidden = false; saveDemo(); render();
 }
@@ -753,11 +753,11 @@ function clockCard() {
   var btn = h('button', { class: 'btn clkBtn', type: 'button', disabled: open ? false : !canIn, onclick: async function () {
     var n = open ? { kun: false } : await freshNet(); if (n.kun && !n.ok) { toast('Du må være på arbeidsplassens nettverk for å stemple.'); render(); return; }
     if (open) { var nowO = new Date().toISOString(), note = null, dO = sh ? devMin(sh, nowO, true) : 0;
-      if (sh && Math.abs(dO) > TOL) { note = await askNote('Du stempler ut ' + Math.abs(dO) + ' min ' + (dO < 0 ? 'før' : 'etter') + ' planlagt tid', 'Vakten skulle slutte ' + hhmm(sh.end_time) + '. Skriv hvorfor, så ser lederen det.', 'Stemple ut'); if (note == null) return; }
+      if (sh && Math.abs(dO) > tol()) { note = await askNote('Du stempler ut ' + Math.abs(dO) + ' min ' + (dO < 0 ? 'før' : 'etter') + ' planlagt tid', 'Vakten skulle slutte ' + hhmm(sh.end_time) + '. Skriv hvorfor, så ser lederen det.', 'Stemple ut'); if (note == null) return; }
       var prev = open.clock_out, prevN = open.out_note; open.clock_out = nowO; open.out_note = note;
       if (!(await dbSave('vakt_time', withOrg({ id: open.id, user_id: open.user_id, shift_id: open.shift_id, date: open.date, clock_in: open.clock_in, clock_out: open.clock_out, out_note: note, approved: false })))) { open.clock_out = prev || null; open.out_note = prevN || null; return; } toast('Stemplet ut'); }
     else { var nowI = new Date().toISOString(), noteI = null, dI = devMin(sh, nowI, false);
-      if (Math.abs(dI) > TOL) { noteI = await askNote('Du stempler inn ' + Math.abs(dI) + ' min ' + (dI < 0 ? 'før' : 'etter') + ' planlagt tid', 'Vakten skulle begynne ' + hhmm(sh.start_time) + '. Skriv hvorfor, så ser lederen det.', 'Stemple inn'); if (noteI == null) return; }
+      if (Math.abs(dI) > tol()) { noteI = await askNote('Du stempler inn ' + Math.abs(dI) + ' min ' + (dI < 0 ? 'før' : 'etter') + ' planlagt tid', 'Vakten skulle begynne ' + hhmm(sh.start_time) + '. Skriv hvorfor, så ser lederen det.', 'Stemple inn'); if (noteI == null) return; }
       var e = { id: uuid(), user_id: me.id, shift_id: sh.id, date: td, clock_in: nowI, clock_out: null, in_note: noteI, approved: false }; if (!(await dbSave('vakt_time', withOrg(Object.assign({}, e))))) return; S.time.push(e); toast('Stemplet inn'); }
     saveDemo(); render();
   } }, open ? 'Stemple ut' : 'Stemple inn');
@@ -801,6 +801,11 @@ function netCard() {
   } });
   return h('div', { class: 'card stack noprint' }, h('h3', null, 'Stempling'),
     h('div', { class: 'row', style: 'gap:12px;flex-wrap:nowrap;align-items:center' }, sw, h('div', { class: 'grow' }, h('div', { style: 'font-weight:700' }, 'Bare stemple inn fra arbeidsplassens nettverk'), h('div', { class: 'small muted' }, ns.kun ? 'Ansatte kan bare stemple inn når de er på et av nettverkene under. Å stemple ut går fra hvor som helst, så ingen blir stående innstemplet. Leder og eier kan alltid rette tider.' : 'Av. Ansatte kan stemple inn fra hvor som helst.'))),
+    h('label', { class: 'f' }, 'Toleranse for stempling', h('select', { disabled: !eier, 'aria-label': 'Toleranse for stempling i minutter', onchange: async function () {
+      var v = +this.value; if (dem) { S.tolDemo = v; saveDemo(); render(); return; }
+      var r = await sb.from('vakt_stempel').upsert({ org_id: S.org.id, tol_min: v, updated_at: new Date().toISOString() }, { onConflict: 'org_id' }); if (r.error) { toast('Kunne ikke lagre: ' + r.error.message); render(); return; }
+      S.net = Object.assign({}, S.net || {}, { tol: v }); render(); toast('Toleransen er ' + v + ' min'); } }, [0, 5, 10, 15].map(function (v) { return h('option', { value: v, selected: v === tol() }, v + ' minutter'); })),
+      h('span', { class: 'small muted' }, 'Stempler en ansatt mer enn dette fra planlagt tid, må de skrive en melding, og raden blir rød for leder.')),
     !eier ? h('div', { class: 'small muted' }, 'Bare eier kan endre dette.') : null,
     nets.length ? h('div', { class: 'list' }, nets.map(function (n) { return h('div', { class: 'it' }, h('div', null, h('b', null, n.navn || 'Nettverk'), h('div', { class: 'small muted' }, n.ip)), eier ? h('button', { class: 'btn alt small', type: 'button', onclick: async function () { if (!window.confirm('Fjerne nettverket «' + (n.navn || n.ip) + '»?')) return; if (dem) { S.netDemo.nets = S.netDemo.nets.filter(function (x) { return x !== n; }); if (!S.netDemo.nets.length) S.netDemo.kun = false; render(); return; } var r = await sb.from('vakt_nett').delete().eq('id', n.id); if (r.error) { toast('Kunne ikke fjerne: ' + r.error.message); return; } S.nets = S.nets.filter(function (x) { return x.id !== n.id; }); if (!S.nets.length && ns.kun) { await sb.from('vakt_stempel').upsert({ org_id: S.org.id, kun_nett: false }, { onConflict: 'org_id' }); S.net = Object.assign({}, S.net, { kun_nett: false, ok: true }); toast('Siste nettverk fjernet, så kravet er slått av.'); } render(); } }, 'Fjern') : null); })) : h('div', { class: 'small muted' }, 'Ingen nettverk lagt til ennå.'),
     eier ? h('div', { class: 'row' }, h('button', { class: 'btn soft small', type: 'button', onclick: function () {
@@ -888,14 +893,14 @@ async function setAvail(uid, dow, kind) {
 /* ---------- timeliste ---------- */
 function entryHours(t) { return t.clock_out ? (new Date(t.clock_out) - new Date(t.clock_in)) / 60000 : 0; }
 /* ---------- stemplingskontroll ---------- */
-var TOL = 5;
+function tol() { if (S.mode === 'demo') return S.tolDemo == null ? 5 : S.tolDemo; return S.net && S.net.tol != null ? +S.net.tol : 5; }
 function planAt(sh, end) { var d0 = parseYmd(sh.date), m = mins(end ? sh.end_time : sh.start_time); if (end && mins(sh.end_time) <= mins(sh.start_time)) m += 1440; return new Date(d0.getFullYear(), d0.getMonth(), d0.getDate(), 0, m); }
 function devMin(sh, iso, end) { return Math.round((new Date(iso) - planAt(sh, end)) / 60000); }
 function avvikOf(sh, e, now) {
   var out = [];
   if (!e) { if (planAt(sh, true).getTime() + 3600000 < now.getTime()) out.push('Ikke stemplet'); return out; }
-  var di = devMin(sh, e.clock_in, false); if (Math.abs(di) > TOL) out.push(Math.abs(di) + ' min for ' + (di > 0 ? 'sent' : 'tidlig') + ' inn');
-  if (e.clock_out) { var d2 = devMin(sh, e.clock_out, true); if (Math.abs(d2) > TOL) out.push(Math.abs(d2) + ' min for ' + (d2 > 0 ? 'sent' : 'tidlig') + ' ut'); }
+  var di = devMin(sh, e.clock_in, false); if (Math.abs(di) > tol()) out.push(Math.abs(di) + ' min for ' + (di > 0 ? 'sent' : 'tidlig') + ' inn');
+  if (e.clock_out) { var d2 = devMin(sh, e.clock_out, true); if (Math.abs(d2) > tol()) out.push(Math.abs(d2) + ' min for ' + (d2 > 0 ? 'sent' : 'tidlig') + ' ut'); }
   else if (planAt(sh, true).getTime() + 7200000 < now.getTime()) out.push('Mangler utstempling');
   return out;
 }
@@ -962,6 +967,7 @@ async function ensureMonth(m) {
   if (S.mode === 'live' && S.loaded && (m + '-01' < S.loaded.lo || monthEnd(m) > S.loaded.hi)) { var sv = S.week; S.week = m + '-15'; await loadLive(); S.week = sv; }
 }
 function viewTime(root) {
+  netState();
   var leder = isLeder(), td = today(), mode = S.tmode || 'uke', m = S.tm || monthOf(td), from, to;
   if (mode === 'maaned') { from = m + '-01'; to = monthEnd(m); } else { from = S.week; to = addDays(S.week, 6); }
   var ppl = leder ? (S.tfor ? S.staff.filter(function (x) { return x.id === S.tfor; }) : S.staff) : [S.me];
