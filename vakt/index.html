@@ -438,11 +438,11 @@ function viewPlan(root) {
         h('button', { class: 'btn soft small', type: 'button', onclick: function () { S.tab = 'turnus'; S.tw = null; render(); } }, 'Turnusverktøy'),
         h('button', { class: 'btn small', type: 'button', disabled: !drafts, onclick: publishWeek }, drafts ? 'Publiser (' + drafts + ')' : 'Publisert')) : null),
     swapBanner(), absBanner(),
-    statsRow(st, vio),
+    (leder || isSkift()) ? statsRow(st, vio) : mineStats(),
     h('div', { class: 'gridw' }, planGrid(days, td, vioBy, leder)),
     leder ? redCard() : null,
     h('div', { class: 'legend' }, ROLES.map(function (r) { return h('span', null, h('i', { style: 'background:var(--' + cls(r) + ')' }), r); }), h('span', null, h('i', { style: 'background:transparent;border:2px dashed var(--muted)' }), 'Utkast, ikke publisert')),
-    violationList(vio)));
+    (leder || isSkift()) ? violationList(vio) : violationList(vio.filter(function (x) { return x.uid === S.me.id; }))));
 }
 function redCard() {
   var hp = S.settings.holiday_pct == null ? 100 : S.settings.holiday_pct;
@@ -452,6 +452,27 @@ function redCard() {
   })), h('div', { class: 'small muted' }, 'Tillegg ' + hp + ' % på timelønn for vakter på røde dager. Endres under «Endre tall». Søndager er ikke regnet med her.'));
 }
 function redWeek(ws) { return weekDays(ws).filter(function (d) { return holName(d); }).map(function (d) { return { date: d, name: holName(d) }; }); }
+function absDaysIn(uid, kinds, status, y, upto) {
+  var n = 0; S.absence.forEach(function (a) {
+    if (a.user_id !== uid || kinds.indexOf(a.kind) < 0 || a.status !== status) return;
+    var f = a.date_from < y + '-01-01' ? y + '-01-01' : a.date_from, t = a.date_to > (upto || y + '-12-31') ? (upto || y + '-12-31') : a.date_to;
+    if (f > t) return; n += Math.round((parseYmd(t) - parseYmd(f)) / 86400000) + 1;
+  }); return n;
+}
+function mineStats() {
+  var me = S.me, td = today(), st = staffBy(me.id) || {}, ws = S.week, we = addDays(ws, 6), y = td.slice(0, 4), m = monthOf(td), c = payCalc(m);
+  var wk = S.shifts.filter(function (x) { return x.user_id === me.id && x.status === 'publisert' && x.date >= ws && x.date <= we && !absOf(x); }), wh = wk.reduce(function (t, x) { return t + span(x).work; }, 0);
+  var next = S.shifts.filter(function (x) { return x.user_id === me.id && x.status === 'publisert' && x.date >= td && !absOf(x); }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.start_time < b.start_time ? -1 : 1; })[0];
+  var fer = absDaysIn(me.id, ['ferie'], 'godkjent', y), ferS = absDaysIn(me.id, ['ferie'], 'soekt', y), syk = absDaysIn(me.id, ['sykdom', 'sykemelding'], 'godkjent', y, td);
+  return h('div', { class: 'stack', style: 'gap:10px' }, h('div', { class: 'stats' },
+    statCard('Denne uka', hrs(wh), wk.length + (wk.length === 1 ? ' vakt' : ' vakter') + (st.weekly_hours ? ' · kontrakt ' + String(st.weekly_hours).replace('.', ',') + ' t' : '')),
+    statCard('Timer i ' + MONL[+m.slice(5, 7) - 1], hrs(c.hrsT * 60), c.planH ? fh(c.planH) + ' t planlagt resten av måneden' : 'Jobbet så langt'),
+    statCard('Lønn hittil', kr(c.baseT + c.extT), c.rate ? 'Brutto før skatt · ' + kr(c.rate) + ' per time' : 'Timelønn ikke lagt inn'),
+    statCard('Ferie i ' + y, fer + (fer === 1 ? ' dag' : ' dager'), ferS ? ferS + (ferS === 1 ? ' dag søkt' : ' dager søkt') : 'Godkjent ferie'),
+    statCard('Sykefravær i ' + y, syk + (syk === 1 ? ' dag' : ' dager'), 'Sykdom og sykemelding hittil'),
+    statCard('Neste vakt', next ? (next.date === td ? 'I dag' : WD[isoDow(next.date) - 1] + ' ' + shortDate(next.date)) : '–', next ? hhmm(next.start_time) + '–' + hhmm(next.end_time) + ' · ' + vakttype(next) : 'Ingen publiserte vakter')),
+    h('div', { class: 'small muted' }, 'Se full utregning under «Min uke». Ferie og sykefravær er antall kalenderdager fra fraværet som er registrert her.'));
+}
 function statsRow(st, vio) {
   var t = S.settings.target_pct, pct = st.pct, col = pct == null ? '' : pct <= t ? 'color:var(--green)' : pct <= t + 3 ? 'color:var(--amber)' : 'color:var(--red)';
   var am = amData(), amWeek = am && am.lonn ? am.lonn * 12 / 52 : 0;
@@ -729,8 +750,8 @@ async function payMonth(m) {
   if (S.mode === 'live' && S.loaded && (m + '-01' < S.loaded.lo || monthEnd(m) > S.loaded.hi)) { var sv = S.week; S.week = m + '-15'; await loadLive(); S.week = sv; }
   render();
 }
-function payCard() {
-  var me = S.me, td = today(), m = S.pm || monthOf(td), from = m + '-01', to = monthEnd(m), rate = (staffBy(me.id) || {}).hourly_rate || 0, hp = S.settings.holiday_pct == null ? 100 : S.settings.holiday_pct;
+function payCalc(m) {
+  var me = S.me, td = today(), from = m + '-01', to = monthEnd(m), rate = (staffBy(me.id) || {}).hourly_rate || 0, hp = S.settings.holiday_pct == null ? 100 : S.settings.holiday_pct;
   var rows = [], hrsT = 0, baseT = 0, extT = 0, planH = 0, absN = 0;
   S.shifts.filter(function (x) { return x.user_id === me.id && x.status === 'publisert' && x.date >= from && x.date <= to; }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }).forEach(function (sh) {
     var ab = absOf(sh); if (ab) { absN++; return; }
@@ -740,6 +761,10 @@ function payCard() {
     hrsT += hrsX; baseT += base; extT += ext;
     rows.push({ sh: sh, h: hrsX, base: base, ext: ext, hn: hn, src: done ? (e.approved ? 'Godkjent' : 'Venter på godkjenning') : 'Ikke stemplet, regnet etter plan', ok: done && e.approved });
   });
+  return { rows: rows, hrsT: hrsT, baseT: baseT, extT: extT, planH: planH, absN: absN, rate: rate, hp: hp, from: from, to: to };
+}
+function payCard() {
+  var td = today(), m = S.pm || monthOf(td), c = payCalc(m), rows = c.rows, hrsT = c.hrsT, baseT = c.baseT, extT = c.extT, planH = c.planH, absN = c.absN, rate = c.rate, hp = c.hp;
   var tot = baseT + extT;
   var nav = h('div', { class: 'row', style: 'gap:8px' }, h('button', { class: 'btn soft small', type: 'button', 'aria-label': 'Forrige måned', onclick: function () { payMonth(addMonth(m, -1)); } }, '‹'), h('b', { style: 'min-width:130px;text-align:center;text-transform:capitalize' }, MONL[+m.slice(5, 7) - 1] + ' ' + m.slice(0, 4)),
     h('button', { class: 'btn soft small', type: 'button', 'aria-label': 'Neste måned', disabled: m >= monthOf(td), onclick: function () { payMonth(addMonth(m, 1)); } }, '›'));
