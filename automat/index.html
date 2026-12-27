@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#1A7A6E">
 <link rel="preload" href="../fonts/barlow-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="../fonts/fonts.css">
-<title>Auto·Mat – Spisbart</title>
+<title>Beregn – Spisbart</title>
 <script>if(/[?&](embed|spis)=1/.test(location.search))document.documentElement.classList.add('spis');</script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;}
@@ -909,7 +909,7 @@ html.spis .dash-list,html.spis .dash-card,html.spis .dash-list-box{background:va
     <div class="logo-area" onclick="goHome()" style="cursor:pointer;" title="Hjem">
       <div class="logo-row">
         <div class="logo-sqs"><div class="sq sq-y"></div><div class="sq sq-p"></div></div>
-        <div class="logo-text">AUTO·MAT</div>
+        <div class="logo-text">BEREGN</div>
       </div>
       <div class="logo-sub-row">
         <div class="sq sq-b"></div>
@@ -935,7 +935,7 @@ html.spis .dash-list,html.spis .dash-card,html.spis .dash-list-box{background:va
   <div class="screen active" id="screen-home">
     <div class="home2">
       <div class="home2-greet">
-        <div class="home2-greet-title" id="home-company">AUTO·MAT</div>
+        <div class="home2-greet-title" id="home-company">BEREGN</div>
         <div class="home2-greet-date" id="home-date"></div>
       </div>
 
@@ -2284,7 +2284,7 @@ function updateBandsGradient() {
 function renderHome() {
   // Kafénavn
   const companyEl = document.getElementById('home-company');
-  if (companyEl) companyEl.textContent = account.company || 'AUTO·MAT';
+  if (companyEl) companyEl.textContent = account.company || 'BEREGN';
 
   // Dagens dato
   const dateEl = document.getElementById('home-date');
@@ -3369,7 +3369,7 @@ function handleJSONImport(event) {
       return;
     }
     if (!data || typeof data !== 'object' || !Array.isArray(data.products)) {
-      toast('Fila ser ikke ut som en AUTO·MAT-backup');
+      toast('Fila ser ikke ut som en Beregn-backup');
       return;
     }
     // Vis bekreftelses-dialog før vi overskriver

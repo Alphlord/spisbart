@@ -311,7 +311,7 @@ async function viewTall(){
   const act=(b.by_status.active||0),tri=(b.by_status.trial||0),sus=(b.by_status.suspended||0),can=(b.by_status.cancelled||0);
   const lastWeek=u.active_weeks[u.active_weeks.length-1]?.n||0;
   const inactiveN=u.inactive14.length;
-  const apps={barnemat:'Bare Barnemat',automat:'Auto·Mat',skjenkeprove:'QuizzMeg Skjenkeprøven',etablerer:'QuizzMeg Etablererprøven',ukjent:'Ukjent'};
+  const apps={barnemat:'Bare Barnemat',automat:'Beregn',skjenkeprove:'QuizzMeg Skjenkeprøven',etablerer:'QuizzMeg Etablererprøven',ukjent:'Ukjent'};
   const appKeys=[...new Set([...Object.keys(b.demo_30d),...Object.keys(b.buy_30d)])];
   const names=Object.fromEntries(ALLERGENS.concat(DIETS));
   const enough=b.total>=3;

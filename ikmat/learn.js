@@ -7,7 +7,7 @@ window.DATA.learn = {
     { id: 'mat', name: 'IK-mat' },
     { id: 'alk', name: 'IK-alkohol' },
     { id: 'hms', name: 'HMS' },
-    { id: 'rut', name: 'Rutiner i FORTGJORT' }
+    { id: 'rut', name: 'Rutiner i Husk' }
   ],
   // Områdetyper: kjokken, bar, kafe, lager, annet
   bolker: [
@@ -29,7 +29,7 @@ window.DATA.learn = {
 
     { id: 'mat-temp', mod: 'mat', v: 1, min: 8, areas: ['kjokken', 'kafe', 'lager'],
       title: 'Temperaturer og trygg mat',
-      intro: 'Bakterier vokser fort i «faresonen». Grensene i denne planen er styringspunktene du kvitterer for i FORTGJORT.',
+      intro: 'Bakterier vokser fort i «faresonen». Grensene i denne planen er styringspunktene du kvitterer for i Husk.',
       sections: [
         { h: 'Grensene i planen', p: ['Kjøl: maks 4 °C. Frys: maks −18 °C.', 'Varmebehandling: kjernetemperatur minst 75 °C.', 'Varmholding: minst 60 °C.', 'Nedkjøling: ned til maks 4 °C innen tiden som er satt for stedet.'] },
         { h: 'Slik måler du', p: ['Mål kjernetemperatur midt i det tykkeste stedet med rent, kalibrert termometer. Tørk av og desinfiser mellom hver måling.', 'Skriv inn målingen i oppgaven. Utenfor grense gir et avvik automatisk.'] },
@@ -61,7 +61,7 @@ window.DATA.learn = {
       title: 'Renhold, mottak og skadedyr',
       intro: 'God hygienepraksis gjør at feil ikke oppstår. Dette er de faste rutinene som holder stedet trygt.',
       sections: [
-        { h: 'Renhold', p: ['Følg renholdsplanen: hva, hvor ofte og hvem. Kvitter i FORTGJORT når det er gjort.', 'Rengjør først, desinfiser etterpå. Desinfeksjon virker ikke på skitne flater. Følg tid og dosering på middelet.', 'Ølanlegg, isbitmaskin, kaffemaskin, skjærebrett og oppvaskmaskin hører også med.'] },
+        { h: 'Renhold', p: ['Følg renholdsplanen: hva, hvor ofte og hvem. Kvitter i Husk når det er gjort.', 'Rengjør først, desinfiser etterpå. Desinfeksjon virker ikke på skitne flater. Følg tid og dosering på middelet.', 'Ølanlegg, isbitmaskin, kaffemaskin, skjærebrett og oppvaskmaskin hører også med.'] },
         { h: 'Mottak av varer', p: ['Kontroller temperatur, dato og emballasje ved levering. Kjølevarer skal ikke stå ute. Avvis eller meld avvik ved feil.', 'Merk og lagre riktig med en gang: kjøl, frys eller tørrlager.'] },
         { h: 'Skadedyr og avfall', p: ['Meld spor av mus, rotter, insekter eller fugler som avvik med en gang. Hold dører lukket og tett.', 'Tøm avfall etter plan og hold avfallsrommet rent.'] }
       ],
@@ -69,7 +69,7 @@ window.DATA.learn = {
         { k: 'Rengjør før desinfiser', q: 'Hva er rekkefølgen på renhold og desinfeksjon?', o: ['Desinfiser først', 'Rengjør først, desinfiser etterpå', 'Bare desinfiser', 'Bare rengjør med vann'], a: 1, w: 'Desinfeksjon virker ikke på skitne flater. Rengjør først.' },
         { k: 'Mottak', q: 'Leveransen kommer med varm kjølevare. Hva gjør du?', o: ['Tar den inn og sier ingenting', 'Måler temperaturen og melder avvik eller avviser varen', 'Setter den i frysen', 'Venter til sjåføren har gått'], a: 1, w: 'Kontroller ved mottak. Feil gir avvik eller avvisning.' },
         { k: 'Skadedyr', q: 'Du ser musebæsj på lageret. Hva gjør du?', o: ['Feier det opp og glemmer det', 'Melder det som avvik til leder med en gang', 'Venter til neste uke', 'Setter ut mat'], a: 1, w: 'Spor av skadedyr meldes med en gang.' },
-        { k: 'Kvittering', q: 'Hvorfor kvitterer du i FORTGJORT når renhold er gjort?', o: ['For å bli ferdig fortere', 'Fordi det dokumenterer at rutinen er fulgt', 'Det er valgfritt og uten betydning', 'Fordi det gir poeng'], a: 1, w: 'Kvitteringen er dokumentasjonen ved tilsyn og for egen oversikt.' }
+        { k: 'Kvittering', q: 'Hvorfor kvitterer du i Husk når renhold er gjort?', o: ['For å bli ferdig fortere', 'Fordi det dokumenterer at rutinen er fulgt', 'Det er valgfritt og uten betydning', 'Fordi det gir poeng'], a: 1, w: 'Kvitteringen er dokumentasjonen ved tilsyn og for egen oversikt.' }
       ] },
 
     /* ---------- IK-ALKOHOL (bygget på Salutt og Ansvarlig vertskap) ---------- */
@@ -124,7 +124,7 @@ window.DATA.learn = {
       sections: [
         { h: 'Skjenketid og siste runde', p: ['Kommunen fastsetter skjenketiden for stedet i bevillingen. Loven setter ytterkanten: ingen skjenking etter kl. 03.00.', 'Gjester får maks 30 minutter etter skjenketidens slutt til å drikke ut. Ingen ny alkohol serveres etter at tiden er over. Rop ut siste bestilling i god tid. Slå opp stedets bevillingsvedtak for eksakt tid.'] },
         { h: 'Reklame og tilbud', p: ['Reklame for alkohol er forbudt, også i sosiale medier. Happy hour og klippekort kan brukes, men ikke annonseres.', 'Alkoholfrie alternativer og vann skal være tilgjengelig, og stå på skjenkekartet. Ingen medbrakt alkohol inn, og ingen alkohol ut av skjenkeområdet.'] },
-        { h: 'Internkontroll (IK-alkohol)', p: ['Alle steder må ha rutiner som sikrer at loven følges, og dokumentere at de virker. Det gjør du ved å kvittere i FORTGJORT, loggføre hendelser samme vakt og melde avvik.', 'Diskriminering av gjester kan føre til at bevillingen inndras. Alle behandles likt.'] }
+        { h: 'Internkontroll (IK-alkohol)', p: ['Alle steder må ha rutiner som sikrer at loven følges, og dokumentere at de virker. Det gjør du ved å kvittere i Husk, loggføre hendelser samme vakt og melde avvik.', 'Diskriminering av gjester kan føre til at bevillingen inndras. Alle behandles likt.'] }
       ],
       quiz: [
         { k: 'Skjenketid', q: 'Hvem bestemmer skjenketiden for stedet?', o: ['Kommunen, i bevillingen. Loven setter ytterkanten', 'Du selv', 'Gjestene', 'Leverandøren'], a: 0, w: 'Skjenketiden står i bevillingen. Aldri skjenk etter kl. 03.00.' },
@@ -211,7 +211,7 @@ window.DATA.learn = {
 
     /* ---------- RUTINER ---------- */
     { id: 'rut-bruk', mod: 'rut', v: 1, min: 6, areas: ['kjokken', 'bar', 'kafe', 'lager', 'annet'],
-      title: 'Slik bruker du FORTGJORT',
+      title: 'Slik bruker du Husk',
       intro: 'Appen er arbeidsverktøyet ditt og dokumentasjonen stedet har overfor tilsyn. Det du kvitterer, blir en logg som ikke kan endres.',
       sections: [
         { h: 'To do', p: ['Under «To do» ser du oppgavene som gjelder. Velg «Jeg dekker i dag» for å se oppgavene i områdene du jobber i. Resten ligger under «Andre rutiner».', 'Trykk på ruten for å kvittere. Måleoppgaver krever en verdi. Er verdien utenfor grensen, lages det et avvik automatisk.'] },

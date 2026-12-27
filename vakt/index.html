@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="no"><head><meta charset="utf-8"><script>if(/[?&]embed=1/.test(location.search))document.documentElement.className+=" embed";else if(!/[?&](demo|standalone)=1/.test(location.search))location.replace("../app/"+location.search+location.hash)</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>VAKTPLAN – vaktlister og turnus</title>
-<meta name="description" content="VAKTPLAN: vaktlister, turnus, timeliste og regelsjekk for kjøkken, bar og kafé. Henger sammen med FORTGJORT og Auto·Mat.">
+<title>VAKT – vaktlister og turnus</title>
+<meta name="description" content="VAKT: vaktlister, turnus, timeliste og regelsjekk for kjøkken, bar og kafé. Henger sammen med Husk og Beregn.">
 <meta name="theme-color" content="#FFFDF8">
 <link rel="icon" href="../ikmat/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../fonts/fonts.css">
@@ -160,11 +160,11 @@ body.dragging{user-select:none;-webkit-user-select:none;cursor:grabbing}
 <header class="top"><div class="wrap">
   <div class="brandbox">
     <span class="logo"><svg viewBox="0 0 120 120" aria-hidden="true"><rect x="0" y="0" width="36" height="36" rx="4" fill="#F2B544"/><rect x="42" y="0" width="36" height="36" rx="4" fill="#C25A2E"/><rect x="84" y="0" width="36" height="36" rx="4" fill="#C25A2E"/><rect x="0" y="42" width="36" height="36" rx="4" fill="#66794D"/><rect x="42" y="42" width="36" height="36" rx="4" fill="#F2B544"/><rect x="84" y="42" width="36" height="36" rx="4" fill="#C25A2E"/><rect x="0" y="84" width="36" height="36" rx="4" fill="#66794D"/><rect x="42" y="84" width="36" height="36" rx="4" fill="#66794D"/><rect x="84" y="84" width="36" height="36" rx="4" fill="#F2B544"/></svg></span>
-    <button class="wordmark" type="button" id="home" aria-label="VAKTPLAN, gå til planen">VAKTPLAN</button>
+    <button class="wordmark" type="button" id="home" aria-label="VAKT, gå til planen">VAKT</button>
   </div>
   <nav class="mods" aria-label="Apper i samme familie">
-    <a href="../ikmat/">FORTGJORT</a><i class="sq" style="background:#66794D" aria-hidden="true"></i>
-    <a href="../automat/">Auto·Mat</a><i class="sq" style="background:#F2B544" aria-hidden="true"></i>
+    <a href="../ikmat/">HUSK</a><i class="sq" style="background:#66794D" aria-hidden="true"></i>
+    <a href="../automat/">BEREGN</a><i class="sq" style="background:#F2B544" aria-hidden="true"></i>
     <a href="#" aria-current="true" onclick="return false">Vakt</a>
   </nav>
 </div></header>
@@ -416,7 +416,7 @@ function weekShifts(ws) { var we = addDays(ws, 6); return S.shifts.filter(functi
 function amData() { try { var raw = localStorage.getItem('automat_automat-data'); if (!raw) return null; var d = JSON.parse(raw); return d.profitData || null; } catch (e) { return null; } }
 function weekRevenue() {
   if (S.settings.week_revenue > 0) return { v: S.settings.week_revenue, src: 'satt her' };
-  var a = amData(); if (a && a.ukeOmsetning > 0) return { v: a.ukeOmsetning, src: 'Auto·Mat' };
+  var a = amData(); if (a && a.ukeOmsetning > 0) return { v: a.ukeOmsetning, src: 'Beregn' };
   return null;
 }
 function weekStats(ws) {
@@ -503,7 +503,7 @@ function statsRow(st, vio) {
     statCard('Åpne vakter', String(st.open), st.open ? 'Mangler folk' : 'Alt er bemannet', st.open ? 'color:var(--amber)' : 'color:var(--green)'),
     statCard('Regelbrudd', String(vio.length), rr ? rr + ' alvorlige' : 'Ingen alvorlige', vio.length ? (rr ? 'color:var(--red)' : 'color:var(--amber)') : 'color:var(--green)')),
     isLeder() ? h('div', { class: 'row small noprint' },
-      amWeek ? h('span', { class: 'muted' }, 'Auto·Mat har lønn ' + kr(amWeek) + ' per uke i budsjettet. Planen er ' + (st.cost > amWeek ? kr(st.cost - amWeek) + ' over.' : kr(amWeek - st.cost) + ' under.')) : h('span', { class: 'muted' }, 'Legg inn lønn og omsetning i Auto·Mat, så sammenlignes de her.'),
+      amWeek ? h('span', { class: 'muted' }, 'Beregn har lønn ' + kr(amWeek) + ' per uke i budsjettet. Planen er ' + (st.cost > amWeek ? kr(st.cost - amWeek) + ' over.' : kr(amWeek - st.cost) + ' under.')) : h('span', { class: 'muted' }, 'Legg inn lønn og omsetning i Beregn, så sammenlignes de her.'),
       h('button', { class: 'btn alt small', type: 'button', onclick: tallDlg }, 'Endre tall')) : null);
 }
 function vakttype(s) { var k = S.codes.filter(function (c) { return c.role === s.role && hhmm(c.start_time) === hhmm(s.start_time) && hhmm(c.end_time) === hhmm(s.end_time); })[0]; return k ? k.name : s.role; }
@@ -610,8 +610,8 @@ async function copyPrev() {
   saveDemo(); render(); toast(made ? made + ' vakter kopiert som utkast' : 'Ingenting å kopiere fra forrige uke');
 }
 function tallDlg() {
-  var hp = h('input', { type: 'number', min: 0, max: 300, step: 5, value: S.settings.holiday_pct == null ? 100 : S.settings.holiday_pct }), rev = h('input', { type: 'number', inputmode: 'decimal', min: 0, value: S.settings.week_revenue || '', placeholder: 'Tom = bruk Auto·Mat' }), tg = h('input', { type: 'number', min: 5, max: 80, step: 0.5, value: S.settings.target_pct }), mk = h('input', { type: 'number', min: 0, max: 60, step: 1, value: S.settings.markup_pct });
-  openDlg([h('h2', null, 'Tall for planen'), h('label', { class: 'f' }, 'Forventet omsetning per uke (kr)', rev), h('div', { class: 'small muted' }, 'Hvis tomt hentes ukeomsetningen fra Auto·Mat når den er lagt inn der.'),
+  var hp = h('input', { type: 'number', min: 0, max: 300, step: 5, value: S.settings.holiday_pct == null ? 100 : S.settings.holiday_pct }), rev = h('input', { type: 'number', inputmode: 'decimal', min: 0, value: S.settings.week_revenue || '', placeholder: 'Tom = bruk Beregn' }), tg = h('input', { type: 'number', min: 5, max: 80, step: 0.5, value: S.settings.target_pct }), mk = h('input', { type: 'number', min: 0, max: 60, step: 1, value: S.settings.markup_pct });
+  openDlg([h('h2', null, 'Tall for planen'), h('label', { class: 'f' }, 'Forventet omsetning per uke (kr)', rev), h('div', { class: 'small muted' }, 'Hvis tomt hentes ukeomsetningen fra Beregn når den er lagt inn der.'),
     h('label', { class: 'f' }, 'Mål for lønn av omsetning (%)', tg), h('label', { class: 'f' }, 'Påslag på timelønn (%)', mk), h('label', { class: 'f' }, 'Tillegg på røde dager (%)', hp), h('div', { class: 'small muted' }, 'Helligdagstillegg på timelønna for vakter på røde dager. 100 % er vanlig i mange overenskomster. Sjekk satsen i din tariff eller avtale.'), h('div', { class: 'small muted' }, 'Påslaget dekker arbeidsgiveravgift, feriepenger og pensjon. Sjekk satsene med regnskapsfører.'),
     h('div', { class: 'row' }, h('button', { class: 'btn alt', type: 'button', onclick: closeDlg }, 'Avbryt'), h('button', { class: 'btn grow', type: 'button', onclick: async function () {
       S.settings.week_revenue = num(rev.value) || 0; S.settings.target_pct = num(tg.value) || 30; S.settings.markup_pct = num(mk.value) == null ? 25 : num(mk.value); S.settings.holiday_pct = num(hp.value) == null ? 100 : num(hp.value);
@@ -1275,7 +1275,7 @@ function codeDlg(c) {
 /* ---------- ansatte ---------- */
 function viewStaff(root) {
   var leder = isLeder();
-  add(root, h('div', { class: 'stack' }, h('div', { class: 'note' }, 'Ansatte og tilgang styres i ', h('a', { href: '../ikmat/' }, 'FORTGJORT'), '. Alle som er lagt inn der dukker opp her. Her setter du timelønn, kontraktstimer og hvilke roller de kan fylle.'),
+  add(root, h('div', { class: 'stack' }, h('div', { class: 'note' }, 'Ansatte og tilgang styres i ', h('a', { href: '../ikmat/' }, 'Husk'), '. Alle som er lagt inn der dukker opp her. Her setter du timelønn, kontraktstimer og hvilke roller de kan fylle.'),
     h('div', { class: 'card' }, h('div', { class: 'list' }, S.staff.map(function (p) {
       return h('div', { class: 'it' }, h('div', null, h('b', null, p.name), h('div', { class: 'small muted' }, roleName(p.role) + (p.roles && p.roles.length ? ' · ' + p.roles.join(', ') : ''))),
         leder ? h('div', { class: 'row' }, h('span', { class: 'small' }, kr(p.hourly_rate || 0) + ' per time · ' + String(p.weekly_hours || 0).replace('.', ',') + ' t per uke'), h('button', { class: 'btn alt small', type: 'button', onclick: function () { staffDlg(p); } }, 'Endre')) : null);
@@ -1320,7 +1320,7 @@ function viewWelcome(root) {
     var r = await sb.auth.signInWithPassword({ email: email.value.trim(), password: pw.value });
     go.disabled = false;
     if (r.error) { say('err', /invalid/i.test(r.error.message) ? 'Feil e-post eller passord.' : r.error.message); return; }
-    if (!(await startLive())) { say('err', 'Du er logget inn, men har ingen virksomhet ennå. Opprett eller bli med i en virksomhet i FORTGJORT først.'); return; }
+    if (!(await startLive())) { say('err', 'Du er logget inn, men har ingen virksomhet ennå. Opprett eller bli med i en virksomhet i Husk først.'); return; }
     render();
   } }, h('label', { class: 'f' }, 'E-post', email), h('label', { class: 'f' }, 'Passord', pw), out, go,
     h('button', { class: 'btn alt small', type: 'button', onclick: async function () {
@@ -1328,9 +1328,9 @@ function viewWelcome(root) {
       var r = await sb.auth.resetPasswordForEmail(email.value.trim(), { redirectTo: location.origin + '/ikmat/' });
       say(r.error ? 'err' : 'ok', r.error ? r.error.message : 'Hvis adressen finnes, har vi sendt en lenke for nytt passord.');
     } }, 'Glemt passord'));
-  add(root, h('div', { class: 'stack', style: 'max-width:520px;margin:20px auto' }, h('h1', null, 'Vaktplan'), h('p', { class: 'muted' }, 'Vaktlister, turnus og timeliste. Du bruker samme innlogging som i FORTGJORT. Logger du inn her, er du også logget inn der.'),
+  add(root, h('div', { class: 'stack', style: 'max-width:520px;margin:20px auto' }, h('h1', null, 'Vakt'), h('p', { class: 'muted' }, 'Vaktlister, turnus og timeliste. Du bruker samme innlogging som i Husk. Logger du inn her, er du også logget inn der.'),
     h('div', { class: 'card stack' }, h('b', null, 'Logg inn'), sb ? form : h('p', { class: 'muted' }, 'Fikk ikke kontakt med innloggingstjenesten.')),
-    h('p', { class: 'small muted' }, 'Ny bruker? Opprett bruker og virksomhet i ', h('a', { href: '../ikmat/' }, 'FORTGJORT'), ', så er du klar her også.')));
+    h('p', { class: 'small muted' }, 'Ny bruker? Opprett bruker og virksomhet i ', h('a', { href: '../ikmat/' }, 'Husk'), ', så er du klar her også.')));
 }
 async function logout() { try { await sb.auth.signOut(); } catch (e) { /* ingenting */ } try { localStorage.setItem('fg-pinsess', '0'); } catch (e) { /* ingenting */ } S.mode = null; S.org = null; S.me = null; render(); }
 $('#asLeder').addEventListener('click', function () { if (S.mode === 'demo') { S.me = staffBy('u1'); saveDemo(); render(); } });
