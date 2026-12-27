@@ -439,7 +439,6 @@ function viewPlan(root) {
         h('button', { class: 'btn small', type: 'button', disabled: !drafts, onclick: publishWeek }, drafts ? 'Publiser (' + drafts + ')' : 'Publisert')) : null),
     swapBanner(), absBanner(),
     statsRow(st, vio),
-    viewToggle(),
     h('div', { class: 'gridw' }, planGrid(days, td, vioBy, leder)),
     leder ? redCard() : null,
     h('div', { class: 'legend' }, ROLES.map(function (r) { return h('span', null, h('i', { style: 'background:var(--' + cls(r) + ')' }), r); }), h('span', null, h('i', { style: 'background:transparent;border:2px dashed var(--muted)' }), 'Utkast, ikke publisert')),
@@ -473,14 +472,14 @@ function shiftKey(s) { return s.role + '|' + hhmm(s.start_time) + '|' + hhmm(s.e
 function viewToggle() {
   var byShift = S.vis === 'vakter';
   var sw = h('button', { type: 'button', class: 'sw', role: 'switch', 'aria-checked': byShift ? 'true' : 'false', 'aria-label': 'Vis vakter nedover i stedet for ansatte', onclick: function () { S.vis = byShift ? 'ansatte' : 'vakter'; lsSet('vakt-vis', S.vis); render(); } });
-  return h('div', { class: 'row noprint', style: 'gap:10px;flex-wrap:nowrap' }, h('span', { class: 'small', style: 'font-weight:' + (byShift ? 500 : 800) }, 'Ansatte nedover'), sw, h('span', { class: 'small', style: 'font-weight:' + (byShift ? 800 : 500) }, 'Vakter nedover'));
+  return h('div', { class: 'row', style: 'gap:8px;flex-wrap:nowrap;align-items:center' }, h('span', null, byShift ? 'Vakt' : 'Ansatt'), sw);
 }
 function planGridShifts(days, td, vioBy, leder) {
   var oh = S.org.opening_hours || {}, all = weekShifts(S.week), types = {}, order = [];
   S.codes.forEach(function (c) { var k = c.role + '|' + hhmm(c.start_time) + '|' + hhmm(c.end_time); if (!types[k]) { types[k] = { key: k, name: c.name, role: c.role, start_time: c.start_time, end_time: c.end_time, break_min: c.break_min }; order.push(k); } });
   all.forEach(function (x) { var k = shiftKey(x); if (!types[k]) { types[k] = { key: k, name: x.role, role: x.role, start_time: x.start_time, end_time: x.end_time, break_min: x.break_min }; order.push(k); } });
   order.sort(function (a, b) { var A = types[a], B = types[b]; return mins(A.start_time) - mins(B.start_time) || (A.role < B.role ? -1 : 1) || 0; });
-  var head = h('tr', null, h('th', { class: 'nm' }, 'Vakt'), days.map(function (d, i) { var o = oh[i + 1]; return h('th', { class: (d === td ? 'today' : '') + (redDay(d) ? ' red' : '') }, h('div', { class: 'd' }, WD[i] + ' ' + parseYmd(d).getDate()), h('div', { class: 'small muted', style: 'font-weight:500' }, o ? 'Åpent ' + o[0].slice(0, 2) + '–' + o[1].slice(0, 2) : 'Stengt'), holName(d) ? h('div', { class: 'hol' }, holName(d)) : null); }), h('th', null, 'Uke'));
+  var head = h('tr', null, h('th', { class: 'nm' }, viewToggle()), days.map(function (d, i) { var o = oh[i + 1]; return h('th', { class: (d === td ? 'today' : '') + (redDay(d) ? ' red' : '') }, h('div', { class: 'd' }, WD[i] + ' ' + parseYmd(d).getDate()), h('div', { class: 'small muted', style: 'font-weight:500' }, o ? 'Åpent ' + o[0].slice(0, 2) + '–' + o[1].slice(0, 2) : 'Stengt'), holName(d) ? h('div', { class: 'hol' }, holName(d)) : null); }), h('th', null, 'Uke'));
   var rows = order.map(function (k) {
     var ty = types[k], mine = all.filter(function (x) { return shiftKey(x) === k && !absOf(x); }), tot = mine.reduce(function (t, x) { return t + span(x).work; }, 0);
     return h('tr', null, h('th', { class: 'nm' }, ty.name, h('small', null, hhmm(ty.start_time).replace(/^0/, '') + '–' + hhmm(ty.end_time).replace(/^0/, '') + ' · ' + ty.role)),
@@ -500,7 +499,7 @@ function planGridShifts(days, td, vioBy, leder) {
 function planGrid(days, td, vioBy, leder) {
   if (S.vis === 'vakter') return planGridShifts(days, td, vioBy, leder);
   var oh = S.org.opening_hours || {};
-  var head = h('tr', null, h('th', { class: 'nm' }, 'Ansatt'), days.map(function (d, i) {
+  var head = h('tr', null, h('th', { class: 'nm' }, viewToggle()), days.map(function (d, i) {
     var o = oh[i + 1]; return h('th', { class: (d === td ? 'today' : '') + (redDay(d) ? ' red' : '') }, h('div', { class: 'd' }, WD[i] + ' ' + parseYmd(d).getDate()), h('div', { class: 'small muted', style: 'font-weight:500' }, o ? 'Åpent ' + o[0].slice(0, 2) + '–' + o[1].slice(0, 2) : 'Stengt'), holName(d) ? h('div', { class: 'hol' }, holName(d)) : null);
   }), h('th', null, 'Uke'));
   var rows = [];
