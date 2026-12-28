@@ -347,7 +347,20 @@ function onbCard() {
     h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', onclick: function () { onbDlg(open[0].k); } }, 'Fortsett oppsettet'), h('button', { class: 'btn alt small', type: 'button', onclick: function () { onbSet('skjul', true); render(); } }, 'Skjul'))));
 }
 function onbAuto() { if (S.mode !== 'live' || !isEier() || !S.org) return; var f = onbFlags(); if (f.auto || f.skjul || !onbOpen().length) return; onbSet('auto', true); onbDlg(); }
+function vaktGoto(to) { go('vakt'); [300, 1500, 3500].forEach(function (ms) { setTimeout(function () { try { frameFor('vakt').contentWindow.postMessage({ spisbart: 'goto', to: to }, location.origin); } catch (e) { /* ok */ } }, ms); }); }
+function viewInnst(root) {
+  var eier = isEier(), mods = MODS.map(function (m) { return m.name + (modOn(m.k) ? '' : ' (av)'); }).join(', ');
+  function card(title, text, btns) { return h('div', { class: 'card stack' }, h('h3', null, title), h('div', { class: 'small muted' }, text), btns.length ? h('div', { class: 'row' }, btns) : null); }
+  function b(label, fn, dis) { return h('button', { class: 'btn soft small', type: 'button', disabled: !!dis, onclick: fn }, label); }
+  add(root, h('div', { class: 'stack' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('div', null, h('h1', null, 'Innstillinger'), h('div', { class: 'muted' }, eier ? 'Alt eieren bestemmer, samlet på ett sted.' : 'Du kan administrere roller. Resten kan bare eieren endre.')), h('button', { class: 'btn alt small', type: 'button', onclick: function () { S.styrView = null; render(); } }, 'Tilbake til Drift')),
+    card('Virksomhet', (S.org ? S.org.name + '. ' : '') + 'Moduler: ' + mods + '.', [b('Moduler', modulesDlg, !eier), modOn('automat') ? b('Avdelinger', function () { go('automat'); avdDlg(); }, !eier) : null].filter(Boolean)),
+    card('Roller og tilgang', 'Eier, leder, skiftleder og ansatt. Her setter du hvem som har hvilken rolle og ser hva. Nye ansatte og parkoder legges inn under Ansatte.', [b('Roller', rolesDlg), modOn('vakt') ? b('Ansatte', function () { vaktGoto('staff'); }) : null].filter(Boolean)),
+    modOn('vakt') ? card('Vaktlister', 'Turnus og vaktkoder, tall for planen (lønnsmål, påslag, røde dager) og kalenderabonnement.', [b('Åpne vaktinnstillinger', function () { vaktGoto('innst'); }), b('Turnus', function () { vaktGoto('turnus'); })]) : null,
+    modOn('vakt') ? card('Stempling og timer', 'Nettverk, QR-kode, toleranse for stempling og månedsgodkjenning av timer.', [b('Åpne stempling', function () { vaktGoto('innst'); })]) : null,
+    modOn('vakt') ? card('Lønn og tillegg', 'Tillegg for kveld, natt og helg, overtid, feriedager og timebank. Timelønn og kontrakt settes per ansatt.', [b('Åpne tillegg', function () { vaktGoto('innst'); })]) : null));
+}
 function viewStyr(root) {
+  if (S.styrView === 'innst') { viewInnst(root); return; }
   var t = ymd(new Date()), days = []; for (var i = 0; i < 14; i++) days.push(addDays(t, i - 13));
   var sel = S.day || t, r = S.data[sel], m = dayMetrics(r), leder = isLeder();
   var omDay = sel === t ? addDays(t, -1) : sel, mo = dayMetrics(S.data[omDay]) || {};
@@ -411,7 +424,7 @@ function viewStyr(root) {
     h('div', { class: 'list' }, dayNotes.length ? dayNotes.map(function (x) { return noteRow(x, false); }) : h('p', { class: 'muted' }, 'Ingen notater denne dagen.')),
     upcoming.length ? h('div', { class: 'stack', style: 'gap:4px;border-top:1px solid var(--line);padding-top:12px' }, h('b', null, 'Kommende notater'), h('div', { class: 'list' }, upcoming.map(function (x) { return noteRow(x, true); }))) : null);
   add(root, h('div', { class: 'stack' },
-    h('div', { class: 'row', style: 'justify-content:space-between' }, h('div', null, h('h1', null, 'Drift'), h('div', { class: 'muted' }, S.org.name + ' · ' + fmtDate(sel)))),
+    h('div', { class: 'row', style: 'justify-content:space-between' }, h('div', null, h('h1', null, 'Drift'), h('div', { class: 'muted' }, S.org.name + ' · ' + fmtDate(sel))), isLeder() ? h('button', { class: 'btn soft small', type: 'button', onclick: function () { S.styrView = 'innst'; render(); } }, 'Innstillinger') : null),
     onbCard(),
     S.dataError ? h('div', { class: 'err' }, 'Fant ikke driftstall ennå. ' + S.dataError) : null,
     S.mode === 'live' && !Object.keys(S.data).length && !S.dataError ? h('div', { class: 'note' }, 'Ingen driftstall er lagret ennå. Når modulene dine begynner å skrive daglige tall, dukker de opp her. Notater virker allerede.') : null,
@@ -737,8 +750,6 @@ function render() {
   var items = (seesDrift() ? [{ k: 'styr', name: 'Drift', color: 'var(--c-styr)' }] : []).concat(MODS.filter(function (m) { return visible(m.k); }));
   if (!seesDrift() && S.tab === 'styr') { var fm = MODS.filter(function (m) { return visible(m.k); })[0]; if (fm) S.tab = fm.k; }
   items.forEach(function (it) { nav.appendChild(h('button', { type: 'button', 'aria-current': S.tab === it.k ? 'page' : null, style: S.tab === it.k ? 'border-bottom-color:' + it.color : '', onclick: function () { go(it.k); } }, h('i', { class: 'sq', style: 'background:' + it.color }), it.name)); });
-  if (isLeder()) right.appendChild(h('button', { class: 'btn soft small', type: 'button', onclick: rolesDlg }, 'Roller'));
-  if (isEier()) right.appendChild(h('button', { class: 'btn soft small', type: 'button', onclick: modulesDlg }, 'Moduler'));
   right.appendChild(h('span', { class: 'small muted', style: 'align-self:center' }, S.me ? roleName(S.me.role) : ''));
   if (S.mode === 'live') right.appendChild(h('button', { class: 'btn alt small', type: 'button', onclick: logout }, 'Logg ut'));
   if (S.tab === 'styr' || !visible(S.tab)) { S.tab = 'styr'; $('#app').hidden = false; if (seesDrift()) viewStyr(root); else add(root, h('p', { class: 'muted', style: 'margin:24px' }, 'Ingen moduler er slått på for deg ennå. Be lederen slå på Husk.')); }

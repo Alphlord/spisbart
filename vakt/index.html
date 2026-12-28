@@ -1232,7 +1232,7 @@ function viewTime(root) {
         act = bs.length ? h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' }, bs) : h('span', { class: 'muted' }, '–'); }
       return h('tr', { class: r.red ? 'avv' : '' }, leder ? h('td', null, r.p.name) : null, h('td', null, WD[isoDow(r.s.date) - 1] + ' ' + shortDate(r.s.date)), h('td', null, hhmm(r.s.start_time) + '–' + hhmm(r.s.end_time)), h('td', null, stemp), h('td', null, r.act == null ? '–' : hrs(r.act)), h('td', null, avv), h('td', null, act));
     })))) : h('div', { class: 'note' }, 'Ingen vakter å vise ' + (mode === 'maaned' ? 'denne måneden' : 'denne uka') + ' ennå.');
-  add(root, h('div', { class: 'stack' }, leder ? netCard() : null, leder ? tilleggCard() : null, leder ? kalSetCard() : null, top, mcard,
+  add(root, h('div', { class: 'stack' }, leder ? h('div', { class: 'note noprint' }, 'Regler for stempling, tillegg og kalender ligger under ', h('a', { href: '#', onclick: function (e) { e.preventDefault(); S.tab = 'innst'; render(); } }, 'Innstillinger'), '.') : null, top, mcard,
     h('div', { class: 'stats' }, statCard('Planlagt', hrs(totP), 'til og med i dag'), statCard('Stemplet', hrs(totA), 'utenom pause'), statCard('Avvik å ordne', String(nRed), nRed ? 'vises i rødt under' : 'Ingen', nRed ? 'color:var(--red)' : 'color:var(--green)')), tbl, leder ? loggCard() : null));
 }
 function dl(name, lines) { var a = h('a', { href: URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' })), download: name }); document.body.appendChild(a); a.click(); a.remove(); }
@@ -1521,6 +1521,14 @@ function codeDlg(c) {
 }
 
 /* ---------- ansatte ---------- */
+function viewInnst(root) {
+  var eier = isEier(), rev = S.settings.week_revenue;
+  add(root, h('div', { class: 'stack' }, h('div', null, h('h2', { style: 'margin:0' }, 'Innstillinger'), h('div', { class: 'small muted' }, eier ? 'Regler for stempling, lønn, kalender og plan. Per ansatt endrer du under Ansatte.' : 'Du kan se reglene. Bare eieren kan endre dem.')),
+    netCard(), tilleggCard(), kalSetCard(),
+    h('div', { class: 'card stack' }, h('h3', null, 'Tall for planen'), h('div', { class: 'small muted' }, 'Mål for lønn av omsetning ' + (S.settings.target_pct == null ? 30 : S.settings.target_pct) + ' %, påslag ' + (S.settings.markup_pct == null ? 25 : S.settings.markup_pct) + ' %, røde dager ' + (S.settings.holiday_pct == null ? 100 : S.settings.holiday_pct) + ' %.' + (rev ? ' Forventet omsetning ' + kr(rev) + ' per uke.' : '')), h('div', { class: 'row' }, h('button', { class: 'btn soft small', type: 'button', disabled: !eier, onclick: tallDlg }, 'Endre tall'))),
+    h('div', { class: 'card stack' }, h('h3', null, 'Turnus og vaktkoder'), h('div', { class: 'small muted' }, 'Faste vaktmønstre og vaktkodene som brukes i planen.'), h('div', { class: 'row' }, h('button', { class: 'btn soft small', type: 'button', onclick: function () { S.tab = 'turnus'; render(); } }, 'Åpne turnus'))),
+    h('div', { class: 'card stack' }, h('h3', null, 'Per ansatt'), h('div', { class: 'small muted' }, 'Timelønn, kontrakt, ferie, overtid og timebank settes på hver ansatt.'), h('div', { class: 'row' }, h('button', { class: 'btn soft small', type: 'button', onclick: function () { S.tab = 'staff'; render(); } }, 'Åpne ansatte')))));
+}
 function viewStaff(root) {
   var leder = isLeder();
   add(root, h('div', { class: 'stack' }, h('div', { class: 'note' }, 'Ansatte og tilgang styres i ', h('a', { href: '../ikmat/' }, 'Husk'), '. Alle som er lagt inn der dukker opp her. Her setter du timelønn, kontraktstimer og hvilke roller de kan fylle.'),
@@ -1564,18 +1572,20 @@ var TABS = [
   ['abs', 'Fravær', '<path d="M12 21s-7-4.500-7-10a4 4 0 0 1 7-2.600A4 4 0 0 1 19 11c0 5.500-7 10-7 10z"/>'],
   ['time', 'Timer', '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'],
   ['turnus', 'Turnus', '<path d="M4 12a8 8 0 0 1 14-5l2 2M20 12a8 8 0 0 1-14 5l-2-2"/><path d="M20 4v5h-5M4 20v-5h5"/>'],
+  ['innst', 'Innstillinger', '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.900 4.900l2.100 2.100M17 17l2.100 2.100M4.900 19.100L7 17M17 7l2.100-2.100"/>'],
   ['staff', 'Ansatte', '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.2-5.5 6.5-5.5s5.700 1.900 6.500 5.500M16 5a3.500 3.500 0 0 1 0 6.500M18 15c2 .6 3.200 2.300 3.500 5"/>']
 ];
 function render() {
   var tabs = clear($('#tabrow'));
   TABS.forEach(function (t) {
+    if (t[0] === 'innst' && !isLeder()) return;
     var b = h('button', { type: 'button', 'aria-current': S.tab === t[0] ? 'page' : null, onclick: function () { S.tab = t[0]; render(); } }, t[1]); b.insertAdjacentHTML('afterbegin', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + t[2] + '</svg>'); tabs.appendChild(b);
   });
   var root = clear($('#app'));
   if (!S.mode) { viewWelcome(root); $('#tabs').hidden = true; return; }
   $('#tabs').hidden = false;
   add(root, h('div', { class: 'row', style: 'justify-content:space-between;margin-bottom:12px' }, h('div', { class: 'small muted' }, S.org.name + ' · ' + roleName(S.me.role) + ' · ' + S.me.name), S.mode === 'live' ? h('button', { class: 'btn alt small noprint', type: 'button', onclick: logout }, 'Logg ut') : null));
-  if (S.tab === 'plan') viewPlan(root); else if (S.tab === 'mine') viewMine(root); else if (S.tab === 'abs') viewAbs(root); else if (S.tab === 'time') viewTime(root); else if (S.tab === 'turnus') viewTurnus(root); else viewStaff(root);
+  if (S.tab === 'plan') viewPlan(root); else if (S.tab === 'mine') viewMine(root); else if (S.tab === 'abs') viewAbs(root); else if (S.tab === 'time') viewTime(root); else if (S.tab === 'turnus') viewTurnus(root); else if (S.tab === 'innst' && isLeder()) viewInnst(root); else viewStaff(root);
   var bar = $('#demoBar'); if (S.mode === 'demo') { $('#asLeder').setAttribute('aria-pressed', isLeder() ? 'true' : 'false'); $('#asAnsatt').setAttribute('aria-pressed', !isLeder() && !isSkift() ? 'true' : 'false'); $('#asSkift').setAttribute('aria-pressed', isSkift() ? 'true' : 'false'); }
 }
 function viewWelcome(root) {
@@ -1613,7 +1623,7 @@ window.addEventListener('message', async function (ev) {
   if (r.error || !r.data) { toast('QR-koden ble ikke godkjent. Be eieren om en ny, og sjekk at QR-stempling er slått på.'); return; }
   await freshNet(); S.tab = 'plan'; render(); toast('QR-koden er godkjent. Du kan stemple inn i 10 minutter.');
 });
-window.addEventListener('message', async function (ev) { var d = ev.data; if (ev.origin !== location.origin || !d || d.spisbart !== 'goto' || !S.mode || !S.me) return; if (['plan', 'mine', 'abs', 'turnus', 'staff'].indexOf(d.to) >= 0) { S.tab = d.to; render(); return; } if (d.to === 'time') { S.tab = 'time'; if (d.maaned) { S.tmode = 'maaned'; S.tm = d.maaned; await ensureMonth(d.maaned); } render(); } });
+window.addEventListener('message', async function (ev) { var d = ev.data; if (ev.origin !== location.origin || !d || d.spisbart !== 'goto' || !S.mode || !S.me) return; if (['plan', 'mine', 'abs', 'turnus', 'staff', 'innst'].indexOf(d.to) >= 0) { S.tab = d.to; render(); return; } if (d.to === 'time') { S.tab = 'time'; if (d.maaned) { S.tmode = 'maaned'; S.tm = d.maaned; await ensureMonth(d.maaned); } render(); } });
 if (sb) sb.auth.onAuthStateChange(function (ev) { if (ev === 'SIGNED_OUT' && S.mode === 'live') { S.mode = null; render(); } });
 (async function init() {
   var q = new URLSearchParams(location.search);
