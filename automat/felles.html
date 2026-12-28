@@ -382,6 +382,17 @@ function kalSend(msg){return new Promise(function(res){if(window.parent===window
 async function gmKal(g){
   if(g.dato&&g.navn){var r=await kalSend({op:g.kal?'endre':'ny',date:g.dato,time:g.tid||null,slutt:g.slutt||null,text:gmTekst(g),title:gmTekst(g),id:g.kal&&g.kal.id});if(r&&r.id){g.kal={id:r.id,task_id:r.task_id};await saveGm()}}
   else if(g.kal){await kalSend({op:'slett',id:g.kal.id});g.kal=null;await saveGm()}
+  /* egne punkter i Husk: bestilling noen dager før, og MEP på eventdagen, når eventet har produkter */
+  var ok=!!(g.dato&&g.navn&&(g.linjer||[]).length),bd=Math.max(0,Math.min(60,Math.round(+g.bestillDager)||0)),idag=new Date().toISOString().slice(0,10),bdato=ok&&bd?dAdd(g.dato,-bd):null;
+  if(bdato&&bdato<idag)bdato=g.dato<idag?null:idag;
+  await gmKalX(g,'kalB',bdato?{date:bdato,text:'Bestill til event «'+g.navn+'» '+evDato(g.dato)+(+g.gjester>0?' ('+g.gjester+' gjester)':'')+'. Se bestillingslisten i Beregn.'}:null);
+  await gmKalX(g,'kalM',ok?{date:g.dato,text:'MEP til event «'+g.navn+'»'+(g.tid?', start kl. '+g.tid:'')+'. Se MEP-listen i Beregn.'}:null);
+}
+function dAdd(d,n){var x=new Date(d+'T12:00:00');x.setDate(x.getDate()+n);return x.getFullYear()+'-'+('0'+(x.getMonth()+1)).slice(-2)+'-'+('0'+x.getDate()).slice(-2)}
+async function gmKalX(g,key,want){
+  var cur=g[key];
+  if(want){var r=await kalSend({op:cur?'endre':'ny',date:want.date,time:null,slutt:null,text:want.text,title:want.text,id:cur&&cur.id});if(r&&r.id){g[key]={id:r.id,task_id:r.task_id};await saveGm()}}
+  else if(cur){await kalSend({op:'slett',id:cur.id});g[key]=null;await saveGm()}
 }
 async function gmSave(g){if(!(await saveGm()))return false;await gmKal(g);return true}
 function gmPool(){
@@ -438,7 +449,7 @@ function vGruppe(root){
   var mine=gmMine().map(gmNorm),g=mine.filter(function(x){return x.id===S.gmSel})[0];
   if(g){gmEditor(root,g);return}
   add(root,h('div',{class:'note'},'Event er planleggeren for selskap og arrangement: velg produkter, få kalkylen, MEP-liste og bestilling til kjøkkenet, dreiebok og faktura til kunden. Har eventet en dato, legges det i kalenderen.'));
-  add(root,h('div',null,h('button',{class:'btn',type:'button',onclick:async function(){var g={id:'gm-'+rid(),_i:S.avd,navn:'',dato:'',tid:'',gjester:20,status:'Tilbud',kunde:{},notat:'',linjer:[],drebok:[],mep:{}};S.rest.gm.push(g);S.gmSel=g.id;S.evTab='detaljer';await saveGm();render()}},'Nytt event')));
+  add(root,h('div',null,h('button',{class:'btn',type:'button',onclick:async function(){var g={id:'gm-'+rid(),_i:S.avd,navn:'',dato:'',tid:'',gjester:20,bestillDager:3,status:'Tilbud',kunde:{},notat:'',linjer:[],drebok:[],mep:{}};S.rest.gm.push(g);S.gmSel=g.id;S.evTab='detaljer';await saveGm();render()}},'Nytt event')));
   var srt=mine.slice().sort(function(a,b){return (a.dato||'9')<(b.dato||'9')?-1:1});
   add(root,srt.length?h('div',{class:'stack',style:'gap:8px'},srt.map(function(x){var c=gmCalc(x);return h('button',{type:'button',class:'gm-row',onclick:function(){S.gmSel=x.id;S.evTab='produkter';render()}},
     h('span',{class:'grow'},h('b',null,x.navn||'Uten navn'),h('div',{class:'small muted'},evDato(x.dato)+(x.tid?' kl. '+x.tid:'')+' · '+(+x.gjester||0)+' gjester'+(x.kunde&&x.kunde.navn?' · '+x.kunde.navn:''))),
@@ -459,13 +470,13 @@ function gmEditor(root,g){
   var TABS=[['detaljer','Detaljer'],['produkter','Produkter'],['mep','Kjøkken: MEP og bestilling'],['dreiebok','Dreiebok'],['faktura','Faktura']];
   add(root,h('div',{class:'seg intern'},TABS.map(function(t){return h('button',{type:'button',class:'btn '+(tab===t[0]?'':'alt'),onclick:function(){S.evTab=t[0];render()}},t[1])})));
   if(tab==='detaljer')evDetaljer(root,g,c);else if(tab==='produkter')evProdukter(root,g,c,its);else if(tab==='mep')evMep(root,g,c);else if(tab==='dreiebok')evDrebok(root,g,c);else evFaktura(root,g,c);
-  add(root,h('div',{class:'row intern',style:'margin-top:14px'},h('button',{class:'btn',type:'button',style:'flex:1 1 0;background:#1F8A4C;border-color:#1F8A4C;color:#fff',onclick:async function(){if(await gmSave(g)){toast('Lagret');evRefresh(g)}}},'Lagre'),h('button',{class:'btn danger',type:'button',style:'flex:1 1 0',onclick:async function(){if(g.kal)await kalSend({op:'slett',id:g.kal.id});S.rest.gm=S.rest.gm.filter(function(x){return x!==g});S.gmSel=null;await saveGm();render()}},'Slett event')))}
+  add(root,h('div',{class:'row intern',style:'margin-top:14px'},h('button',{class:'btn',type:'button',style:'flex:1 1 0;background:#1F8A4C;border-color:#1F8A4C;color:#fff',onclick:async function(){if(await gmSave(g)){toast('Lagret');evRefresh(g)}}},'Lagre'),h('button',{class:'btn danger',type:'button',style:'flex:1 1 0',onclick:async function(){if(g.kal)await kalSend({op:'slett',id:g.kal.id});if(g.kalB)await kalSend({op:'slett',id:g.kalB.id});if(g.kalM)await kalSend({op:'slett',id:g.kalM.id});S.rest.gm=S.rest.gm.filter(function(x){return x!==g});S.gmSel=null;await saveGm();render()}},'Slett event')))}
 function evDetaljer(root,g,c){
   var k=g.kunde;
   add(root,h('div',{class:'card stack intern'},h('b',null,'Arrangementet'),
     h('div',{class:'row'},h('div',{class:'grow'},evFld('Navn',evIn(g,g,'navn',{ph:'f.eks. Julebord for Bergs Bygg',aria:'Navn'}))),h('div',null,evFld('Dato',evIn(g,g,'dato',{type:'date'}))),h('div',null,evFld('Starter',evIn(g,g,'tid',{type:'time'}))),h('div',null,evFld('Slutter',evIn(g,g,'slutt',{type:'time'})))),
-    h('div',{class:'row'},h('div',null,evFld('Antall gjester',evIn(g,g,'gjester',{type:'number',num:true}))),h('div',{class:'grow'},evFld('Sted / lokale',evIn(g,g,'sted',{ph:'f.eks. Salen, 1. etasje'})))),
-    h('div',{class:'small muted'},g.kal?'I kalenderen: '+gmTekst(g)+'.':g.dato?'Legges i kalenderen når du lagrer.':'Velg en dato for å legge eventet i kalenderen.')));
+    h('div',{class:'row'},h('div',null,evFld('Antall gjester',evIn(g,g,'gjester',{type:'number',num:true}))),h('div',{class:'grow'},evFld('Sted / lokale',evIn(g,g,'sted',{ph:'f.eks. Salen, 1. etasje'}))),h('div',null,evFld('Bestill senest (dager før)',evIn(g,g,'bestillDager',{type:'number',num:true,ph:'3'})))),
+    h('div',{class:'small muted'},g.kal?'I kalenderen: '+gmTekst(g)+'.'+((g.kalB||g.kalM)?' Bestilling og MEP ligger som egne punkter i Husk.':' Når eventet har produkter, kommer bestilling og MEP som egne punkter i Husk.'):g.dato?'Legges i kalenderen når du lagrer.':'Velg en dato for å legge eventet i kalenderen.')));
   add(root,h('div',{class:'card stack intern'},h('b',null,'Kunde'),
     h('div',{class:'row'},h('div',{class:'grow'},evFld('Navn / firma',evIn(g,k,'navn'))),h('div',{class:'grow'},evFld('Kontaktperson',evIn(g,k,'kontakt')))),
     h('div',{class:'row'},h('div',{class:'grow'},evFld('E-post',evIn(g,k,'epost',{type:'email'}))),h('div',null,evFld('Telefon',evIn(g,k,'tlf',{type:'tel'})))),
