@@ -146,6 +146,7 @@ table.t tr.avv td{background:var(--red-bg)}.tnote{font-size:13px;color:var(--mut
 .tgrid{min-width:760px}.tgrid td{padding:3px}
 .tcell{min-height:54px;border-radius:8px;display:flex;flex-direction:column;justify-content:center;border:2px solid transparent}
 .tcell.over{border-color:var(--blue);background:var(--accent)}
+.grid td.pover{outline:3px dashed var(--fg);outline-offset:-3px;background:var(--accent)}.chip.pdrag{cursor:grab}.chip.plift{opacity:.35}
 .tchip{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}.tchip.lifted{opacity:.35}
 .tadd{opacity:.55;width:100%}
 .ghost{position:fixed!important;z-index:300;pointer-events:none;opacity:.92;box-shadow:0 8px 20px rgba(0,0,0,.3);transform:rotate(-2deg)}
@@ -477,6 +478,7 @@ function viewPlan(root) {
     leder || isSkift() ? null : freeShiftsCard(),
     (leder || isSkift()) ? statsRow(st, vio) : mineStats(),
     h('div', { class: 'gridw' }, planGrid(days, td, vioBy, leder)),
+    leder ? h('div', { class: 'small muted noprint' }, 'Dra en vakt til en annen celle for å flytte den. Hold Alt når du slipper for å kopiere. På mobil: hold fingeren på vakten et øyeblikk, så dra.') : null,
     leder ? redCard() : null,
     h('div', { class: 'legend' }, ROLES.map(function (r) { return h('span', null, h('i', { style: 'background:var(--' + cls(r) + ')' }), r); }), h('span', null, h('i', { style: 'background:transparent;border:2px dashed var(--muted)' }), 'Utkast, ikke publisert')),
     (leder || isSkift()) ? violationList(vio) : violationList(vio.filter(function (x) { return x.uid === S.me.id; }))));
@@ -542,6 +544,53 @@ function viewToggle() {
   var sw = h('button', { type: 'button', class: 'sw', role: 'switch', 'aria-checked': byShift ? 'true' : 'false', 'aria-label': 'Vis vakter nedover i stedet for ansatte', onclick: function () { S.vis = byShift ? 'ansatte' : 'vakter'; lsSet('vakt-vis', S.vis); render(); } });
   return h('div', { style: 'display:flex;flex-direction:column;align-items:flex-start;gap:6px' }, h('span', null, byShift ? 'Vakt' : 'Ansatt'), sw);
 }
+/* ---------- dra og slipp i vaktplanen (leder) ---------- */
+var PT = {}; /* vaktkoder per rad i «vakter nedover» */
+(function () { document.addEventListener('click', function (ev) { if (window.__pdSup && Date.now() - window.__pdSup < 400) { ev.stopPropagation(); ev.preventDefault(); } }, true); })();
+function dragIf(on, s, el) { if (on) planDrag(el, s); return el; }
+function planDrag(el, s) {
+  el.classList.add('pdrag');
+  var ghost = null, over = null, moved = false, sx = 0, sy = 0, timer = null, touch = false, active = false;
+  function cellAt(x, y) { if (ghost) ghost.style.display = 'none'; var t = document.elementFromPoint(x, y); if (ghost) ghost.style.display = ''; return t && t.closest ? t.closest('td[data-date]') : null; }
+  function begin(x, y) {
+    moved = true; ghost = el.cloneNode(true); ghost.classList.add('ghost'); ghost.style.width = el.offsetWidth + 'px'; document.body.appendChild(ghost); document.body.classList.add('dragging'); el.classList.add('plift'); place(x, y);
+  }
+  function place(x, y) { ghost.style.left = (x - 20) + 'px'; ghost.style.top = (y - 16) + 'px'; var c = cellAt(x, y); if (over && over !== c) over.classList.remove('pover'); over = c; if (c) c.classList.add('pover'); }
+  function finish(x, y, copy, cancel) {
+    if (ghost) ghost.remove(); ghost = null; document.body.classList.remove('dragging'); el.classList.remove('plift');
+    var c = moved && !cancel ? cellAt(x, y) : null; if (over) over.classList.remove('pover'); over = null;
+    if (moved) window.__pdSup = Date.now();
+    if (c) planDrop(s, c.dataset, copy);
+  }
+  function mm(e) { if (!moved) { if (Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy) < 6) return; begin(e.clientX, e.clientY); } e.preventDefault(); place(e.clientX, e.clientY); }
+  function mu(e) { window.removeEventListener('pointermove', mm); window.removeEventListener('pointerup', mu); window.removeEventListener('pointercancel', mu); finish(e.clientX, e.clientY, e.altKey || e.ctrlKey, e.type === 'pointercancel'); moved = false; }
+  el.addEventListener('pointerdown', function (e) { if (e.pointerType === 'touch' || (e.button != null && e.button > 0)) return; sx = e.clientX; sy = e.clientY; moved = false; window.addEventListener('pointermove', mm, { passive: false }); window.addEventListener('pointerup', mu); window.addEventListener('pointercancel', mu); });
+  /* berøring: hold inne en kort stund, så flyttes vakten i stedet for å rulle */
+  el.addEventListener('touchstart', function (e) {
+    var t = e.touches[0]; sx = t.clientX; sy = t.clientY; moved = false; active = false; clearTimeout(timer);
+    timer = setTimeout(function () { active = true; if (navigator.vibrate) try { navigator.vibrate(15); } catch (x) {} begin(sx, sy); }, 320);
+  }, { passive: true });
+  el.addEventListener('touchmove', function (e) { var t = e.touches[0]; if (!active) { if (Math.abs(t.clientX - sx) + Math.abs(t.clientY - sy) > 8) clearTimeout(timer); return; } e.preventDefault(); place(t.clientX, t.clientY); }, { passive: false });
+  function te(e) { clearTimeout(timer); if (active) { var t = e.changedTouches[0]; active = false; finish(t.clientX, t.clientY, false, e.type === 'touchcancel'); moved = false; } }
+  el.addEventListener('touchend', te); el.addEventListener('touchcancel', te);
+  el.addEventListener('contextmenu', function (e) { if (active || moved) e.preventDefault(); });
+}
+async function planDrop(s, to, copy) {
+  var vis = S.vis === 'vakter', ty = vis ? PT[to.type] : null, nuid = vis ? s.user_id : (to.uid || null), nd = to.date;
+  var nst = ty ? ty.start_time : s.start_time, nen = ty ? ty.end_time : s.end_time, nbr = ty ? ty.break_min : s.break_min, nrole = ty ? ty.role : s.role;
+  if (nd === s.date && nuid === (s.user_id || null) && nst === s.start_time && nen === s.end_time && nrole === s.role) return;
+  if (nuid) { var probe = Object.assign({}, s, { date: nd, start_time: nst, end_time: nen, id: s.id }), c = taCheck(nuid, probe); if (c.blk.length) { toast(nameOf(nuid) + ': ' + c.blk.join('. ').toLowerCase() + '. Vakten ble ikke flyttet.'); return; } }
+  var msg = '';
+  if (copy) {
+    var n = { id: uuid(), date: nd, user_id: nuid, start_time: nst, end_time: nen, break_min: nbr, role: nrole, note: s.note || '', status: 'utkast' };
+    if (!(await dbSave('vakt_shifts', withOrg(shiftRow(n))))) return; S.shifts.push(n); msg = 'Kopiert som utkast';
+  } else {
+    var prev = { date: s.date, user_id: s.user_id, start_time: s.start_time, end_time: s.end_time, break_min: s.break_min, role: s.role };
+    s.date = nd; s.user_id = nuid; s.start_time = nst; s.end_time = nen; s.break_min = nbr; s.role = nrole;
+    if (!(await dbSave('vakt_shifts', withOrg(shiftRow(s))))) { Object.assign(s, prev); render(); return; } msg = nuid ? 'Flyttet til ' + nameOf(nuid) + ' ' + fmtDate(nd) : 'Flyttet til åpen vakt ' + fmtDate(nd);
+  }
+  saveDemo(); render(); toast(msg + (s.status === 'publisert' && !copy ? '. Vakten er publisert, så den ansatte ser endringen.' : ''));
+}
 function planGridShifts(days, td, vioBy, leder) {
   var oh = S.org.opening_hours || {}, all = weekShifts(S.week), types = {}, order = [];
   S.codes.forEach(function (c) { var k = c.role + '|' + hhmm(c.start_time) + '|' + hhmm(c.end_time); if (!types[k]) { types[k] = { key: k, name: c.name, role: c.role, start_time: c.start_time, end_time: c.end_time, break_min: c.break_min }; order.push(k); } });
@@ -553,11 +602,12 @@ function planGridShifts(days, td, vioBy, leder) {
     return h('tr', null, h('th', { class: 'nm' }, ty.name, h('small', null, hhmm(ty.start_time).replace(/^0/, '') + '–' + hhmm(ty.end_time).replace(/^0/, '') + ' · ' + ty.role)),
       days.map(function (d) {
         var items = all.filter(function (x) { return x.date === d && shiftKey(x) === k; });
-        return h('td', null, h('div', { class: 'cell' }, items.map(function (x) {
+        PT[k] = ty;
+        return h('td', { 'data-date': d, 'data-type': k }, h('div', { class: 'cell' }, items.map(function (x) {
           var ab = absOf(x), vs = vioBy[x.id] || [], red = vs.some(function (v) { return v.level === 'r'; }), nm = x.user_id ? nameOf(x.user_id) : 'Åpen vakt';
           if (ab) return h('button', { type: 'button', class: 'chip abs', 'aria-label': nm + ' ' + fmtDate(d) + ': ' + AKIND[ab.kind], onclick: function () { if (leder) shiftDlg(x.user_id, d, x); else infoDlg(x, []); } }, nm, h('small', null, ASHORT[ab.kind]));
-          return h('button', { type: 'button', class: 'chip ' + cls(x.role) + (x.status === 'publisert' ? '' : ' utkast') + (x.user_id ? '' : ' openx'), 'aria-label': nm + ' ' + fmtDate(d) + ' ' + ty.name + (vs.length ? '. ' + vs.length + ' advarsel' : ''), onclick: function () { if (leder) shiftDlg(x.user_id, d, x); else infoDlg(x, vs); } },
-            nm, h('small', null, x.user_id ? ty.name : 'Mangler folk'), vs.length ? h('span', { class: 'wm' + (red ? '' : ' a') }, '!') : null);
+          return dragIf(leder, x, h('button', { type: 'button', class: 'chip ' + cls(x.role) + (x.status === 'publisert' ? '' : ' utkast') + (x.user_id ? '' : ' openx'), 'aria-label': nm + ' ' + fmtDate(d) + ' ' + ty.name + (vs.length ? '. ' + vs.length + ' advarsel' : ''), onclick: function () { if (leder) shiftDlg(x.user_id, d, x); else infoDlg(x, vs); } },
+            nm, h('small', null, x.user_id ? ty.name : 'Mangler folk'), vs.length ? h('span', { class: 'wm' + (red ? '' : ' a') }, '!') : null));
         }), leder ? h('button', { type: 'button', class: 'addc', 'aria-label': 'Legg til ' + ty.name + ' ' + fmtDate(d), onclick: function () { shiftDlg(null, d, null, { start_time: ty.start_time, end_time: ty.end_time, break_min: ty.break_min, role: ty.role }); } }, '+') : null));
       }), h('td', { style: 'font-weight:700;white-space:nowrap' }, hrs(tot), h('div', { class: 'small muted', style: 'font-weight:500' }, mine.length + ' vakter')));
   });
@@ -573,12 +623,12 @@ function planGrid(days, td, vioBy, leder) {
   var rows = [];
   function cell(uid, d) {
     var items = weekShifts(S.week).filter(function (s) { return s.date === d && (s.user_id || null) === uid; }), ab0 = uid ? absOn(uid, d) : null;
-    return h('td', null, h('div', { class: 'cell' }, ab0 && !items.length ? h('span', { class: 'chip abs', title: AKIND[ab0.kind] }, ASHORT[ab0.kind]) : null, items.map(function (s) {
+    return h('td', { 'data-date': d, 'data-uid': uid || '' }, h('div', { class: 'cell' }, ab0 && !items.length ? h('span', { class: 'chip abs', title: AKIND[ab0.kind] }, ASHORT[ab0.kind]) : null, items.map(function (s) {
       var ab = absOf(s);
       if (ab) return h('button', { type: 'button', class: 'chip abs', 'aria-label': nameOf(s.user_id) + ' ' + fmtDate(d) + ': ' + AKIND[ab.kind], onclick: function () { if (leder) shiftDlg(s.user_id, d, s); else infoDlg(s, []); } }, ASHORT[ab.kind], h('small', null, hhmm(s.start_time).replace(/^0/, '') + '–' + hhmm(s.end_time).replace(/^0/, '')));
       var vs = vioBy[s.id] || [], red = vs.some(function (x) { return x.level === 'r'; });
-      return h('button', { type: 'button', class: 'chip ' + cls(s.role) + (s.status === 'publisert' ? '' : ' utkast'), 'aria-label': (s.user_id ? nameOf(s.user_id) : 'Åpen vakt') + ' ' + fmtDate(d) + ' ' + hhmm(s.start_time) + ' til ' + hhmm(s.end_time) + ', ' + s.role + (vs.length ? '. ' + vs.length + ' advarsel' : ''), onclick: function () { if (leder) shiftDlg(uid, d, s); else infoDlg(s, vs); } },
-        vakttype(s), h('small', null, hhmm(s.start_time).replace(/^0/, '') + '–' + hhmm(s.end_time).replace(/^0/, '')), vs.length ? h('span', { class: 'wm' + (red ? '' : ' a') }, '!') : null);
+      return dragIf(leder, s, h('button', { type: 'button', class: 'chip ' + cls(s.role) + (s.status === 'publisert' ? '' : ' utkast'), 'aria-label': (s.user_id ? nameOf(s.user_id) : 'Åpen vakt') + ' ' + fmtDate(d) + ' ' + hhmm(s.start_time) + ' til ' + hhmm(s.end_time) + ', ' + s.role + (vs.length ? '. ' + vs.length + ' advarsel' : ''), onclick: function () { if (leder) shiftDlg(uid, d, s); else infoDlg(s, vs); } },
+        vakttype(s), h('small', null, hhmm(s.start_time).replace(/^0/, '') + '–' + hhmm(s.end_time).replace(/^0/, '')), vs.length ? h('span', { class: 'wm' + (red ? '' : ' a') }, '!') : null));
     }), leder ? h('button', { type: 'button', class: 'addc', 'aria-label': 'Legg til vakt for ' + (uid ? nameOf(uid) : 'åpen vakt') + ' ' + fmtDate(d), onclick: function () { shiftDlg(uid, d, null); } }, '+') : null));
   }
   rows.push(h('tr', { class: 'open' }, h('th', { class: 'nm' }, 'Åpne vakter', h('small', null, 'Ikke satt opp')), days.map(function (d) { return cell(null, d); }), h('td', null, '')));
