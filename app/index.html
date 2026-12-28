@@ -401,7 +401,7 @@ function viewStyr(root) {
   function noteRow(x, showDate) {
     var mine = leder || (S.me && x.author === S.me.id) || S.mode === 'demo';
     return h('div', { class: 'it' }, h('div', null, showDate ? h('div', { class: 'small', style: 'font-weight:700' }, fmtDate(x.date)) : null, h('div', null, x.text), h('div', { class: 'small muted' }, (x.author_name || 'Ukjent') + (x.task_id || x.cal ? ' · I kalenderen' : ''))),
-      mine ? h('div', { class: 'row', style: 'gap:6px;flex-wrap:nowrap' }, h('button', { class: 'btn alt small', type: 'button', 'aria-label': 'Endre dato på notatet', onclick: function () { noteDateDlg(x); } }, 'Dato'), h('button', { class: 'btn alt small', type: 'button', 'aria-label': 'Slett notat', onclick: function () { delNote(x); } }, 'Slett')) : null);
+      mine ? h('div', { class: 'row', style: 'gap:6px;flex-wrap:nowrap' }, h('button', { class: 'btn alt small', type: 'button', 'aria-label': 'Endre dato på notatet', onclick: function () { noteDateDlg(x); } }, 'Oppdater'), h('button', { class: 'btn alt small', type: 'button', 'aria-label': 'Slett notat', onclick: function () { delNote(x); } }, 'Slett')) : null);
   }
   var notesCard = h('div', { class: 'card stack' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('h3', null, 'Notater ' + fmtDate(sel))),
     h('div', { class: 'stack', style: 'gap:8px;padding-bottom:12px;border-bottom:1px solid var(--line)' }, h('b', null, 'Nytt notat'), ta,
