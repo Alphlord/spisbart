@@ -889,6 +889,19 @@ function kalCard() {
   if (!kalOn()) return null;
   return h('div', { class: 'card stack' }, h('h3', null, 'Kalender'), h('div', { class: 'small muted' }, 'Få vaktene dine i mobilens kalender, og la den oppdatere seg når planen endres.'), h('button', { class: 'btn soft small', type: 'button', onclick: function () { kalDlg(false); } }, 'Legg til i mobilkalender'));
 }
+function epostPaa() {
+  if (S.mode === 'demo') return S.epostDemo !== false;
+  if (S.epost === undefined) { if (!S.epostLoading) { S.epostLoading = true; sb.from('vakt_varsel_innst').select('epost').eq('org_id', S.org.id).eq('user_id', S.me.id).maybeSingle().then(function (r) { S.epost = r.data ? r.data.epost !== false : true; S.epostLoading = false; render(); }, function () { S.epost = true; S.epostLoading = false; }); } return true; }
+  return S.epost;
+}
+function mailCard() {
+  var on = epostPaa();
+  return h('div', { class: 'card stack' }, h('h3', null, 'E-postvarsler'), h('div', { class: 'row', style: 'gap:12px;flex-wrap:nowrap;align-items:center' },
+    h('button', { type: 'button', class: 'sw', role: 'switch', 'aria-checked': on ? 'true' : 'false', 'aria-label': 'E-postvarsler', onclick: async function () {
+      var nv = !on; if (S.mode === 'demo') { S.epostDemo = nv; render(); return; }
+      var r = await sb.from('vakt_varsel_innst').upsert({ org_id: S.org.id, user_id: S.me.id, epost: nv }, { onConflict: 'org_id,user_id' }); if (r.error) { toast('Kunne ikke lagre: ' + r.error.message); return; } S.epost = nv; render();
+    } }), h('div', { class: 'grow small muted' }, on ? 'Du får e-post når du får ny eller endret vakt, og når fravær eller forespørsler er avgjort.' + (isLeder() ? ' Som leder får du også beskjed om nye søknader og forespørsler.' : '') : 'Av. Du får ingen e-post fra Vakt.')));
+}
 function kalSetCard() {
   var on = kalOn(), sw = h('button', { type: 'button', class: 'sw', role: 'switch', 'aria-checked': on ? 'true' : 'false', 'aria-label': 'Kalenderabonnement for ansatte', onclick: async function () {
     var nv = !on; if (S.mode === 'demo') { S.kalDemo = nv; render(); return; }
@@ -971,7 +984,7 @@ function viewMine(root) {
     return h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', { style: 'min-width:80px;text-transform:capitalize' }, n), h('div', { class: 'seg grow', style: 'max-width:340px' }, btn('ok', 'Kan'), btn('helst_ikke', 'Helst ikke'), btn('kan_ikke', 'Kan ikke')));
   }));
   var myAbs = S.absence.filter(function (a) { return a.user_id === me.id && a.date_to >= td; }).sort(function (a, b) { return a.date_from < b.date_from ? -1 : 1; }), absBox = h('div', { class: 'card stack' }, h('h3', null, 'Fravær'), myAbs.length ? h('div', { class: 'list' }, myAbs.map(function (a) { return absLine(a); })) : h('p', { class: 'muted' }, 'Ingen planlagt fravær.'), h('button', { class: 'btn soft small', type: 'button', onclick: absDlg }, 'Søk fravær'));
-  add(root, h('div', { class: 'stack' }, h('h2', null, 'Hei ' + (me.name || '').split(' ')[0]), h('div', { class: 'cols' }, h('div', { class: 'stack' }, clock, list, freeBox), h('div', { class: 'stack' }, kalCard(), av, absBox)), payCard()));
+  add(root, h('div', { class: 'stack' }, h('h2', null, 'Hei ' + (me.name || '').split(' ')[0]), h('div', { class: 'cols' }, h('div', { class: 'stack' }, clock, list, freeBox), h('div', { class: 'stack' }, kalCard(), mailCard(), av, absBox)), payCard()));
 }
 /* ---------- timer og lønn for den ansatte ---------- */
 function monthOf(s) { return s.slice(0, 7); }
