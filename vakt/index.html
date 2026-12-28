@@ -981,8 +981,8 @@ async function payMonth(m) {
   await ensureMonth(m);
   render();
 }
-function payCalc(m) {
-  var me = S.me, td = today(), from = m + '-01', to = monthEnd(m), rate = (staffBy(me.id) || {}).hourly_rate || 0, hp = S.settings.holiday_pct == null ? 100 : S.settings.holiday_pct;
+function payCalc(m, uid) {
+  var me = (uid && staffBy(uid)) || S.me, td = today(), from = m + '-01', to = monthEnd(m), rate = (staffBy(me.id) || {}).hourly_rate || 0, hp = S.settings.holiday_pct == null ? 100 : S.settings.holiday_pct;
   var rows = [], hrsT = 0, baseT = 0, extT = 0, planH = 0, absN = 0;
   S.shifts.filter(function (x) { return x.user_id === me.id && x.status === 'publisert' && x.date >= from && x.date <= to; }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }).forEach(function (sh) {
     var ab = absOf(sh); if (ab) { absN++; return; }
@@ -1159,7 +1159,7 @@ function viewTime(root) {
     h('button', { class: 'btn soft small', type: 'button', 'aria-label': 'Neste måned', disabled: m >= monthOf(td), onclick: async function () { S.tm = addMonth(m, 1); await ensureMonth(S.tm); render(); } }, '›')) : weekBar();
   var who = leder ? h('select', { 'aria-label': 'Ansatt', onchange: function () { S.tfor = this.value; render(); } }, h('option', { value: '' }, 'Alle ansatte'), S.staff.map(function (p) { return h('option', { value: p.id, selected: S.tfor === p.id }, p.name); })) : null;
   var top = h('div', { class: 'row', style: 'justify-content:space-between;gap:10px' }, h('div', { class: 'row', style: 'gap:10px' }, seg, nav, who),
-    leder ? h('div', { class: 'row noprint' }, h('button', { class: 'btn small', type: 'button', disabled: !pend.length, onclick: async function () { for (var i = 0; i < pend.length; i++) { if (!(await saveE(pend[i].e, { approved: true }))) return; } render(); toast('Godkjent'); } }, pend.length ? 'Godkjenn ordinære (' + pend.length + ')' : 'Ingen å godkjenne'), h('button', { class: 'btn alt small', type: 'button', onclick: function () { exportCsv(rows, mode === 'maaned' ? m : 'uke-' + isoWeek(S.week)); } }, 'Last ned CSV')) : null);
+    leder ? h('div', { class: 'row noprint' }, h('button', { class: 'btn small', type: 'button', disabled: !pend.length, onclick: async function () { for (var i = 0; i < pend.length; i++) { if (!(await saveE(pend[i].e, { approved: true }))) return; } render(); toast('Godkjent'); } }, pend.length ? 'Godkjenn ordinære (' + pend.length + ')' : 'Ingen å godkjenne'), h('button', { class: 'btn alt small', type: 'button', onclick: function () { exportCsv(rows, mode === 'maaned' ? m : 'uke-' + isoWeek(S.week)); } }, 'Last ned CSV'), mode === 'maaned' ? h('button', { class: 'btn alt small', type: 'button', onclick: function () { lonnEksport(m); } }, 'Lønnsgrunnlag (CSV)') : null) : null);
   /* månedsgodkjenning */
   var mcard = null;
   if (mode === 'maaned') {
@@ -1186,6 +1186,21 @@ function viewTime(root) {
     })))) : h('div', { class: 'note' }, 'Ingen vakter å vise ' + (mode === 'maaned' ? 'denne måneden' : 'denne uka') + ' ennå.');
   add(root, h('div', { class: 'stack' }, leder ? netCard() : null, leder ? tilleggCard() : null, leder ? kalSetCard() : null, top, mcard,
     h('div', { class: 'stats' }, statCard('Planlagt', hrs(totP), 'til og med i dag'), statCard('Stemplet', hrs(totA), 'utenom pause'), statCard('Avvik å ordne', String(nRed), nRed ? 'vises i rødt under' : 'Ingen', nRed ? 'color:var(--red)' : 'color:var(--green)')), tbl, leder ? loggCard() : null));
+}
+function dl(name, lines) { var a = h('a', { href: URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' })), download: name }); document.body.appendChild(a); a.click(); a.remove(); }
+function lonnEksport(m) {
+  var ok = S.mnd.some(function (x) { return x.maaned === m; });
+  if (!ok && !window.confirm('Måneden er ikke godkjent ennå. Tallene kan endre seg. Laste ned likevel?')) return;
+  var nm = function (v) { return (Math.round(v * 100) / 100 + '').replace('.', ','); }, sum = ['Ansatt;Måned;Vakter;Timer;Timelønn;Grunnlønn;Tillegg;Brutto;Timer ikke godkjent;Planlagt, ikke stemplet'], det = ['Ansatt;Dato;Vakt;Timer;Timelønn;Grunnlønn;Tillegg;Sum;Tilleggsdetaljer;Kilde'];
+  S.staff.slice().sort(function (a, b) { return a.name < b.name ? -1 : 1; }).forEach(function (p) {
+    var c = payCalc(m, p.id); if (!c.rows.length) return;
+    var ugod = c.rows.filter(function (r) { return !r.ok; }).reduce(function (t, r) { return t + r.h; }, 0), plan = c.rows.filter(function (r) { return /plan/.test(r.src); }).length;
+    sum.push([p.name, m, c.rows.length, nm(c.hrsT), nm(c.rate), nm(c.baseT), nm(c.extT), nm(c.baseT + c.extT), nm(ugod), plan].map(csvCell).join(';'));
+    c.rows.forEach(function (r) { det.push([p.name, r.sh.date, hhmm(r.sh.start_time) + '-' + hhmm(r.sh.end_time), nm(r.h), nm(c.rate), nm(r.base), nm(r.ext), nm(r.base + r.ext), (r.hn ? r.hn + '; ' : '') + (r.deler || []).map(function (d) { return d.navn + ' ' + nm(d.h) + ' t x ' + nm(d.kr) + ' kr'; }).join('; '), r.src].map(csvCell).join(';')); });
+  });
+  if (sum.length === 1) { toast('Ingen timer å eksportere for denne måneden'); return; }
+  dl('lonnsgrunnlag-' + m + '.csv', sum); setTimeout(function () { dl('lonnsgrunnlag-detaljer-' + m + '.csv', det); }, 400);
+  toast('Lastet ned sammendrag og detaljer');
 }
 function exportCsv(rows, label) {
   var out = ['Ansatt;Dato;Planlagt start;Planlagt slutt;Stemplet inn;Stemplet ut;Timer (utenom pause);Godkjent;Avvik;Melding inn;Melding ut;Rettet av leder'];
