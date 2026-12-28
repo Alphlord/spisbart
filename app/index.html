@@ -278,7 +278,8 @@ async function startLive() {
   var pick = lsGet('ikmat-org', null), m = mm.data.filter(function (x) { return x.org_id === pick; })[0] || mm.data[0];
   S.mode = 'live'; S.org = m.organizations; S.me = { id: uid, role: m.role, name: m.display_name || '' }; S.mods = storedMods(m.organizations.modules); S.day = ymd(new Date());
   var av = await sb.from('am_store').select('value').eq('org_id', S.org.id).eq('key', 'felles/avdelinger').maybeSingle(); S.avd = storedAvd(av && av.data ? av.data.value : null);
-  await loadData(); setTimeout(qrKick, 600); return true;
+  try { var mc = await sb.from('members').select('user_id', { count: 'exact', head: true }).eq('org_id', S.org.id); S.memN = mc && mc.count ? mc.count : 1; } catch (e) { S.memN = 1; }
+  await loadData(); setTimeout(qrKick, 600); setTimeout(onbAuto, 900); return true;
 }
 function qrKick() { var k = lsGet('fg-qr', null); if (!k || S.mode !== 'live' || !modOn('vakt')) return; lsSet('fg-qr', null); go('vakt'); var f = frameFor('vakt'); [300, 1500, 3500].forEach(function (ms) { setTimeout(function () { try { f.contentWindow.postMessage({ spisbart: 'qr', kode: k }, location.origin); } catch (e) {} }, ms); }); }
 async function loadData() {
@@ -316,6 +317,36 @@ function actify(el, fn, label) { el.classList.add('act'); el.setAttribute('role'
 function tile(color, k, v, s, fn) { var el = h('div', { class: 'tile', style: '--tc:' + color }, h('div', { class: 'k' }, k), h('div', { class: 'v' }, v), s ? h('div', { class: 's' }, s) : null); return fn ? actify(el, fn, k + ': ' + v + '. Åpne') : el; }
 function goHusk(to) { go('husk'); var f = frameFor('husk'); if (!to) return; [300, 1500, 3500].forEach(function (ms) { setTimeout(function () { try { f.contentWindow.postMessage({ spisbart: 'goto', to: to }, location.origin); } catch (e) {} }, ms); }); }
 function ghost(text, mod) { return h('div', { class: 'tile ghost' }, h('div', { class: 'k' }, 'Slått av'), h('div', { class: 's', style: 'margin:4px 0 8px;font-size:15px;color:var(--fg)' }, text), isEier() ? h('button', { class: 'btn small soft', type: 'button', onclick: modulesDlg }, 'Slå på ' + mod) : null); }
+/* ---------- kom i gang ---------- */
+function onbFlags() { return (S.org && lsGet('fg-onb-' + S.org.id, null)) || {}; }
+function onbSet(k, v) { if (!S.org) return; var f = onbFlags(); f[k] = v; lsSet('fg-onb-' + S.org.id, f); }
+function onbSteps() {
+  var f = onbFlags(), haveDay = Object.keys(S.data || {}).some(function (d) { return S.data[d] && S.data[d].rutiner_planlagt > 0; });
+  return [
+    { k: 'mods', title: 'Velg moduler', done: !!f.mods, text: 'Slå på det dere skal bruke: Husk for rutiner og egenkontroll, Vakt for vaktplan og timer, Beregn for kalkyle og bestilling. Du kan endre dette når som helst.', btn: ['Velg moduler', function () { onbSet('mods', true); modulesDlg(); }] },
+    { k: 'avd', title: 'Avdelinger', done: !!f.avd, skip: !modOn('automat'), text: 'Legg inn avdelingene i virksomheten, for eksempel kjøkken, bar og kafé. Hver avdeling får egne varer, oppskrifter og tall.' + (modOn('automat') ? '' : ' Avdelinger brukes i Beregn. Slå på Beregn først hvis dere trenger dem.'), btn: modOn('automat') ? ['Legg til avdeling', function () { onbSet('avd', true); go('automat'); avdDlg(); }] : null, ok: modOn('automat') ? ['Dette stemmer', function () { onbSet('avd', true); onbDlg('ansatte'); }] : null },
+    { k: 'ansatte', title: 'Første ansatte', done: (S.memN || 1) > 1 || !!f.ansatte, skip: !modOn('vakt'), text: 'Legg til de ansatte og gi dem en parkode, så logger de inn med mobilen. Du setter timelønn, rolle og kontrakt per person.' + (modOn('vakt') ? '' : ' Dette gjøres i Vakt. Slå på Vakt først.'), btn: modOn('vakt') ? ['Legg til ansatte', function () { onbSet('ansatte', true); closeDlg(); go('vakt'); [300, 1500, 3500].forEach(function (ms) { setTimeout(function () { try { frameFor('vakt').contentWindow.postMessage({ spisbart: 'goto', to: 'staff' }, location.origin); } catch (e) { /* ok */ } }, ms); }); }] : null },
+    { k: 'dag', title: 'Første dag i drift', done: haveDay || !!f.dag, skip: !modOn('husk'), text: 'Sett opp rutiner og temperaturpunkter i Husk. Når dagen er avsluttet, dukker tallene opp her på Drift.' + (modOn('husk') ? '' : ' Slå på Husk først.'), btn: modOn('husk') ? ['Åpne Husk', function () { onbSet('dag', true); closeDlg(); goHusk('today'); }] : null }
+  ];
+}
+function onbOpen() { var st = onbSteps(); return st.filter(function (x) { return !x.done && !x.skip; }); }
+function onbDlg(startK) {
+  var st = onbSteps(), i = Math.max(0, st.findIndex(function (x) { return x.k === (startK || (onbOpen()[0] || st[0]).k); }));
+  var x = st[i], last = i === st.length - 1;
+  var bar = h('div', { class: 'row', style: 'gap:6px', role: 'list', 'aria-label': 'Fremdrift' }, st.map(function (y, j) { return h('span', { role: 'listitem', 'aria-label': y.title + (y.done ? ', ferdig' : ''), style: 'flex:1;height:6px;border-radius:3px;background:' + (y.done ? 'var(--green,#4F9A3C)' : j === i ? 'var(--ink,#1a1a1a)' : 'var(--line)') }); }));
+  openDlg([h('h2', null, 'Kom i gang'), h('div', { class: 'small muted' }, 'Steg ' + (i + 1) + ' av ' + st.length), bar,
+    h('h3', null, x.title), h('p', null, x.text), x.done ? h('div', { class: 'note' }, '✓ Ferdig') : x.skip ? h('div', { class: 'note' }, 'Ikke aktuelt akkurat nå.') : null,
+    h('div', { class: 'row' }, x.btn ? h('button', { class: 'btn', type: 'button', onclick: x.btn[1] }, x.btn[0]) : null, x.ok && !x.done ? h('button', { class: 'btn soft', type: 'button', onclick: x.ok[1] }, x.ok[0]) : null),
+    h('div', { class: 'row', style: 'justify-content:space-between' }, h('button', { class: 'btn alt', type: 'button', disabled: i === 0, onclick: function () { onbDlg(st[i - 1].k); } }, 'Tilbake'), h('button', { class: 'btn ' + (last ? '' : 'soft'), type: 'button', onclick: function () { if (last) { closeDlg(); render(); toast(onbOpen().length ? 'Du finner resten på Drift under «Kom i gang»' : 'Alt er satt opp'); } else onbDlg(st[i + 1].k); } }, last ? 'Ferdig' : 'Neste'))]);
+}
+function onbCard() {
+  if (!isEier() || S.mode !== 'live' && !S.onbDemo || onbFlags().skjul) return null;
+  var st = onbSteps().filter(function (x) { return !x.skip; }), open = st.filter(function (x) { return !x.done; });
+  if (!open.length) return null;
+  return h('div', { class: 'card stack', style: 'border-color:var(--c-styr,var(--line))' }, h('div', { class: 'row', style: 'justify-content:space-between;gap:10px' }, h('div', null, h('b', null, 'Kom i gang'), h('div', { class: 'small muted' }, (st.length - open.length) + ' av ' + st.length + ' steg ferdig. Neste: ' + open[0].title.toLowerCase() + '.')),
+    h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', onclick: function () { onbDlg(open[0].k); } }, 'Fortsett oppsettet'), h('button', { class: 'btn alt small', type: 'button', onclick: function () { onbSet('skjul', true); render(); } }, 'Skjul'))));
+}
+function onbAuto() { if (S.mode !== 'live' || !isEier() || !S.org) return; var f = onbFlags(); if (f.auto || f.skjul || !onbOpen().length) return; onbSet('auto', true); onbDlg(); }
 function viewStyr(root) {
   var t = ymd(new Date()), days = []; for (var i = 0; i < 14; i++) days.push(addDays(t, i - 13));
   var sel = S.day || t, r = S.data[sel], m = dayMetrics(r), leder = isLeder();
@@ -381,6 +412,7 @@ function viewStyr(root) {
     upcoming.length ? h('div', { class: 'stack', style: 'gap:4px;border-top:1px solid var(--line);padding-top:12px' }, h('b', null, 'Kommende notater'), h('div', { class: 'list' }, upcoming.map(function (x) { return noteRow(x, true); }))) : null);
   add(root, h('div', { class: 'stack' },
     h('div', { class: 'row', style: 'justify-content:space-between' }, h('div', null, h('h1', null, 'Drift'), h('div', { class: 'muted' }, S.org.name + ' · ' + fmtDate(sel)))),
+    onbCard(),
     S.dataError ? h('div', { class: 'err' }, 'Fant ikke driftstall ennå. ' + S.dataError) : null,
     S.mode === 'live' && !Object.keys(S.data).length && !S.dataError ? h('div', { class: 'note' }, 'Ingen driftstall er lagret ennå. Når modulene dine begynner å skrive daglige tall, dukker de opp her. Notater virker allerede.') : null,
     lamps.length ? h('div', { class: 'lamps', role: 'list', 'aria-label': 'Varsellamper' }, lamps.map(function (l) { var lp = h('span', { class: 'lamp ' + l[1] }, h('i', null), l[0] + ': ' + l[2]); if (l[3]) actify(lp, l[3], l[0] + ': ' + l[2] + '. Åpne'); return h('span', { role: 'listitem' }, lp); })) : null,

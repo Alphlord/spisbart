@@ -1613,7 +1613,7 @@ window.addEventListener('message', async function (ev) {
   if (r.error || !r.data) { toast('QR-koden ble ikke godkjent. Be eieren om en ny, og sjekk at QR-stempling er slått på.'); return; }
   await freshNet(); S.tab = 'plan'; render(); toast('QR-koden er godkjent. Du kan stemple inn i 10 minutter.');
 });
-window.addEventListener('message', async function (ev) { var d = ev.data; if (ev.origin !== location.origin || !d || d.spisbart !== 'goto' || !S.mode || !S.me) return; if (d.to === 'time') { S.tab = 'time'; if (d.maaned) { S.tmode = 'maaned'; S.tm = d.maaned; await ensureMonth(d.maaned); } render(); } });
+window.addEventListener('message', async function (ev) { var d = ev.data; if (ev.origin !== location.origin || !d || d.spisbart !== 'goto' || !S.mode || !S.me) return; if (['plan', 'mine', 'abs', 'turnus', 'staff'].indexOf(d.to) >= 0) { S.tab = d.to; render(); return; } if (d.to === 'time') { S.tab = 'time'; if (d.maaned) { S.tmode = 'maaned'; S.tm = d.maaned; await ensureMonth(d.maaned); } render(); } });
 if (sb) sb.auth.onAuthStateChange(function (ev) { if (ev === 'SIGNED_OUT' && S.mode === 'live') { S.mode = null; render(); } });
 (async function init() {
   var q = new URLSearchParams(location.search);
