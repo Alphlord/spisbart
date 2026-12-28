@@ -173,6 +173,7 @@ body.dragging{user-select:none;-webkit-user-select:none;cursor:grabbing}
 <main class="wrap" id="app"></main>
 <dialog id="dlg"><div class="in" id="dlgBody"></div></dialog>
 <div class="toast" id="toast" hidden role="status"></div>
+<script src="qrcode.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 (function () {
@@ -833,10 +834,10 @@ function absBanner() {
 /* ---------- stempling: nettverk og fokus ---------- */
 function isEier() { return !!S.me && (S.me.role === 'eier' || (S.mode === 'demo' && isLeder())); }
 function netState() {
-  if (S.mode === 'demo') { var d = S.netDemo || {}; return { kun: !!d.kun, ok: !d.kun || !d.out, loaded: true }; }
-  if (S.net) return { kun: !!S.net.kun_nett, ok: S.net.ok !== false, loaded: true };
+  if (S.mode === 'demo') { var d = S.netDemo || {}; return { kun: !!d.kun, qr: !!d.qr, krav: !!(d.kun || d.qr), ok: !(d.kun || d.qr) || (!!d.kun && !d.out) || (!!d.qr && !!d.pass), loaded: true }; }
+  if (S.net) return { kun: !!S.net.kun_nett, qr: !!S.net.kun_qr, krav: !!(S.net.kun_nett || S.net.kun_qr), ok: S.net.ok !== false, loaded: true };
   if (!S.netLoading) { S.netLoading = true; sb.rpc('stempel_status', { o: S.org.id }).then(function (r) { S.netLoading = false; S.net = r && r.data ? r.data : { kun_nett: false, ok: true }; render(); }, function () { S.netLoading = false; S.net = { kun_nett: false, ok: true }; render(); }); }
-  return { kun: false, ok: true, loaded: false };
+  return { kun: false, qr: false, krav: false, ok: true, loaded: false };
 }
 async function freshNet() { if (S.mode === 'demo') return netState(); try { var r = await sb.rpc('stempel_status', { o: S.org.id }); if (r && r.data) S.net = r.data; } catch (e) { /* serveren sjekker uansett */ } return netState(); }
 function clockErr(e) { var m = (e && e.message) || ''; return /row-level security|policy|42501/i.test(m + (e && e.code)) ? 'Du må være på arbeidsplassens nettverk for å stemple. Koble til wifi på jobb og prøv igjen.' : 'Kunne ikke lagre: ' + m; }
@@ -847,11 +848,11 @@ function clockCard() {
   var me = S.me, td = today(), open = myOpenEntry(), ns = netState();
   var todays = S.shifts.filter(function (x) { return x.user_id === me.id && x.date === td && x.status === 'publisert' && !absOf(x); }).sort(function (a, b) { return a.start_time < b.start_time ? -1 : 1; });
   var sh = (open && S.shifts.filter(function (x) { return x.id === open.shift_id; })[0]) || todays.filter(function (x) { return !S.time.some(function (t) { return t.shift_id === x.id && t.clock_out; }); })[0] || null;
-    var canIn = !open && sh && !(ns.kun && !ns.ok);
+    var canIn = !open && sh && !(ns.krav && !ns.ok);
   var head = open ? h('div', null, h('div', { class: 'small', style: 'font-weight:700;opacity:.85' }, 'Du er stemplet inn'), h('div', { class: 'clkBig' }, hm(open.clock_in)), h('div', { class: 'clkT', 'data-since': open.clock_in, style: 'font-weight:700' }, sinceTxt(open.clock_in)), sh ? h('div', { class: 'small' }, 'Vakt ' + hhmm(sh.start_time) + '–' + hhmm(sh.end_time) + ' · ' + vakttype(sh)) : null)
     : sh ? h('div', null, h('div', { class: 'small', style: 'font-weight:700;opacity:.85' }, 'Vakt i dag'), h('div', { class: 'clkBig' }, hhmm(sh.start_time) + '–' + hhmm(sh.end_time)), h('div', { style: 'font-weight:700' }, vakttype(sh)))
     : h('div', null, h('div', { class: 'small', style: 'font-weight:700;opacity:.85' }, 'Stempling'), h('div', { class: 'clkBig' }, 'Ingen vakt i dag'), h('div', { class: 'small' }, 'Du kan stemple inn når du har en publisert vakt.'));
-  var net = ns.kun && !open ? (ns.ok ? h('div', { class: 'clkNet ok' }, '✓ Du er på arbeidsplassens nettverk') : h('div', { class: 'clkNet no' }, 'Du er ikke på arbeidsplassens nettverk. Koble til wifi på jobb for å stemple inn.')) : null;
+  var net = ns.krav && !open ? (ns.ok ? h('div', { class: 'clkNet ok' }, ns.kun && !ns.qr ? '✓ Du er på arbeidsplassens nettverk' : '✓ Du kan stemple inn') : h('div', { class: 'clkNet no' }, ns.kun && ns.qr ? 'Koble til wifi på jobb, eller skann QR-koden som henger på arbeidsplassen med mobilkameraet.' : ns.qr ? 'Skann QR-koden som henger på arbeidsplassen med mobilkameraet for å stemple inn.' : 'Du er ikke på arbeidsplassens nettverk. Koble til wifi på jobb for å stemple inn.')) : null;
   var btn = h('button', { class: 'btn clkBtn', type: 'button', disabled: open ? false : !canIn, onclick: async function () {
     var n = open ? { kun: false } : await freshNet(); if (n.kun && !n.ok) { toast('Du må være på arbeidsplassens nettverk for å stemple.'); render(); return; }
     if (open) { var nowO = new Date().toISOString(), note = null, dO = sh ? devMin(sh, nowO, true) : 0;
@@ -892,6 +893,24 @@ function kalSetCard() {
     var r = await sb.from('vakt_kal_innst').upsert({ org_id: S.org.id, paa: nv, updated_at: new Date().toISOString() }, { onConflict: 'org_id' }); if (r.error) { toast('Kunne ikke lagre: ' + r.error.message); return; } S.kalInn = nv; render(); } });
   return h('div', { class: 'card stack noprint' }, h('div', { class: 'row', style: 'gap:12px;flex-wrap:nowrap;align-items:center' }, sw, h('div', { class: 'grow' }, h('div', { style: 'font-weight:700' }, 'Kalenderabonnement for ansatte'), h('div', { class: 'small muted' }, on ? 'Ansatte kan abonnere på egne vakter i mobilkalenderen. Slår du av, slutter alle lenker å virke.' : 'Av. Alle kalenderlenker er stengt.'))));
 }
+async function qrKode(ny) {
+  if (S.mode === 'demo') { S.netDemo = S.netDemo || { nets: [] }; if (ny || !S.netDemo.kode) S.netDemo.kode = 'demo' + Math.random().toString(16).slice(2).padEnd(28, '0').slice(0, 28); return S.netDemo.kode; }
+  if (!ny) { var r = await sb.from('vakt_qr').select('kode').eq('org_id', S.org.id).maybeSingle(); if (r.data && r.data.kode) return r.data.kode; }
+  var rr = await sb.rpc('lag_qr', { o: S.org.id }); if (rr.error) { toast('Kunne ikke lage QR-koden: ' + rr.error.message); return null; } return rr.data;
+}
+async function qrDlg(ny) {
+  var kode = await qrKode(!!ny); if (!kode) return;
+  if (typeof qrcode !== 'function') { toast('QR-biblioteket lastet ikke. Last siden på nytt.'); return; }
+  var url = new URL('../app/', location.href).href + '?qr=' + kode, q = qrcode(0, 'M'); q.addData(url); q.make();
+  var box = h('div', { style: 'background:#fff;padding:10px;border-radius:12px;display:flex;justify-content:center' }); box.innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true }); var sv = box.querySelector('svg'); if (sv) { sv.style.width = 'min(280px,100%)'; sv.style.height = 'auto'; sv.setAttribute('role', 'img'); sv.setAttribute('aria-label', 'QR-kode for stempling'); }
+  openDlg([h('h2', null, 'QR-kode for stempling'), h('p', null, 'Skriv den ut og heng den opp der ansatte kommer inn, ikke ute på nett. De skanner den med mobilkameraet, logger inn og kan så stemple inn i 10 minutter.'), box,
+    h('div', { class: 'small muted' }, 'Koden er den samme for alle. Hvis noen deler den utenfor arbeidsplassen, trykk «Lag ny kode». Da slutter den gamle å virke, og du må skrive ut den nye.'),
+    h('div', { class: 'row' }, h('button', { class: 'btn soft small', type: 'button', onclick: function () {
+      var n = q.getModuleCount(), px = 12, m = 4, c = document.createElement('canvas'); c.width = c.height = (n + 2 * m) * px; var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000';
+      for (var r = 0; r < n; r++) for (var cc = 0; cc < n; cc++) if (q.isDark(r, cc)) g.fillRect((cc + m) * px, (r + m) * px, px, px);
+      c.toBlob(function (b) { var a = h('a', { href: URL.createObjectURL(b), download: 'stempling-qr.png' }); document.body.appendChild(a); a.click(); a.remove(); });
+    } }, 'Last ned som bilde'), h('button', { class: 'btn alt small', type: 'button', onclick: function () { if (window.confirm('Lage ny QR-kode? Den gamle slutter å virke med en gang.')) qrDlg(true); } }, 'Lag ny kode'), h('button', { class: 'btn grow', type: 'button', onclick: closeDlg }, 'Lukk'))]);
+}
 function netCard() {
   var dem = S.mode === 'demo', eier = isEier(), ns = netState(), nets = dem ? ((S.netDemo || {}).nets || []) : (S.nets || []);
   if (!dem && S.nets === undefined && !S.netsLoading) { S.netsLoading = true; sb.from('vakt_nett').select('*').eq('org_id', S.org.id).order('created_at').then(function (r) { S.netsLoading = false; S.nets = (r && r.data) || []; render(); }, function () { S.netsLoading = false; S.nets = []; render(); }); }
@@ -901,8 +920,17 @@ function netCard() {
     var r = await sb.from('vakt_stempel').upsert({ org_id: S.org.id, kun_nett: nv, updated_at: new Date().toISOString() }, { onConflict: 'org_id' }); if (r.error) { toast('Kunne ikke lagre: ' + r.error.message); return; }
     S.net = Object.assign({}, S.net || {}, { kun_nett: nv, ok: true }); render(); freshNet().then(render);
   } });
+  var qsw = h('button', { type: 'button', class: 'sw', role: 'switch', 'aria-checked': ns.qr ? 'true' : 'false', 'aria-label': 'Stemple inn med QR-kode', disabled: !eier, onclick: async function () {
+    var nv = !ns.qr;
+    if (dem) { S.netDemo = S.netDemo || { nets: [] }; S.netDemo.qr = nv; if (nv && !S.netDemo.kode) S.netDemo.kode = 'demo' + '0'.repeat(28); render(); return; }
+    if (nv && !(await qrKode(false))) return;
+    var r = await sb.from('vakt_stempel').upsert({ org_id: S.org.id, kun_qr: nv, updated_at: new Date().toISOString() }, { onConflict: 'org_id' }); if (r.error) { toast('Kunne ikke lagre: ' + r.error.message); return; }
+    S.net = Object.assign({}, S.net || {}, { kun_qr: nv }); render(); freshNet().then(render);
+  } });
+  var qrRow = h('div', { class: 'row', style: 'gap:12px;flex-wrap:nowrap;align-items:center' }, qsw, h('div', { class: 'grow' }, h('div', { style: 'font-weight:700' }, 'Stemple inn med QR-kode'), h('div', { class: 'small muted' }, ns.qr ? 'Ansatte skanner QR-koden på arbeidsplassen med mobilkameraet og kan så stemple inn i 10 minutter. Med både nettverk og QR på, holder én av dem.' : 'Av. Slå på for å la ansatte stemple inn også på mobildata, ved å skanne en QR-kode du henger opp.')), ns.qr && eier ? h('button', { class: 'btn soft small', type: 'button', onclick: qrDlg }, 'Vis QR-kode') : null);
   return h('div', { class: 'card stack noprint' }, h('h3', null, 'Stempling'),
     h('div', { class: 'row', style: 'gap:12px;flex-wrap:nowrap;align-items:center' }, sw, h('div', { class: 'grow' }, h('div', { style: 'font-weight:700' }, 'Bare stemple inn fra arbeidsplassens nettverk'), h('div', { class: 'small muted' }, ns.kun ? 'Ansatte kan bare stemple inn når de er på et av nettverkene under. Å stemple ut går fra hvor som helst, så ingen blir stående innstemplet. Leder og eier kan alltid rette tider.' : 'Av. Ansatte kan stemple inn fra hvor som helst.'))),
+    qrRow,
     h('label', { class: 'f' }, 'Toleranse for stempling', h('select', { disabled: !eier, 'aria-label': 'Toleranse for stempling i minutter', onchange: async function () {
       var v = +this.value; if (dem) { S.tolDemo = v; saveDemo(); render(); return; }
       var r = await sb.from('vakt_stempel').upsert({ org_id: S.org.id, tol_min: v, updated_at: new Date().toISOString() }, { onConflict: 'org_id' }); if (r.error) { toast('Kunne ikke lagre: ' + r.error.message); render(); return; }
@@ -919,6 +947,7 @@ function netCard() {
           S.nets = undefined; S.net = undefined; closeDlg(); render(); toast('Nettverket er lagt til'); } }, 'Legg til'))]);
     } }, '+ Legg til nettverket jeg er på nå')) : null,
     ns.kun && eier ? h('div', { class: 'small' }, ns.ok ? '✓ Du er på et godkjent nettverk nå.' : 'Du er ikke på et godkjent nettverk nå, så du kan heller ikke stemple selv.') : null,
+    dem && ns.qr ? h('label', { class: 'small row', style: 'gap:8px' }, h('input', { type: 'checkbox', checked: !!(S.netDemo || {}).pass, onchange: function () { S.netDemo = S.netDemo || { nets: [] }; S.netDemo.pass = this.checked; render(); } }), 'Demo: late som jeg har skannet QR-koden') : null,
     dem ? h('label', { class: 'small row', style: 'gap:8px' }, h('input', { type: 'checkbox', checked: !!(S.netDemo || {}).out, onchange: function () { S.netDemo = S.netDemo || { nets: [] }; S.netDemo.out = this.checked; render(); } }), 'Demo: late som jeg er utenfor nettverket') : null,
     h('div', { class: 'small muted' }, 'Nettverket kjennes igjen på internettadressen (IP) det har utad. Skifter leverandøren adressen, må nettverket legges til på nytt. Mobildata og andre wifi-nett blir stengt ute når kravet er på.'));
 }
@@ -1498,6 +1527,14 @@ $('#asAnsatt').addEventListener('click', function () { if (S.mode === 'demo') { 
 $('#home').addEventListener('click', function () { S.tab = 'plan'; render(); });
 
 ['pointerdown', 'keydown', 'touchstart'].forEach(function (ev) { window.addEventListener(ev, function () { try { if (JSON.parse(localStorage.getItem('fg-pinsess') || '0')) localStorage.setItem('fg-last', JSON.stringify(Date.now())); } catch (e) { /* ingenting */ } }, { passive: true }); });
+window.addEventListener('message', async function (ev) {
+  var d = ev.data; if (ev.origin !== location.origin || !d || d.spisbart !== 'qr' || !S.mode || !S.me) return;
+  if (!/^[a-f0-9]{16,64}$/.test(d.kode || '') || S.qrDone === d.kode) return; S.qrDone = d.kode;
+  if (S.mode === 'demo') { S.netDemo = S.netDemo || { nets: [] }; if (S.netDemo.qr) { S.netDemo.pass = true; S.tab = 'plan'; render(); toast('QR-koden er godkjent. Du kan stemple inn i 10 minutter.'); } return; }
+  var r = await sb.rpc('stempel_qr', { p_org: S.org.id, p_kode: d.kode });
+  if (r.error || !r.data) { toast('QR-koden ble ikke godkjent. Be eieren om en ny, og sjekk at QR-stempling er slått på.'); return; }
+  await freshNet(); S.tab = 'plan'; render(); toast('QR-koden er godkjent. Du kan stemple inn i 10 minutter.');
+});
 window.addEventListener('message', async function (ev) { var d = ev.data; if (ev.origin !== location.origin || !d || d.spisbart !== 'goto' || !S.mode || !S.me) return; if (d.to === 'time') { S.tab = 'time'; if (d.maaned) { S.tmode = 'maaned'; S.tm = d.maaned; await ensureMonth(d.maaned); } render(); } });
 if (sb) sb.auth.onAuthStateChange(function (ev) { if (ev === 'SIGNED_OUT' && S.mode === 'live') { S.mode = null; render(); } });
 (async function init() {

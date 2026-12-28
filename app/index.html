@@ -278,8 +278,9 @@ async function startLive() {
   var pick = lsGet('ikmat-org', null), m = mm.data.filter(function (x) { return x.org_id === pick; })[0] || mm.data[0];
   S.mode = 'live'; S.org = m.organizations; S.me = { id: uid, role: m.role, name: m.display_name || '' }; S.mods = storedMods(m.organizations.modules); S.day = ymd(new Date());
   var av = await sb.from('am_store').select('value').eq('org_id', S.org.id).eq('key', 'felles/avdelinger').maybeSingle(); S.avd = storedAvd(av && av.data ? av.data.value : null);
-  await loadData(); return true;
+  await loadData(); setTimeout(qrKick, 600); return true;
 }
+function qrKick() { var k = lsGet('fg-qr', null); if (!k || S.mode !== 'live' || !modOn('vakt')) return; lsSet('fg-qr', null); go('vakt'); var f = frameFor('vakt'); [300, 1500, 3500].forEach(function (ms) { setTimeout(function () { try { f.contentWindow.postMessage({ spisbart: 'qr', kode: k }, location.origin); } catch (e) {} }, ms); }); }
 async function loadData() {
   var t = ymd(new Date()), from = addDays(t, -13), data = {};
   if (S.mode === 'demo') {
@@ -828,6 +829,7 @@ window.addEventListener('resize', layoutFrames);
 (async function init() {
   var q = new URLSearchParams(location.search);
   var sp = q.get('s'), sm = sp && sp.match(PAIR_RE);
+  var qk = q.get('qr'); if (qk && /^[a-f0-9]{16,64}$/.test(qk) && !WORK) { lsSet('fg-qr', qk); try { history.replaceState(null, '', location.pathname); } catch (e) { /* ok */ } }
   if (sm) { lsSet('fg-pair', sm[0].toUpperCase()); AUTH.tab = 'ansatt'; try { history.replaceState(null, '', location.pathname); } catch (e) { /* ok */ } }
   if (sb) sb.auth.onAuthStateChange(function (ev) {
     if (ev === 'PASSWORD_RECOVERY') setTimeout(recoveryDlg, 0);
