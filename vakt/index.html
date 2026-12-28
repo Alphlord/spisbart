@@ -474,6 +474,7 @@ function viewPlan(root) {
         h('button', { class: 'btn small', type: 'button', disabled: !drafts, onclick: publishWeek }, drafts ? 'Publiser (' + drafts + ')' : 'Publisert')) : null),
     swapBanner(), absBanner(),
     leder ? null : clockCard(),
+    leder || isSkift() ? null : freeShiftsCard(),
     (leder || isSkift()) ? statsRow(st, vio) : mineStats(),
     h('div', { class: 'gridw' }, planGrid(days, td, vioBy, leder)),
     leder ? redCard() : null,
@@ -648,6 +649,29 @@ function tallDlg() {
 }
 
 /* ---------- bytte og ledige vakter ---------- */
+function taCheck(uid, s) {
+  var blk = [], warn = [], st = staffBy(uid) || {}, a0 = planAt(s, false), a1 = planAt(s, true);
+  if (absOn(uid, s.date)) blk.push('Fravær denne dagen');
+  S.shifts.filter(function (x) { return x.user_id === uid && x.status === 'publisert' && x.id !== s.id && x.date >= addDays(s.date, -1) && x.date <= addDays(s.date, 1); }).forEach(function (x) {
+    var b0 = planAt(x, false), b1 = planAt(x, true);
+    if (b0 < a1 && b1 > a0) { if (blk.indexOf('Overlapper en vakt') < 0) blk.push('Overlapper en vakt'); }
+    else { var gap = b1 <= a0 ? (a0 - b1) / 3600000 : (b0 - a1) / 3600000; if (gap < 11 && warn.indexOf('Under 11 timer hvile') < 0) warn.push('Under 11 timer hvile'); }
+  });
+  if (st.roles && st.roles.length && st.roles.indexOf(s.role) < 0) warn.push('Rollen ' + s.role + ' er ikke blant dine');
+  if (availKind(uid, isoDow(s.date)) === 'kan_ikke') warn.push('Du har sagt du ikke kan denne dagen');
+  return { blk: blk, warn: warn };
+}
+function freeShiftsCard() {
+  var me = S.me, td = today();
+  var free = S.shifts.filter(function (s) { return !s.user_id && s.status === 'publisert' && s.date >= td; }).map(function (s) { return { s: s, c: taCheck(me.id, s) }; });
+  if (!free.length) return null;
+  free.sort(function (a, b) { var fa = a.c.blk.length ? 2 : a.c.warn.length ? 1 : 0, fb = b.c.blk.length ? 2 : b.c.warn.length ? 1 : 0; return fa - fb || (a.s.date < b.s.date ? -1 : a.s.date > b.s.date ? 1 : 0); });
+  return h('div', { class: 'card' }, h('h3', null, 'Ledige vakter (' + free.length + ')'), h('div', { class: 'small muted', style: 'margin-bottom:6px' }, 'Trykk «Jeg kan ta den», så godkjenner lederen. Vaktene som passer best står øverst.'), h('div', { class: 'list' }, free.map(function (x) {
+    var s = x.s, asked = S.swaps.some(function (y) { return y.shift_id === s.id && y.user_id === me.id && y.status === 'forespurt'; });
+    return h('div', { class: 'it' }, h('div', null, h('b', null, fmtDate(s.date)), h('div', { class: 'small muted' }, hhmm(s.start_time) + '–' + hhmm(s.end_time) + ' · ' + s.role + ' · ' + vakttype(s)), x.c.blk.length ? h('div', { class: 'small', style: 'color:var(--red);font-weight:600' }, x.c.blk.join('. ')) : null, x.c.warn.length ? h('div', { class: 'small', style: 'color:var(--amber);font-weight:600' }, x.c.warn.join('. ')) : null),
+      x.c.blk.length ? h('span', { class: 'chipx' }, 'Passer ikke') : asked ? h('span', { class: 'chipx a' }, 'Forespurt') : h('button', { class: 'btn small', type: 'button', onclick: function () { swapDlg(s, 'ta'); } }, 'Jeg kan ta den'));
+  })));
+}
 function swapBanner() {
   if (!isLeder() && !isSkift()) return null;
   var open = S.swaps.filter(function (x) { return x.status === 'forespurt'; });
@@ -656,7 +680,7 @@ function swapBanner() {
     var sh = S.shifts.filter(function (s) { return s.id === x.shift_id; })[0]; if (!sh) return null;
     var pick = h('select', { 'aria-label': 'Gi vakten til' }, h('option', { value: '' }, 'Gjør den til åpen vakt'), S.staff.filter(function (p) { return p.id !== x.user_id; }).map(function (p) { return h('option', { value: p.id, selected: x.kind === 'ta' && false }, 'Gi til ' + p.name); }));
     if (x.kind === 'ta') pick = h('div', { class: 'small muted' }, 'Gir vakten til ' + nameOf(x.user_id));
-    return h('div', { class: 'list' }, h('div', { class: 'it' }, h('div', null, h('b', null, nameOf(x.user_id)), x.kind === 'ta' ? ' vil ta ' : ' vil bytte bort ', fmtDate(sh.date) + ' ' + hhmm(sh.start_time) + '–' + hhmm(sh.end_time), x.note ? h('div', { class: 'small muted' }, x.note) : null),
+    return h('div', { class: 'list' }, h('div', { class: 'it' }, h('div', null, h('b', null, nameOf(x.user_id)), x.kind === 'ta' ? ' vil ta ' : ' vil bytte bort ', fmtDate(sh.date) + ' ' + hhmm(sh.start_time) + '–' + hhmm(sh.end_time), x.note ? h('div', { class: 'small muted' }, x.note) : null, x.kind === 'ta' ? (function () { var c = taCheck(x.user_id, sh), w = c.blk.concat(c.warn).map(function (t) { return t.replace('Du har sagt du', nameOf(x.user_id).split(' ')[0] + ' har sagt hen').replace('blant dine', 'blant hens'); }); return w.length ? h('div', { class: 'small', style: 'color:var(--amber);font-weight:600' }, 'Obs: ' + w.join('. ')) : h('div', { class: 'small', style: 'color:var(--green);font-weight:600' }, 'Passer: rolle, hvile og fravær er i orden'); })() : null),
       h('div', { class: 'row' }, pick, h('button', { class: 'btn small', type: 'button', onclick: function () { resolveSwap(x, sh, true, pick.value || null); } }, 'Godkjenn'), h('button', { class: 'btn alt small', type: 'button', onclick: function () { resolveSwap(x, sh, false); } }, 'Avslå'))));
   }));
 }
@@ -859,11 +883,7 @@ function viewMine(root) {
     return h('div', { class: 'it' }, h('div', null, h('b', null, fmtDate(s.date)), h('div', { class: 'small muted' }, hhmm(s.start_time) + '–' + hhmm(s.end_time) + ' · ' + s.role)),
       ab ? h('span', { class: 'chipx r' }, ASHORT[ab.kind]) : h('div', { class: 'row' }, sw ? h('span', { class: 'chipx a' }, 'Bytte forespurt') : h('button', { class: 'btn alt small', type: 'button', onclick: function () { swapDlg(s, 'bytte'); } }, 'Be om bytte'), h('button', { class: 'btn alt small', type: 'button', onclick: function () { sickDlg(s); } }, 'Meld syk')));
   }) : h('p', { class: 'muted' }, 'Ingen publiserte vakter de neste ukene.')));
-  var free = S.shifts.filter(function (s) { return !s.user_id && s.status === 'publisert' && s.date >= td; });
-  var freeBox = free.length ? h('div', { class: 'card' }, h('h3', null, 'Ledige vakter'), h('div', { class: 'list' }, free.map(function (s) {
-    var asked = S.swaps.some(function (x) { return x.shift_id === s.id && x.user_id === me.id && x.status === 'forespurt'; });
-    return h('div', { class: 'it' }, h('div', null, h('b', null, fmtDate(s.date)), h('div', { class: 'small muted' }, hhmm(s.start_time) + '–' + hhmm(s.end_time) + ' · ' + s.role)), asked ? h('span', { class: 'chipx a' }, 'Forespurt') : h('button', { class: 'btn small', type: 'button', onclick: function () { swapDlg(s, 'ta'); } }, 'Jeg kan ta den'));
-  }))) : null;
+  var freeBox = freeShiftsCard();
   var av = h('div', { class: 'card stack' }, h('h3', null, 'Når kan du jobbe?'), h('div', { class: 'small muted' }, 'Lederen ser dette når planen lages.'), WDL.map(function (n, i) {
     var cur = availKind(me.id, i + 1);
     function btn(k, t) { return h('button', { type: 'button', 'aria-pressed': cur === k ? 'true' : 'false', onclick: async function () { await setAvail(me.id, i + 1, k); render(); } }, t); }
