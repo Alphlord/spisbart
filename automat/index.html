@@ -1712,21 +1712,22 @@ html.spis .dash-list,html.spis .dash-card,html.spis .dash-list-box{background:va
   if (window.storage && typeof window.storage.get === 'function') return;
   var P = 'automat_', SB_URL = 'https://bcdcmjsewvztnnamwrfh.supabase.co', SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJjZGNtanNld3Z6dG5uYW13cmZoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2MjQ5NzYsImV4cCI6MjExMTIwMDk3Nn0.FWrro76-j56Cm3BKkv6AtY1WHP4z8OGH1AVCTSJqdJU';
   var q = new URLSearchParams(location.search), dept = /^[a-z]{2,20}$/.test(q.get('avd') || '') ? q.get('avd') : 'kjokken';
-  var sbc = null, org = null, cache = null, rowsV = {}, rowsL = {};
+  var sbc = null, org = null, cache = null, rowsV = {}, rowsL = {}, rowsP = {};
   var DATA = 'automat-data';
   function lsGet(k){ try { var v = localStorage.getItem(P+k); return v === null ? null : v; } catch(e){ return null; } }
   function lsSet(k,v){ try { localStorage.setItem(P+k, v); } catch(e){} }
   function lsDel(k){ try { localStorage.removeItem(P+k); } catch(e){} }
-  function strip(d){ var o = Object.assign({}, d); delete o.ingredients; delete o.suppliers; return o; }
+  function strip(d){ var o = Object.assign({}, d); delete o.ingredients; delete o.suppliers; delete o.products; return o; }
   function sig(o){ return JSON.stringify(o); }
   async function syncTable(tab, items, rows, kind){
     var up = [], seen = {};
     items.forEach(function(it, i){
-      if (!it.id) it.id = (kind === 'v' ? 'ing-' : 'sup-') + Math.random().toString(36).slice(2, 10);
+      if (!it.id) it.id = (kind === 'v' ? 'ing-' : kind === 'p' ? 'prod-' : 'sup-') + Math.random().toString(36).slice(2, 10);
       seen[it.id] = 1; var old = rows[it.id];
       if (!old || sig(old.data) !== sig(it) || old.sort !== i) {
         var row = { org_id: org, id: it.id, navn: String(it.name || '').slice(0, 200), data: it, sort: i, updated_at: new Date().toISOString() };
         if (kind === 'v') { row.leverandor_id = it.supplierId || null; row.avdelinger = old && old.avdelinger ? old.avdelinger : [dept]; }
+        if (kind === 'p') row.avd = dept;
         up.push(row); rows[it.id] = { id: it.id, data: it, sort: i, avdelinger: row.avdelinger };
       }
     });
@@ -1739,16 +1740,18 @@ html.spis .dash-list,html.spis .dash-card,html.spis .dash-list-box{background:va
         var shared = ids.filter(function(id){ return (rows[id].avdelinger || []).some(function(a){ return a !== dept; }); }), alone = ids.filter(function(id){ return shared.indexOf(id) < 0; });
         for (var k = 0; k < shared.length; k++) { r2 = await sbc.from(tab).update({ avdelinger: rows[shared[k]].avdelinger.filter(function(a){ return a !== dept; }) }).eq('org_id', org).eq('id', shared[k]); if (r2.error) throw r2.error; }
         if (alone.length) { r2 = await sbc.from(tab).delete().eq('org_id', org).in('id', alone); if (r2.error) throw r2.error; }
-      } else { r2 = await sbc.from(tab).delete().eq('org_id', org).in('id', ids); if (r2.error) throw r2.error; }
+      } else { var dq = sbc.from(tab).delete().eq('org_id', org); if (kind === 'p') dq = dq.eq('avd', dept); r2 = await dq.in('id', ids); if (r2.error) throw r2.error; }
       ids.forEach(function(id){ delete rows[id]; });
     }
   }
   async function syncRegisters(d){
     await syncTable('am_leverandor', d.suppliers || [], rowsL, 'l');
     await syncTable('am_vare', d.ingredients || [], rowsV, 'v');
+    if (d.products) await syncTable('am_oppskrift', d.products, rowsP, 'p');
   }
   function withRegisters(raw){
-    try { if (!Object.keys(rowsV).length && !Object.keys(rowsL).length) return raw; var d = JSON.parse(raw); d.ingredients = Object.keys(rowsV).map(function(k){ return rowsV[k]; }).sort(function(a, b){ return a.sort - b.sort; }).map(function(x){ return x.data; });
+    try { if (!Object.keys(rowsV).length && !Object.keys(rowsL).length && !Object.keys(rowsP).length) return raw; var d = JSON.parse(raw);
+      if (Object.keys(rowsP).length) d.products = Object.keys(rowsP).map(function(k){ return rowsP[k]; }).sort(function(a, b){ return a.sort - b.sort; }).map(function(x){ return x.data; }); d.ingredients = Object.keys(rowsV).map(function(k){ return rowsV[k]; }).sort(function(a, b){ return a.sort - b.sort; }).map(function(x){ return x.data; });
       d.suppliers = Object.keys(rowsL).map(function(k){ return rowsL[k]; }).sort(function(a, b){ return a.sort - b.sort; }).map(function(x){ return x.data; }); return JSON.stringify(d); } catch(e) { return raw; }
   }
   var ready = (async function(){
@@ -1771,9 +1774,14 @@ html.spis .dash-list,html.spis .dash-card,html.spis .dash-list-box{background:va
       }
       sbc = c; org = m.org_id; cache = data;
       var rv = await c.from('am_vare').select('id,data,sort,avdelinger').eq('org_id', org).order('sort'), rl = await c.from('am_leverandor').select('id,data,sort').eq('org_id', org).order('sort');
-      if (rv.error || rl.error) { sbc = null; cache = null; return; }
+      var rp = await c.from('am_oppskrift').select('id,data,sort').eq('org_id', org).eq('avd', dept).order('sort');
+      if (rv.error || rl.error || rp.error) { sbc = null; cache = null; return; }
+      (rp.data || []).forEach(function(x){ rowsP[x.id] = x; });
       (rv.data || []).forEach(function(x){ if ((x.avdelinger || []).indexOf(dept) >= 0) rowsV[x.id] = x; }); (rl.data || []).forEach(function(x){ rowsL[x.id] = x; });
       // Første gang: flytt råvarer og leverandører fra den lagrede blokken til de felles tabellene.
+      if (!Object.keys(rowsP).length && cache[DATA]) {
+        try { var dp = JSON.parse(cache[DATA]); if ((dp.products || []).length) { await syncTable('am_oppskrift', dp.products, rowsP, 'p'); delete dp.products; cache[DATA] = JSON.stringify(dp); await c.from('am_store').upsert({ org_id: org, key: dept + '/' + DATA, value: cache[DATA] }); } } catch(e) { /* beholder blokken som den er */ }
+      }
       if (!Object.keys(rowsV).length && !(rv.data || []).length && !(rl.data || []).length && cache[DATA]) {
         try { var d0 = JSON.parse(cache[DATA]); if ((d0.ingredients || []).length || (d0.suppliers || []).length) { await syncRegisters(d0); cache[DATA] = JSON.stringify(strip(d0)); await c.from('am_store').upsert({ org_id: org, key: dept + '/' + DATA, value: cache[DATA] }); } } catch(e) { /* beholder blokken som den er */ }
       }
