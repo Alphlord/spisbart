@@ -192,7 +192,7 @@
       out = out.map(function (r) {
         var c = Object.assign({}, r);
         if (table === 'members') c.organizations = ORGROW;
-        if (table === 'task_runs') { var t = T.tasks.filter(function (x) { return x.id === r.task_id; })[0] || {}; c.tasks = { title: t.title, domain: t.domain, routine: t.routine, unit: t.unit, area_id: t.area_id }; }
+        if (table === 'task_runs') { var t = T.tasks.filter(function (x) { return x.id === r.task_id; })[0] || {}; c.tasks = { title: t.title, domain: t.domain, routine: t.routine, unit: t.unit, area_id: t.area_id, kind: t.kind, min_value: t.min_value, max_value: t.max_value }; }
         return c;
       });
       if (q.single) return { data: out[0] || null, error: null };

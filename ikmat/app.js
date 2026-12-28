@@ -1154,7 +1154,7 @@ function renderMod() {
   else if (m === 'mat') {
     if (isLeder()) matRegistered().then(function (ok) { if (!ok) l.insertBefore(h('div', { class: 'card stack', style: 'border:2px dashed var(--line)' }, h('div', { style: 'font-weight:700' }, 'IK-mat er ikke registrert ennå'), h('div', { class: 'small muted' }, 'Svar på noen spørsmål om hvordan maten håndteres, så lager appen plan og rutiner.'), h('button', { class: 'btn small', type: 'button', onclick: startMatWizard }, 'Start registreringen')), l.firstChild); });
     l.appendChild(moreItem('IK-mat-plan', 'HACCP-planen for stedet', showPlan));
-    l.appendChild(moreItem('Tilsynsmappe', 'Plan, kvitteringer og avvik for en periode', showFolder));
+    l.appendChild(moreItem('Rapport til tilsyn', 'Plan, rutiner, temperaturer, avvik og allergener', showFolder));
     if (isLeder()) l.appendChild(moreItem('Kjøleskap og frysere', 'Gi dem navn og mål hver for seg', unitsDialog));
   } else if (m === 'alkohol' && !S.org.has_alcohol) {
     l.appendChild(h('div', { class: 'note' }, 'Stedet er ikke registrert med alkohol. Rutiner du legger inn her vises likevel i To do-listen.'));
@@ -1179,7 +1179,7 @@ function renderMore() {
   var l = clear($('#moreList'));
   l.appendChild(h('div', { class: 'card' }, h('div', { style: 'font-weight:600' }, S.org.name), h('div', { class: 'small muted' }, (S.org.orgnr ? 'Org.nr. ' + S.org.orgnr + ' · ' : '') + (isLeder() ? 'Du er leder' : 'Du er ansatt'))));
   if (hasMod('mat')) { l.appendChild(moreItem('IK-mat-plan', 'HACCP-planen for stedet', showPlan));
-  l.appendChild(moreItem('Tilsynsmappe', 'Plan, kvitteringer og avvik for en periode. Skriv ut eller last ned.', showFolder)); }
+  l.appendChild(moreItem('Rapport til tilsyn', 'Velg innhold og periode: plan, rutiner, temperaturer, avvik og allergener. Skriv ut eller lagre som PDF.', showFolder)); }
   if (isLeder()) {
     if (isEier()) l.appendChild(moreItem('Moduler og abonnement', 'Hva dere bruker og hva det koster. Sett kommune og foretaksform.', modulesDialog));
     l.appendChild(moreItem('Kjøleskap og frysere', S.units.filter(function (u) { return u.active; }).length + ' registrert. Gi dem navn og mål hver for seg.', unitsDialog));
@@ -1255,31 +1255,59 @@ async function showPlan() {
   } }, 'Godkjenn planen'));
   docScreen(nodes, null);
 }
+var ALG_LBL = { hvete: 'Hvete', rug: 'Rug', bygg: 'Bygg', havre: 'Havre', spelt: 'Spelt', kamut: 'Kamut', gluten_uspesifisert: 'Gluten', skalldyr: 'Skalldyr', egg: 'Egg', fisk: 'Fisk', peanotter: 'Peanøtter', soya: 'Soya', melk: 'Melk', mandler: 'Mandler', hasselnotter: 'Hasselnøtter', valnotter: 'Valnøtter', cashew: 'Cashew', pekan: 'Pekannøtter', paranotter: 'Paranøtter', pistasj: 'Pistasjnøtter', makadamia: 'Makadamia', notter_uspesifisert: 'Nøtter', selleri: 'Selleri', sennep: 'Sennep', sesam: 'Sesamfrø', svovel: 'Svoveldioksid/sulfitt', lupin: 'Lupin', blotdyr: 'Bløtdyr' };
 async function showFolder() {
   var to = ymd(new Date()), from = addDays(to, -30);
   var f = h('input', { type: 'date', id: 'f-from', value: from }), t = h('input', { type: 'date', id: 'f-to', value: to });
-  openDlg([h('h2', null, 'Tilsynsmappe'), h('p', { class: 'muted' }, 'Velg perioden som skal tas med.'),
+  var parts = [['org', 'Opplysninger om virksomheten', true], ['plan', 'IK-mat-planen (HACCP)', true], ['rut', 'Rutiner og kvitteringer', true], ['avv', 'Avvik og oppfølging', true], ['temp', 'Temperaturlogg', true], ['alg', 'Allergener per rett (fra Beregn)', isLeder()]];
+  var cbs = parts.map(function (x) { return h('label', { class: 'row', style: 'gap:8px;align-items:center' }, h('input', { type: 'checkbox', checked: x[2], value: x[0], style: 'width:22px;height:22px' }), x[1]); });
+  openDlg([h('h2', null, 'Rapport til tilsyn'), h('p', { class: 'muted' }, 'Velg periode og hva som skal være med. Du kan skrive ut rapporten eller lagre den som PDF.'),
     h('div', { class: 'row' }, h('label', { class: 'f grow' }, 'Fra', f), h('label', { class: 'f grow' }, 'Til', t)),
-    h('button', { class: 'btn', onclick: function () { closeDlg(); buildFolder(f.value, t.value); } }, 'Lag mappe')]);
+    h('div', { class: 'stack', style: 'gap:8px' }, cbs),
+    h('button', { class: 'btn', onclick: function () { var on = {}; cbs.forEach(function (l) { on[l.firstChild.value] = l.firstChild.checked; }); closeDlg(); buildFolder(f.value, t.value, on); } }, 'Lag rapport')]);
 }
-async function buildFolder(from, to) {
+function tempRows(runs, areaName) {
+  return runs.filter(function (r) { var t = r.tasks || {}; return t.kind === 'measure' && /°\s*C/i.test(t.unit || '') && r.status === 'done' && r.value != null; }).map(function (r) {
+    var t = r.tasks, lim = (t.min_value != null ? 'min ' + t.min_value : '') + (t.min_value != null && t.max_value != null ? ', ' : '') + (t.max_value != null ? 'maks ' + t.max_value : ''), out = (t.min_value != null && r.value < t.min_value) || (t.max_value != null && r.value > t.max_value);
+    return [r.done_at ? fmtTs(r.done_at) : r.due_date, t.title || '', areaName[t.area_id] || 'Hele stedet', r.value + ' °C', lim || 'Ingen grense satt', out ? 'Utenfor grense' : 'OK', r.done_by ? nameOf(r.done_by) : '', r.note || ''];
+  });
+}
+async function allergenNodes() {
+  var r = await sb.from('am_oppskrift').select('avd,navn,data').eq('org_id', S.org.id).order('avd').order('sort');
+  if (r.error || !r.data || !r.data.length) return [h('div', { class: 'card stack' }, h('h3', null, 'Allergener'), h('div', { class: 'small muted' }, 'Ingen retter med allergener er registrert i Beregn.'))];
+  var rows = r.data.filter(function (x) { return !x.data || x.data.kind !== 'base'; }).map(function (x) { var a = (x.data && x.data.allergens) || []; return [x.avd, x.navn || '', a.length ? a.map(function (id) { return ALG_LBL[id] || id; }).join(', ') : 'Ingen registrert']; });
+  return [h('div', { class: 'card stack' }, h('h3', null, 'Allergener per rett (' + rows.length + ')'), table(['Avdeling', 'Rett', 'Allergener'], rows), h('div', { class: 'small muted' }, 'Hentet fra oppskriftene i Beregn. Sjekk mot leverandørenes varedeklarasjon før utlevering.'))];
+}
+async function buildFolder(from, to, on) {
   if (!from || !to || from > to) { toast('Ugyldig periode'); return; }
+  on = on || { org: true, plan: true, rut: true, avv: true, temp: true };
   var res = await Promise.all([
-    sb.from('haccp_plans').select('*').eq('org_id', S.org.id).order('version', { ascending: false }).limit(1),
-    sb.from('task_runs').select('*, tasks(title, domain, routine, unit, area_id)').eq('org_id', S.org.id).gte('due_date', from).lte('due_date', to).order('due_date').limit(10000),
-    sb.from('deviations').select('*').eq('org_id', S.org.id).gte('created_at', from + 'T00:00:00').lte('created_at', to + 'T23:59:59').order('created_at')
+    on.plan ? sb.from('haccp_plans').select('*').eq('org_id', S.org.id).order('version', { ascending: false }).limit(1) : Promise.resolve({ data: [{}] }),
+    on.rut || on.temp ? sb.from('task_runs').select('*, tasks(title, domain, routine, unit, area_id, kind, min_value, max_value)').eq('org_id', S.org.id).gte('due_date', from).lte('due_date', to).order('due_date').limit(10000) : Promise.resolve({ data: [] }),
+    on.avv ? sb.from('deviations').select('*').eq('org_id', S.org.id).gte('created_at', from + 'T00:00:00').lte('created_at', to + 'T23:59:59').order('created_at') : Promise.resolve({ data: [] })
   ]);
   for (var i = 0; i < res.length; i++) if (res[i].error) { toast(errText(res[i].error)); return; }
   var plan = res[0].data[0] || {}, runs = res[1].data, devs = res[2].data;
   var areaName = {}; S.areas.forEach(function (a) { areaName[a.id] = a.name; });
   var runRows = runs.map(function (r) { var t = r.tasks || {}; return [r.due_date, areaName[t.area_id] || 'Hele stedet', DOMAIN_LABEL[t.domain] || '', t.title || '', r.status === 'done' ? 'Utført' : r.status === 'missed' ? 'Ikke registrert' : 'Hoppet over', r.value == null ? '' : r.value + ' ' + (t.unit || ''), r.note || r.skip_reason || '', r.done_by ? nameOf(r.done_by) : '', r.status === 'missed' ? '' : fmtTs(r.done_at)]; });
   var devRows = devs.map(function (d) { return [fmtTs(d.created_at), DOMAIN_LABEL[d.category], d.title, DEV_STATUS[d.status], d.cause || '', d.action || '', nameOf(d.responsible)]; });
-  var nodes = [h('div', { class: 'card stack' }, h('h2', null, 'Tilsynsmappe'), h('div', null, S.org.name + (S.org.orgnr ? ' · org.nr. ' + S.org.orgnr : '')), h('div', { class: 'small muted' }, 'Periode ' + from + ' til ' + to + '. Laget ' + fmtTs(new Date())))]
-    .concat(planNodes(plan.plan, plan.version ? 'Versjon ' + plan.version + ' · ' + (plan.status === 'godkjent' ? 'Godkjent' : 'Utkast') : null));
-  nodes.push(h('div', { class: 'card stack' }, h('h3', null, 'Kvitteringer (' + runRows.length + ')'), table(['Dato', 'Avdeling', 'Område', 'Oppgave', 'Status', 'Måling', 'Notat', 'Av', 'Tid'], runRows)));
-  nodes.push(h('div', { class: 'card stack' }, h('h3', null, 'Avvik (' + devRows.length + ')'), table(['Opprettet', 'Område', 'Avvik', 'Status', 'Årsak', 'Tiltak', 'Ansvarlig'], devRows)));
+  var tRows = on.temp ? tempRows(runs, areaName) : [], nOut = tRows.filter(function (r) { return r[5] !== 'OK'; }).length;
+  var o = S.org || {};
+  var nodes = [h('div', { class: 'card stack' }, h('h2', null, 'Rapport til tilsyn'), h('div', { style: 'font-weight:700;font-size:18px' }, o.name || ''),
+    on.org ? h('div', { class: 'stack', style: 'gap:2px' }, o.orgnr ? h('div', null, 'Org.nr. ' + o.orgnr) : null, o.address ? h('div', null, 'Adresse: ' + o.address) : null, o.business_type ? h('div', null, 'Type virksomhet: ' + o.business_type) : null, h('div', null, 'Rapporten er laget av: ' + (nameOf(S.user && S.user.id) || '')), o.email ? h('div', null, 'E-post: ' + o.email) : null) : null,
+    h('div', { class: 'small muted' }, 'Periode ' + from + ' til ' + to + '. Laget ' + fmtTs(new Date())),
+    h('div', { class: 'small' }, 'Innhold: ' + [on.plan ? 'IK-mat-plan' : '', on.rut ? 'rutiner (' + runRows.length + ')' : '', on.avv ? 'avvik (' + devRows.length + ')' : '', on.temp ? 'temperaturer (' + tRows.length + ', ' + nOut + ' utenfor grense)' : '', on.alg ? 'allergener' : ''].filter(Boolean).join(', ')))];
+  if (on.plan) nodes = nodes.concat(planNodes(plan.plan, plan.version ? 'Versjon ' + plan.version + ' · ' + (plan.status === 'godkjent' ? 'Godkjent' : 'Utkast') : null));
+  if (on.rut) nodes.push(h('div', { class: 'card stack' }, h('h3', null, 'Kvitteringer (' + runRows.length + ')'), table(['Dato', 'Avdeling', 'Område', 'Oppgave', 'Status', 'Måling', 'Notat', 'Av', 'Tid'], runRows)));
+  if (on.temp) nodes.push(h('div', { class: 'card stack' }, h('h3', null, 'Temperaturlogg (' + tRows.length + ' målinger)'), nOut ? h('div', { class: 'note' }, nOut + (nOut === 1 ? ' måling' : ' målinger') + ' utenfor grense. Se avvik under for oppfølging.') : null, tRows.length ? table(['Tidspunkt', 'Målepunkt', 'Avdeling', 'Måling', 'Grense', 'Resultat', 'Av', 'Notat'], tRows) : h('div', { class: 'small muted' }, 'Ingen temperaturmålinger i perioden.')));
+  if (on.avv) nodes.push(h('div', { class: 'card stack' }, h('h3', null, 'Avvik (' + devRows.length + ')'), table(['Opprettet', 'Område', 'Avvik', 'Status', 'Årsak', 'Tiltak', 'Ansvarlig'], devRows)));
+  if (on.alg) nodes = nodes.concat(await allergenNodes());
   docScreen(nodes, function () {
-    downloadCsv('ik-mat-' + from + '-' + to + '.csv', [['Kvitteringer'], ['Dato', 'Avdeling', 'Område', 'Oppgave', 'Status', 'Måling', 'Notat', 'Av', 'Tid']].concat(runRows).concat([[], ['Avvik'], ['Opprettet', 'Område', 'Avvik', 'Status', 'Årsak', 'Tiltak', 'Ansvarlig']]).concat(devRows));
+    var rows = [['Rapport til tilsyn', o.name || '', from + ' til ' + to]];
+    if (on.rut) rows = rows.concat([[], ['Kvitteringer'], ['Dato', 'Avdeling', 'Område', 'Oppgave', 'Status', 'Måling', 'Notat', 'Av', 'Tid']], runRows);
+    if (on.temp) rows = rows.concat([[], ['Temperaturlogg'], ['Tidspunkt', 'Målepunkt', 'Avdeling', 'Måling', 'Grense', 'Resultat', 'Av', 'Notat']], tRows);
+    if (on.avv) rows = rows.concat([[], ['Avvik'], ['Opprettet', 'Område', 'Avvik', 'Status', 'Årsak', 'Tiltak', 'Ansvarlig']], devRows);
+    downloadCsv('ik-mat-' + from + '-' + to + '.csv', rows);
   });
 }
 async function showAudit() {
@@ -2140,7 +2168,7 @@ function drawHmsToday() {
     if (isEier()) add('Moduler og abonnement', 'Hva dere bruker og hva det koster', modulesDialog);
     if (hasMod('rut')) add('Planlegging', 'Rutiner og kalender', function () { S.mod = 'rut'; go('mod'); });
     if (hasMod('frister')) add('Frister', 'Skatt, regnskap og kommune', function () { S.mod = 'frister'; go('mod'); });
-    if (hasMod('mat')) { add('IK-mat-plan', 'HACCP-planen for stedet', showPlan); add('Tilsynsmappe', 'Plan, kvitteringer og avvik', showFolder); }
+    if (hasMod('mat')) { add('IK-mat-plan', 'HACCP-planen for stedet', showPlan); add('Rapport til tilsyn', 'Plan, rutiner, temperaturer og avvik', showFolder); }
     if (isLeder()) {
       add('Åpningstider', S.org.opening_hours ? hoursText(S.org.opening_hours).split(' · ')[0] : 'Ikke satt', hoursDialog);
       add('Ansatte', 'Pinkode, invitasjon og roller', pinAdminDialog);
